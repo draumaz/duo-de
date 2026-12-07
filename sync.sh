@@ -2,7 +2,7 @@
 
 echo
 echo "--------------------------------------"
-echo "          AOSP 16.0 Syncbot           "
+echo "          AOSP 17.0 Syncbot           "
 echo "                  by                  "
 echo "                ponces                "
 echo "--------------------------------------"
@@ -11,11 +11,11 @@ echo
 set -e
 
 BL=$PWD/treble_aosp
-TD="android-16.0"
+TD="android-17.0"
 
 initRepos() {
     echo "--> Getting latest upstream version"
-    aosp=$(curl -sL https://github.com/TrebleDroid/treble_manifest/raw/$TD/replace.xml | grep -oP "${TD}.0_r\d+" | head -1)
+    aosp=$(curl -sL https://github.com/draumaz/treble_experimentations/raw/main/build.sh | grep -oP "${TD}.0_r\d+" | head -1)
     
     echo "--> Initializing workspace"
     repo init -u https://android.googlesource.com/platform/manifest -b "$aosp"
@@ -25,7 +25,7 @@ initRepos() {
     if [ -d .repo/local_manifests ]; then
         (cd .repo/local_manifests; git fetch; git reset --hard; git checkout origin/$TD)
     else
-        git clone https://github.com/TrebleDroid/treble_manifest .repo/local_manifests -b $TD
+        git clone https://github.com/draumaz/treble_manifest .repo/local_manifests -b $TD
     fi
     echo
 }
@@ -39,7 +39,7 @@ syncRepos() {
 generatePatches() {
     echo "--> Generating patches"
     rm -rf patchestd patchestd.zip
-    wget -q https://github.com/TrebleDroid/treble_experimentations/raw/master/list-patches.sh -O list-patches.sh
+    wget -q https://github.com/draumaz/treble_experimentations/raw/main/list-patches.sh -O list-patches.sh
     sed -i "s/patches/patchestd/g" list-patches.sh
     bash list-patches.sh
     echo
