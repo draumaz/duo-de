@@ -1,0 +1,46 @@
+From bcb462e7a000ebdccdaf59c49ffcb8d86b630cea Mon Sep 17 00:00:00 2001
+From: Mike Kostersitz <mkostersitz@mac.com>
+Date: Fri, 16 Oct 2026 17:08:55 +0000
+Subject: [PATCH 2/5] Sign Launcher3QuickStep with the platform key and request
+ PACKAGE_USAGE_STATS
+
+On GApps builds Launcher3 creates an app prediction session, which the system only
+allows for callers holding PACKAGE_USAGE_STATS; without it Launcher3 crash-loops
+("Permission Denial: createPredictionSession"). Same approach as Archfx a16-dev
+5b94514.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Change-Id: I9c398abd18f43ba4339071066f6f675afe4ffda9
+---
+ Android.bp                 | 1 +
+ AndroidManifest-common.xml | 2 ++
+ 2 files changed, 3 insertions(+)
+
+diff --git a/Android.bp b/Android.bp
+index ac0e5f4..240b3a4 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -352,6 +352,7 @@ android_app {
+     min_sdk_version: "current",
+     target_sdk_version: "current",
+ 
++    certificate: "platform",
+     privileged: true,
+     system_ext_specific: true,
+     overrides: [
+diff --git a/AndroidManifest-common.xml b/AndroidManifest-common.xml
+index b910a7a..21a05f8 100644
+--- a/AndroidManifest-common.xml
++++ b/AndroidManifest-common.xml
+@@ -61,6 +61,8 @@
+ 
+     <uses-permission android:name="${applicationId}.permission.GRID_CONTROL" />
+ 
++    <!-- App prediction (GApps builds) needs usage stats -->
++    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
+     <uses-permission android:name="android.permission.BROADCAST_CLOSE_SYSTEM_DIALOGS" />
+     <uses-permission android:name="android.permission.CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS"/>
+     <uses-permission android:name="android.permission.VIBRATE"/>
+-- 
+2.56.1
+

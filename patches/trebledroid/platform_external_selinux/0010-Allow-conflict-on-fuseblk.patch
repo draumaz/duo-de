@@ -1,4 +1,4 @@
-From 0b16587cc78e1e951aaa53a6acab1036224afce4 Mon Sep 17 00:00:00 2001
+From 1c4eac5a24cb7848739762fe367a3e8f0fc6ee3c Mon Sep 17 00:00:00 2001
 From: Pierre-Hugues Husson <phh@phh.me>
 Date: Fri, 6 Oct 2023 08:49:59 -0400
 Subject: [PATCH 10/12] Allow conflict on fuseblk
@@ -8,10 +8,10 @@ Subject: [PATCH 10/12] Allow conflict on fuseblk
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/libsepol/cil/src/cil_post.c b/libsepol/cil/src/cil_post.c
-index 29f4559c..9b0a51dc 100644
+index 6dfc620..494f6ad 100644
 --- a/libsepol/cil/src/cil_post.c
 +++ b/libsepol/cil/src/cil_post.c
-@@ -518,7 +518,7 @@ static int cil_post_genfscon_context_compare(const void *a, const void *b)
+@@ -575,7 +575,7 @@ static int cil_post_genfscon_context_compare(const void *a, const void *b)
           */
  		if(strcmp(a_genfscon->path_str, "/sys/vm/watermark_scale_factor") == 0)
  			bypass = 1;
@@ -21,5 +21,5 @@ index 29f4559c..9b0a51dc 100644
                  bypass = 1;
          }
 -- 
-2.43.0
+2.56.1
 

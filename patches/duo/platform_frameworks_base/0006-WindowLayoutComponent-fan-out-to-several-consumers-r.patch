@@ -1,7 +1,7 @@
-From 41bbe8ca471c6a09b35f9e3a133d7ace59c59fc2 Mon Sep 17 00:00:00 2001
+From 7fbd63e174e77379280ac7008be3bd8338855592 Mon Sep 17 00:00:00 2001
 From: Mike Kostersitz <mkostersitz@mac.com>
 Date: Thu, 22 Oct 2026 17:14:48 +0000
-Subject: [PATCH] WindowLayoutComponent: fan out to several consumers
+Subject: [PATCH 06/17] WindowLayoutComponent: fan out to several consumers
  registered for the same Context
 
 The component keeps one consumer per Context and silently drops a second registration, assuming the Jetpack library registers once per Context and
@@ -11,18 +11,18 @@ Surface Camera's Getting Started screen stayed empty (black screen). Keep the ex
 them, fan out updates and let one take over if the first is removed.
 
 Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
-
+Change-Id: I62b5445a71a9162aaf0e6cef92ce2bfa53035854
 ---
- .../layout/WindowLayoutComponentImpl.java     | 75 ++++++++++++++++---
- 1 file changed, 64 insertions(+), 11 deletions(-)
+ .../layout/WindowLayoutComponentImpl.java     | 94 +++++++++++++++++--
+ 1 file changed, 88 insertions(+), 6 deletions(-)
 
 diff --git a/libs/WindowManager/Jetpack/src/androidx/window/extensions/layout/WindowLayoutComponentImpl.java b/libs/WindowManager/Jetpack/src/androidx/window/extensions/layout/WindowLayoutComponentImpl.java
-index 5ce73b908c4c..d64c9fbdc66a 100644
+index e170f42b4..5d6b085e0 100644
 --- a/libs/WindowManager/Jetpack/src/androidx/window/extensions/layout/WindowLayoutComponentImpl.java
 +++ b/libs/WindowManager/Jetpack/src/androidx/window/extensions/layout/WindowLayoutComponentImpl.java
-@@ -74,6 +74,15 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
+@@ -77,6 +77,15 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
      private final Map<Context, DeduplicateConsumer<WindowLayoutInfo>> mWindowLayoutChangeListeners =
-             new ArrayMap<>();
+             new HashMap<>();
  
 +    /**
 +     * DUO-DE: further consumers registered for a Context that already has one. Jetpack WindowManager before 1.1 (for instance the 1.0.0
@@ -36,7 +36,7 @@ index 5ce73b908c4c..d64c9fbdc66a 100644
      @GuardedBy("mLock")
      private final DeviceStateManagerFoldingFeatureProducer mFoldingFeatureProducer;
  
-@@ -163,10 +172,16 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
+@@ -190,10 +199,24 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
      public void addWindowLayoutInfoListener(@NonNull @UiContext Context context,
              @NonNull Consumer<WindowLayoutInfo> consumer) {
          synchronized (mLock) {
@@ -50,20 +50,29 @@ index 5ce73b908c4c..d64c9fbdc66a 100644
 +            }
 +            if (mWindowLayoutChangeListeners.containsKey(context)) {
 +                // DUO-DE: a second consumer for the same Context (see mExtraConsumers).
-+                final DeduplicateConsumer<WindowLayoutInfo> extra = new DeduplicateConsumer<>(consumer);
++                final DeduplicateConsumer<WindowLayoutInfo> extra =
++                        new DeduplicateConsumer<>(consumer);
 +                mExtraConsumers.computeIfAbsent(context, c -> new ArrayList<>()).add(extra);
-+                mFoldingFeatureProducer.getData((features) ->
-+                        extra.accept(getWindowLayoutInfo(context, features)));
++                final int displayId = context.getAssociatedDisplayId();
++                mFoldingFeatureProducer.getData((features) -> {
++                    final int currentEngagementMode;
++                    synchronized (mLock) {
++                        currentEngagementMode = mLastReportedEngagementModes.getOrDefault(
++                                displayId, mDefaultEngagementMode);
++                    }
++                    extra.accept(getWindowLayoutInfo(context, features, currentEngagementMode));
++                });
                  return;
              }
              assertUiContext(context);
-@@ -221,24 +236,48 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
+@@ -251,6 +274,17 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
      @Override
      public void removeWindowLayoutInfoListener(@NonNull Consumer<WindowLayoutInfo> consumer) {
          synchronized (mLock) {
 +            // DUO-DE: a further consumer of a Context only needs to be dropped from the list.
 +            for (Context context : new ArrayList<>(mExtraConsumers.keySet())) {
-+                final List<DeduplicateConsumer<WindowLayoutInfo>> extras = mExtraConsumers.get(context);
++                final List<DeduplicateConsumer<WindowLayoutInfo>> extras =
++                        mExtraConsumers.get(context);
 +                if (extras.removeIf(c -> c.matchesConsumer(consumer))) {
 +                    if (extras.isEmpty()) {
 +                        mExtraConsumers.remove(context);
@@ -71,49 +80,29 @@ index 5ce73b908c4c..d64c9fbdc66a 100644
 +                    return;
 +                }
 +            }
-             DeduplicateConsumer<WindowLayoutInfo> consumerToRemove = null;
-+            Context removedContext = null;
-             for (Context context : mWindowLayoutChangeListeners.keySet()) {
-                 final DeduplicateConsumer<WindowLayoutInfo> deduplicateConsumer =
-                         mWindowLayoutChangeListeners.get(context);
-                 if (!deduplicateConsumer.matchesConsumer(consumer)) {
-                     continue;
-                 }
--                final IBinder token = context.getWindowContextToken();
-                 consumerToRemove = deduplicateConsumer;
--                if (token != null) {
--                    context.unregisterComponentCallbacks(mConfigurationChangeListeners.get(token));
--                    mConfigurationChangeListeners.remove(token);
--                }
-+                removedContext = context;
-                 break;
+             Context contextToRemove = null;
+             for (Map.Entry<Context, DeduplicateConsumer<WindowLayoutInfo>> entry :
+                     mWindowLayoutChangeListeners.entrySet()) {
+@@ -264,6 +298,18 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
+                 return;
              }
--            if (consumerToRemove != null) {
--                mWindowLayoutChangeListeners.values().remove(consumerToRemove);
-+            if (consumerToRemove == null) {
-+                return;
-+            }
+ 
 +            final List<DeduplicateConsumer<WindowLayoutInfo>> extras =
-+                    mExtraConsumers.get(removedContext);
++                    mExtraConsumers.get(contextToRemove);
 +            if (extras != null && !extras.isEmpty()) {
-+                // DUO-DE: another consumer still listens on this Context, it takes over the registration
-+                // (and the configuration change listener stays in place).
-+                mWindowLayoutChangeListeners.put(removedContext, extras.remove(0));
++                // DUO-DE: another consumer still listens on this Context, it takes over the
++                // registration (and the configuration change listener stays in place).
++                mWindowLayoutChangeListeners.put(contextToRemove, extras.remove(0));
 +                if (extras.isEmpty()) {
-+                    mExtraConsumers.remove(removedContext);
++                    mExtraConsumers.remove(contextToRemove);
 +                }
 +                return;
 +            }
-+            final IBinder token = removedContext.getWindowContextToken();
-+            if (token != null) {
-+                removedContext.unregisterComponentCallbacks(mConfigurationChangeListeners.get(token));
-+                mConfigurationChangeListeners.remove(token);
-             }
-+            mWindowLayoutChangeListeners.values().remove(consumerToRemove);
-         }
-     }
- 
-@@ -249,6 +288,13 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
++
+             mWindowLayoutChangeListeners.remove(contextToRemove);
+             final IBinder token = contextToRemove.getWindowContextToken();
+             if (token != null) {
+@@ -289,6 +335,13 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
                  return true;
              }
          }
@@ -127,20 +116,93 @@ index 5ce73b908c4c..d64c9fbdc66a 100644
          return false;
      }
  
-@@ -313,6 +359,13 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
-                         context);
-                 WindowLayoutInfo newWindowLayout = getWindowLayoutInfo(context, storedFeatures);
-                 layoutConsumer.accept(newWindowLayout);
-+                final List<DeduplicateConsumer<WindowLayoutInfo>> extras =
-+                        mExtraConsumers.get(context);
-+                if (extras != null) {
-+                    for (DeduplicateConsumer<WindowLayoutInfo> extra : new ArrayList<>(extras)) {
-+                        extra.accept(newWindowLayout);
-+                    }
-+                }
+@@ -365,6 +418,7 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
+     void onEngagementModeChanged(int displayId, int newEngagementMode) {
+         // Create a safe copy of the listener entries and display features inside lock.
+         final List<Map.Entry<Context, DeduplicateConsumer<WindowLayoutInfo>>> listenerEntries;
++        final Map<Context, List<DeduplicateConsumer<WindowLayoutInfo>>> extraEntries;
+         final List<CommonFoldingFeature> currentDisplayFeatures;
+         synchronized (mLock) {
+             if (mLastReportedEngagementModes.getOrDefault(
+@@ -373,14 +427,17 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
              }
+             mLastReportedEngagementModes.put(displayId, newEngagementMode);
+             listenerEntries = new ArrayList<>(mWindowLayoutChangeListeners.entrySet());
++            extraEntries = copyExtraConsumersLocked();
+             currentDisplayFeatures = new ArrayList<>(mLastReportedFoldingFeatures);
+         }
+         dispatchNewLayoutInfoOnEngagementModeChanged(
+-                listenerEntries, displayId, newEngagementMode, currentDisplayFeatures);
++                listenerEntries, extraEntries, displayId, newEngagementMode,
++                currentDisplayFeatures);
+     }
+ 
+     private void dispatchNewLayoutInfoOnEngagementModeChanged(
+             @NonNull List<Map.Entry<Context, DeduplicateConsumer<WindowLayoutInfo>>> listeners,
++            @NonNull Map<Context, List<DeduplicateConsumer<WindowLayoutInfo>>> extraListeners,
+             int displayId, int engagementMode,
+             @NonNull List<CommonFoldingFeature> currentDisplayFeatures) {
+         for (final Map.Entry<Context, DeduplicateConsumer<WindowLayoutInfo>> entry : listeners) {
+@@ -393,6 +450,12 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
+             final WindowLayoutInfo newWindowLayout =
+                     getWindowLayoutInfo(context, currentDisplayFeatures, engagementMode);
+             layoutConsumer.accept(newWindowLayout);
++            final List<DeduplicateConsumer<WindowLayoutInfo>> extras = extraListeners.get(context);
++            if (extras != null) {
++                for (DeduplicateConsumer<WindowLayoutInfo> extra : extras) {
++                    extra.accept(newWindowLayout);
++                }
++            }
          }
      }
+ 
+@@ -406,19 +469,32 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
+     void onDisplayFeaturesChanged(@NonNull List<CommonFoldingFeature> features) {
+         // Create a safe copy of the listener entries and engagement modes inside lock.
+         final List<Map.Entry<Context, DeduplicateConsumer<WindowLayoutInfo>>> listenerEntries;
++        final Map<Context, List<DeduplicateConsumer<WindowLayoutInfo>>> extraEntries;
+         final Map<Integer, Integer> currentDisplayEngagementModes;
+         synchronized (mLock) {
+             mLastReportedFoldingFeatures.clear();
+             mLastReportedFoldingFeatures.addAll(features);
+             listenerEntries = new ArrayList<>(mWindowLayoutChangeListeners.entrySet());
++            extraEntries = copyExtraConsumersLocked();
+             currentDisplayEngagementModes = new ArrayMap<>(mLastReportedEngagementModes);
+         }
+         dispatchNewLayoutInfoOnDisplayFeaturesChanged(
+-                listenerEntries, features, currentDisplayEngagementModes);
++                listenerEntries, extraEntries, features, currentDisplayEngagementModes);
++    }
++
++    @GuardedBy("mLock")
++    private Map<Context, List<DeduplicateConsumer<WindowLayoutInfo>>> copyExtraConsumersLocked() {
++        final Map<Context, List<DeduplicateConsumer<WindowLayoutInfo>>> copy = new ArrayMap<>();
++        for (Map.Entry<Context, List<DeduplicateConsumer<WindowLayoutInfo>>> entry :
++                mExtraConsumers.entrySet()) {
++            copy.put(entry.getKey(), new ArrayList<>(entry.getValue()));
++        }
++        return copy;
+     }
+ 
+     private void dispatchNewLayoutInfoOnDisplayFeaturesChanged(
+             @NonNull List<Map.Entry<Context, DeduplicateConsumer<WindowLayoutInfo>>> listeners,
++            @NonNull Map<Context, List<DeduplicateConsumer<WindowLayoutInfo>>> extraListeners,
+             @NonNull List<CommonFoldingFeature> displayFeatures,
+             Map<Integer, Integer> currentDisplayEngagementModes) {
+         for (final Map.Entry<Context, DeduplicateConsumer<WindowLayoutInfo>> entry : listeners) {
+@@ -433,6 +509,12 @@ public class WindowLayoutComponentImpl implements WindowLayoutComponent {
+             final WindowLayoutInfo newWindowLayout =
+                     getWindowLayoutInfo(context, displayFeatures, currentEngagementMode);
+             layoutConsumer.accept(newWindowLayout);
++            final List<DeduplicateConsumer<WindowLayoutInfo>> extras = extraListeners.get(context);
++            if (extras != null) {
++                for (DeduplicateConsumer<WindowLayoutInfo> extra : extras) {
++                    extra.accept(newWindowLayout);
++                }
++            }
+         }
+     }
+ 
 -- 
-2.43.0
+2.56.1
 

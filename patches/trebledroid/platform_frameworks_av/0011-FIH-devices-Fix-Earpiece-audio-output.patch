@@ -1,4 +1,4 @@
-From 1386e7aa4f43066354072ad5264c061cf513027a Mon Sep 17 00:00:00 2001
+From 904b0750a459389c01690ad11ec9052e7a4d1dcc Mon Sep 17 00:00:00 2001
 From: Pierre-Hugues Husson <phh@phh.me>
 Date: Tue, 24 Apr 2018 00:14:28 +0200
 Subject: [PATCH 11/25] FIH devices: Fix "Earpiece" audio output
@@ -16,10 +16,10 @@ Change-Id: I4a88ba6d34d0fcd346eeea2ca903772f0271040a
  1 file changed, 24 insertions(+), 3 deletions(-)
 
 diff --git a/services/audiopolicy/common/managerdefinitions/src/Serializer.cpp b/services/audiopolicy/common/managerdefinitions/src/Serializer.cpp
-index 21d3282134..6ee076660b 100644
+index c3fa0b7..12965c4 100644
 --- a/services/audiopolicy/common/managerdefinitions/src/Serializer.cpp
 +++ b/services/audiopolicy/common/managerdefinitions/src/Serializer.cpp
-@@ -416,23 +416,32 @@ std::variant<status_t, AudioGainTraits::Element> PolicySerializer::deserialize<A
+@@ -405,23 +405,32 @@ std::variant<status_t, AudioGainTraits::Element> PolicySerializer::deserialize<A
      }
  }
  
@@ -54,7 +54,7 @@ index 21d3282134..6ee076660b 100644
              samplingRatesFromString(samplingRates, mSamplingRatesSeparator.c_str()));
  
      profile->setDynamicFormat(profile->getFormat() == gDynamicFormat);
-@@ -571,7 +580,11 @@ std::variant<status_t, DevicePortTraits::Element> PolicySerializer::deserialize<
+@@ -560,7 +569,11 @@ std::variant<status_t, DevicePortTraits::Element> PolicySerializer::deserialize<
              new DeviceDescriptor(type, name, address, encodedFormats);
  
      AudioProfileTraits::Collection profiles;
@@ -67,7 +67,7 @@ index 21d3282134..6ee076660b 100644
      if (status != NO_ERROR) {
          return status;
      }
-@@ -892,6 +905,14 @@ std::variant<status_t, ModuleTraits::Element> PolicySerializer::deserialize<Modu
+@@ -866,6 +879,14 @@ std::variant<status_t, ModuleTraits::Element> PolicySerializer::deserialize<Modu
              }
          }
      }
@@ -83,5 +83,5 @@ index 21d3282134..6ee076660b 100644
  }
  
 -- 
-2.43.0
+2.56.1
 

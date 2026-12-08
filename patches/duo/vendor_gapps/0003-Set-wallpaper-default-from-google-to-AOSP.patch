@@ -1,0 +1,90 @@
+From dfcd14748a2c2782dac12115b459d87be2ee5d76 Mon Sep 17 00:00:00 2001
+From: ethan <ethangoh98@gmail.com>
+Date: Mon, 7 Dec 2026 07:42:10 -0800
+Subject: [PATCH 3/4] Set wallpaper default from google to AOSP.
+
+---
+ common/common-vendor.mk                            |  3 +--
+ common/proprietary/system_ext/priv-app/Android.bp  | 14 --------------
+ .../GmsConfigOverlay/res/values/config.xml         |  5 -----
+ .../GmsSettingsOverlay/res/values/config.xml       | 12 ------------
+ 4 files changed, 1 insertion(+), 33 deletions(-)
+
+diff --git a/common/common-vendor.mk b/common/common-vendor.mk
+index 41c8d76..8493421 100644
+--- a/common/common-vendor.mk
++++ b/common/common-vendor.mk
+@@ -51,8 +51,7 @@ PRODUCT_PACKAGES += \
+     VerifierPrebuiltClassic \
+     WellbeingPrebuilt \
+     GoogleFeedback \
+-    GoogleServicesFramework \
+-    WallpaperPickerGoogleRelease
++    GoogleServicesFramework
+ 
+ PRODUCT_PACKAGES += \
+     privapp_permissions_google \
+diff --git a/common/proprietary/system_ext/priv-app/Android.bp b/common/proprietary/system_ext/priv-app/Android.bp
+index 443d3e0..7c648f9 100644
+--- a/common/proprietary/system_ext/priv-app/Android.bp
++++ b/common/proprietary/system_ext/priv-app/Android.bp
+@@ -23,17 +23,3 @@ android_app_import {
+     privileged: true,
+     system_ext_specific: true,
+ }
+-
+-android_app_import {
+-    name: "WallpaperPickerGoogleRelease",
+-    overrides: ["WallpaperPicker", "WallpaperPicker2", "WallpaperCropper"],
+-    owner: "google",
+-    apk: "WallpaperPickerGoogleRelease/WallpaperPickerGoogleRelease.apk",
+-    presigned: true,
+-    preprocessed: true,
+-    dex_preopt: {
+-        enabled: false,
+-    },
+-    privileged: true,
+-    system_ext_specific: true,
+-}
+diff --git a/common/rro_overlays/GmsConfigOverlay/res/values/config.xml b/common/rro_overlays/GmsConfigOverlay/res/values/config.xml
+index 681b466..d76d6a2 100644
+--- a/common/rro_overlays/GmsConfigOverlay/res/values/config.xml
++++ b/common/rro_overlays/GmsConfigOverlay/res/values/config.xml
+@@ -230,11 +230,6 @@
+      -->
+     <string name="config_defaultNetworkRecommendationProviderPackage" translatable="false">com.google.android.gms</string>
+ 
+-    <!-- Wallpaper cropper package. Used as the default cropper if the active launcher doesn't
+-         handle wallpaper cropping.
+-    -->
+-    <string name="config_wallpaperCropperPackage" translatable="false">com.google.android.apps.wallpaper</string>
+-
+     <!-- A list of potential packages, in priority order, that may contain an
+          ephemeral resolver. Each package will be be queried for a component
+          that has been granted the PACKAGE_EPHEMERAL_AGENT permission.
+diff --git a/common/rro_overlays/GmsSettingsOverlay/res/values/config.xml b/common/rro_overlays/GmsSettingsOverlay/res/values/config.xml
+index 2469112..0f7215c 100644
+--- a/common/rro_overlays/GmsSettingsOverlay/res/values/config.xml
++++ b/common/rro_overlays/GmsSettingsOverlay/res/values/config.xml
+@@ -15,18 +15,6 @@
+      limitations under the License.
+ -->
+ <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+-     <!-- Package name and fully-qualified class name for the wallpaper picker activity. -->
+-    <string name="config_wallpaper_picker_package" translatable="false">com.google.android.apps.wallpaper</string>
+-
+-    <!-- Fully-qualified class name for the wallpaper picker activity. -->
+-    <string name="config_wallpaper_picker_class" translatable="false">com.android.customization.picker.CustomizationPickerActivity</string>
+-
+-    <!-- Fully-qualified class name for the styles & wallpaper picker activity. -->
+-    <string name="config_styles_and_wallpaper_picker_class" translatable="false">com.android.customization.picker.CustomizationPickerActivity</string>
+-
+-    <!-- Action name for the styles & wallpaper picker activity. -->
+-    <string name="config_styles_and_wallpaper_picker_action" translatable="false">android.intent.action.SET_WALLPAPER</string>
+-
+     <!-- BT Slice EXTRA_INTENT. To support Settings 2 panel, BT slice can't use PendingIntent.send(). Therefore, here defines the Slice EXTRA_INTENT. -->
+     <string name="config_bt_slice_extra_intent" translatable="false">com.google.android.gms.nearby.discovery.EXTRA_INTENT</string>
+ 
+-- 
+2.56.1
+

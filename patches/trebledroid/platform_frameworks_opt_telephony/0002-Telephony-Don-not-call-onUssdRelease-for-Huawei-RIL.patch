@@ -1,7 +1,7 @@
-From f7d5fe200287a95bc59321330e6d56d3a216ed0d Mon Sep 17 00:00:00 2001
+From 924f85a12e9680f345cbda8622d6ad9eae457bf4 Mon Sep 17 00:00:00 2001
 From: Artem Borisov <dedsa2002@gmail.com>
 Date: Sat, 10 Nov 2018 17:19:17 +0000
-Subject: [PATCH 02/12] Telephony: Don not call onUssdRelease for Huawei RIL
+Subject: [PATCH 2/8] Telephony: Don not call onUssdRelease for Huawei RIL
 
 Huawei RIL doesn't seem to work properly with USSD_MODE_NW_RELEASE,
 always releasing USSD when it should be finished instead.
@@ -13,10 +13,10 @@ Change-Id: I69faed1c51d4582834879975d6ab13daf7f48ad4
  1 file changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/src/java/com/android/internal/telephony/GsmCdmaPhone.java b/src/java/com/android/internal/telephony/GsmCdmaPhone.java
-index f08e237317..ab0286dd64 100644
+index 5e143d7..6ec385e 100644
 --- a/src/java/com/android/internal/telephony/GsmCdmaPhone.java
 +++ b/src/java/com/android/internal/telephony/GsmCdmaPhone.java
-@@ -3141,7 +3141,11 @@ public class GsmCdmaPhone extends Phone {
+@@ -2733,7 +2733,11 @@ public class GsmCdmaPhone extends Phone {
          if (found != null) {
              // Complete pending USSD
              if (isUssdRelease) {
@@ -30,5 +30,5 @@ index f08e237317..ab0286dd64 100644
                  found.onUssdFinishedError();
              } else {
 -- 
-2.43.0
+2.56.1
 

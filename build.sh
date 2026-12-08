@@ -2,7 +2,7 @@
 
 echo
 echo "--------------------------------------"
-echo "          AOSP 16.0 Buildbot          "
+echo "          AOSP 17.0 Buildbot          "
 echo "                  by                  "
 echo "                ponces                "
 echo "--------------------------------------"
@@ -38,7 +38,7 @@ done
 initRepos() {
     echo "--> Initializing workspace"
     
-    repo init -u https://android.googlesource.com/platform/manifest -b android-16.0.0_r4 --git-lfs
+    repo init -u https://android.googlesource.com/platform/manifest -b android-17.0.0_r2 --git-lfs
     echo
 
     echo "--> Preparing local manifest"
@@ -98,9 +98,9 @@ buildTrebleApp() {
 buildVariant() {
     echo "--> Building $1"
     if [ "$DEVELOPMENT" == "true" ]; then
-        lunch "$1"-bp2a-userdebug
+        lunch "$1"-cp4a-userdebug
     else
-        lunch "$1"-bp2a-user
+        lunch "$1"-cp4a-user
     fi
     make -j$(nproc --all) installclean
     make -j$(nproc --all) systemimage
@@ -150,7 +150,7 @@ generatePackages() {
         [[ "$filename" == *"_a64"* ]] && arch="arm32_binder64" || arch="arm64"
         [[ "$filename" == *"_bvN"* ]] && variant="vanilla" || variant="gapps"
         [[ "$filename" == *"-vndklite"* ]] && vndk="-vndklite" || vndk=""
-        name="aosp-${arch}-ab-${variant}${vndk}-16.0-$buildDate"
+        name="aosp-${arch}-ab-${variant}${vndk}-17.0-$buildDate"
         xz -cv "$file" -T0 > $BUILD_DIR/"$name".img.xz
     done
     rm -rf $BUILD_DIR/system-*.img
@@ -163,7 +163,7 @@ generateOta() {
     buildDate="$(date +%Y%m%d)"
     timestamp="$START"
     json="{\"version\": \"$version\",\"date\": \"$timestamp\",\"variants\": ["
-    find $BUILD_DIR/ -name "aosp-*-16.0-$buildDate.img.xz" | sort | {
+    find $BUILD_DIR/ -name "aosp-*-17.0-$buildDate.img.xz" | sort | {
         while read file; do
             filename="$(basename $file)"
             [[ "$filename" == *"-arm32"* ]] && arch="a64" || arch="arm64"

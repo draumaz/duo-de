@@ -1,0 +1,29 @@
+From 16e5c24405f13f36f4e7fe4411aeab1237ceb394 Mon Sep 17 00:00:00 2001
+From: ethan <ethangoh98@gmail.com>
+Date: Thu, 1 Oct 2026 04:31:32 +1100
+Subject: [PATCH 04/17] setting valid brightness value which was causing a
+ crash
+
+project frameworks/base/
+
+Change-Id: I075017e230315c5804f85fed7d11301ffbff3d36
+---
+ .../brightness/ui/viewmodel/BrightnessSliderViewModel.kt        | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/brightness/ui/viewmodel/BrightnessSliderViewModel.kt b/packages/SystemUI/src/com/android/systemui/brightness/ui/viewmodel/BrightnessSliderViewModel.kt
+index 81c9a1bb1..31af85f95 100644
+--- a/packages/SystemUI/src/com/android/systemui/brightness/ui/viewmodel/BrightnessSliderViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/brightness/ui/viewmodel/BrightnessSliderViewModel.kt
+@@ -141,7 +141,7 @@ constructor(
+     }
+ 
+     companion object {
+-        val initialValue = GammaBrightness(-1)
++        val initialValue = GammaBrightness(0)
+ 
+         @DrawableRes
+         fun getIconForPercentage(@FloatRange(0.0, 100.0) percentage: Float): Int {
+-- 
+2.56.1
+

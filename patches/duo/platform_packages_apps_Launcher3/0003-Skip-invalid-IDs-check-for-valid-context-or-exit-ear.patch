@@ -1,0 +1,53 @@
+From 7d516e5046a6eece1d1f095da42ee6d96bf1a096 Mon Sep 17 00:00:00 2001
+From: ethan <ethangoh98@gmail.com>
+Date: Sat, 10 Oct 2026 08:43:02 +1100
+Subject: [PATCH 3/5] Skip invalid IDs, check for valid context or exit early.
+
+Change-Id: I5b65a1028ea6414bd045ab2b9ca986a626f89508
+---
+ src/com/android/launcher3/FindSpaceOnWorkspace.kt          | 3 ++-
+ src/com/android/launcher3/util/ActivityOptionsWrapper.java | 7 +++++++
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/com/android/launcher3/FindSpaceOnWorkspace.kt b/src/com/android/launcher3/FindSpaceOnWorkspace.kt
+index 0a3f86a..1da1e2c 100644
+--- a/src/com/android/launcher3/FindSpaceOnWorkspace.kt
++++ b/src/com/android/launcher3/FindSpaceOnWorkspace.kt
+@@ -47,7 +47,8 @@ fun Workspace<*>.findSpace(outCoordinates: IntArray, spanX: Int, spanY: Int): In
+         screenIndex++
+     }
+ 
+-    if (found) {
++    // Bypass sending empty screen ID
++    if (found && screenId > 0) {
+         return screenId
+     }
+ 
+diff --git a/src/com/android/launcher3/util/ActivityOptionsWrapper.java b/src/com/android/launcher3/util/ActivityOptionsWrapper.java
+index 1f19aa2..f1e0084 100644
+--- a/src/com/android/launcher3/util/ActivityOptionsWrapper.java
++++ b/src/com/android/launcher3/util/ActivityOptionsWrapper.java
+@@ -39,6 +39,7 @@ public class ActivityOptionsWrapper {
+     // Called when the app launch animation is complete
+     public final RunnableList onEndCallback;
+ 
++    // Specifically for DUO-DE context grabbing applications.
+     private Context context;
+ 
+     public ActivityOptionsWrapper(ActivityOptions options, RunnableList onEndCallback) {
+@@ -50,6 +51,12 @@ public class ActivityOptionsWrapper {
+      * @see {@link ActivityOptions#toBundle()}
+      */
+     public Bundle toBundle() {
++        // We need to check if the context is null before we even consider doing an lookup contexts,
++        // Not returning a bundle and blindly looking up context will cause issues, for widgets for example.
++        if (this.context == null) {
++            return options.toBundle();
++        }
++
+         String mode = "freeform";
+         int windowMode;
+         Boolean isTabletMode =
+-- 
+2.56.1
+

@@ -1,0 +1,27 @@
+From 180d4e1fd4e3131a43f6cdc409ddda91f8810e68 Mon Sep 17 00:00:00 2001
+From: Mike Kostersitz <mkostersitz@mac.com>
+Date: Mon, 7 Dec 2026 07:41:35 -0800
+Subject: [PATCH] Allow the Surface Duo com.microsoft.device boot jar package
+
+check_boot_jars rejects packages that are not on the allow list; DUO-DE adds a clean-room com.microsoft.device boot jar
+(com.microsoft.device.display.DisplayMask) like the stock Surface Duo firmware.
+
+Change-Id: Id057ce48a1cb18dd476fd8f1967d29f08012807e
+---
+ scripts/check_boot_jars/package_allowed_list.txt | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/scripts/check_boot_jars/package_allowed_list.txt b/scripts/check_boot_jars/package_allowed_list.txt
+index d13678f..1e6fc0a 100644
+--- a/scripts/check_boot_jars/package_allowed_list.txt
++++ b/scripts/check_boot_jars/package_allowed_list.txt
+@@ -212,3 +212,6 @@ com\.google\.wear\..*
+ # Packages used for display offload in Wear OS
+ vendor\.google_clockwork\.displayoffload3
+ vendor\.google_clockwork\.displayoffload3\..*
++###################################################
++# Surface Duo (DUO-DE): clean-room com.microsoft.device boot jar
++com\.microsoft\.device\.display
+-- 
+2.56.1
+

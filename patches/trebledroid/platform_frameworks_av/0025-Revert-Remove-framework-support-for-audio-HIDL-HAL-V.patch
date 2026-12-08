@@ -1,4 +1,4 @@
-From a9074f2fad90562844b1277bfae7b47b3925911c Mon Sep 17 00:00:00 2001
+From 9ce9795be17e795024c4855ff3c533a25f04e9c9 Mon Sep 17 00:00:00 2001
 From: Pierre-Hugues Husson <phh@phh.me>
 Date: Fri, 13 Jun 2025 18:32:08 -0400
 Subject: [PATCH 25/25] Revert "Remove framework support for audio HIDL HAL V5"
@@ -11,10 +11,10 @@ This reverts commit 559e9765c5352686c9b3954a3c930f614c338196.
  3 files changed, 29 insertions(+), 1 deletion(-)
 
 diff --git a/media/libaudiohal/Android.bp b/media/libaudiohal/Android.bp
-index 609db07184..7d7befa13e 100644
+index 8ff2bad..8b81efa 100644
 --- a/media/libaudiohal/Android.bp
 +++ b/media/libaudiohal/Android.bp
-@@ -23,6 +23,7 @@ cc_library_shared {
+@@ -17,6 +17,7 @@ cc_library_shared {
      ],
  
      required: [
@@ -23,7 +23,7 @@ index 609db07184..7d7befa13e 100644
          "libaudiohal@7.0",
          "libaudiohal@7.1",
 diff --git a/media/libaudiohal/FactoryHal.cpp b/media/libaudiohal/FactoryHal.cpp
-index 2c30693a61..15cb297b5c 100644
+index 2c30693..15cb297 100644
 --- a/media/libaudiohal/FactoryHal.cpp
 +++ b/media/libaudiohal/FactoryHal.cpp
 @@ -50,11 +50,12 @@ using InterfaceName = std::pair<std::string, std::string>;
@@ -41,10 +41,10 @@ index 2c30693a61..15cb297b5c 100644
  
  static const std::map<AudioHalVersionInfo::Type, InterfaceName> sDevicesHALInterfaces = {
 diff --git a/media/libaudiohal/impl/Android.bp b/media/libaudiohal/impl/Android.bp
-index 00f3929bff..3585402202 100644
+index f114fce..fc50205 100644
 --- a/media/libaudiohal/impl/Android.bp
 +++ b/media/libaudiohal/impl/Android.bp
-@@ -82,6 +82,32 @@ cc_defaults {
+@@ -79,6 +79,32 @@ cc_defaults {
      ],
  }
  
@@ -78,5 +78,5 @@ index 00f3929bff..3585402202 100644
      name: "libaudiohal@6.0",
      defaults: [
 -- 
-2.43.0
+2.56.1
 

@@ -1,4 +1,4 @@
-From 3805ebcf3760a4c57c9a1d23d7a7b9a9d2be822b Mon Sep 17 00:00:00 2001
+From ef8d26c3c9855e9909acf38e30f960a409e9dd29 Mon Sep 17 00:00:00 2001
 From: ponces <ponces26@gmail.com>
 Date: Mon, 24 Oct 2022 09:38:34 +0100
 Subject: [PATCH 18/25] voip: Fix high pitched voice on Qualcomm devices
@@ -8,10 +8,10 @@ Subject: [PATCH 18/25] voip: Fix high pitched voice on Qualcomm devices
  1 file changed, 9 insertions(+)
 
 diff --git a/services/audiopolicy/common/managerdefinitions/src/Serializer.cpp b/services/audiopolicy/common/managerdefinitions/src/Serializer.cpp
-index 146c78b8f6..b9f71cc42b 100644
+index 5fdd9e4..f94bcb3 100644
 --- a/services/audiopolicy/common/managerdefinitions/src/Serializer.cpp
 +++ b/services/audiopolicy/common/managerdefinitions/src/Serializer.cpp
-@@ -252,6 +252,7 @@ private:
+@@ -253,6 +253,7 @@ private:
      std::string mChannelMasksSeparator = ",";
      std::string mSamplingRatesSeparator = ",";
      std::string mFlagsSeparator = "|";
@@ -19,7 +19,7 @@ index 146c78b8f6..b9f71cc42b 100644
  
      // Children: ModulesTraits, VolumeTraits, SurroundSoundTraits (optional)
  };
-@@ -436,6 +437,13 @@ PolicySerializer::deserialize<AudioProfileTraits>(
+@@ -425,6 +426,13 @@ PolicySerializer::deserialize<AudioProfileTraits>(
          channelsMask = channelMasksFromString("AUDIO_CHANNEL_OUT_MONO", ",");
      }
  
@@ -33,7 +33,7 @@ index 146c78b8f6..b9f71cc42b 100644
      if (mIgnoreVendorExtensions && maybeVendorExtension(format)) {
          ALOGI("%s: vendor extension format \"%s\" skipped", __func__, format.c_str());
          return NO_INIT;
-@@ -458,6 +466,7 @@ std::variant<status_t, MixPortTraits::Element> PolicySerializer::deserialize<Mix
+@@ -447,6 +455,7 @@ std::variant<status_t, MixPortTraits::Element> PolicySerializer::deserialize<Mix
      using Attributes = MixPortTraits::Attributes;
  
      std::string name = getXmlAttribute(child, Attributes::name);
@@ -42,5 +42,5 @@ index 146c78b8f6..b9f71cc42b 100644
          ALOGE("%s: No %s found", __func__, Attributes::name);
          return BAD_VALUE;
 -- 
-2.43.0
+2.56.1
 

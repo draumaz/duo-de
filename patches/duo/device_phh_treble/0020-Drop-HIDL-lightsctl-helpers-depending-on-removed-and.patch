@@ -1,0 +1,96 @@
+From fc50fa9b2bb8db60cf2119a3611f0cd039ae965b Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Mon, 7 Dec 2026 08:01:21 -0800
+Subject: [PATCH 20/24] Drop HIDL lightsctl helpers depending on removed
+ android.hardware.light@2.0
+
+---
+ base.mk         |  1 -
+ cmds/Android.bp | 48 ------------------------------------------------
+ 2 files changed, 49 deletions(-)
+
+diff --git a/base.mk b/base.mk
+index 2ff52b5..6284877 100644
+--- a/base.mk
++++ b/base.mk
+@@ -144,7 +144,6 @@ PRODUCT_PACKAGES += \
+     NoCutoutOverlay
+ 
+ PRODUCT_PACKAGES += \
+-    lightsctl \
+     lightsctl-aidl \
+     uevent
+ 
+diff --git a/cmds/Android.bp b/cmds/Android.bp
+index fbab450..d9844b6 100644
+--- a/cmds/Android.bp
++++ b/cmds/Android.bp
+@@ -1,15 +1,3 @@
+-cc_binary {
+-	name: "lightsctl",
+-	srcs: [
+-		"lightsctl.cpp",
+-	],
+-	shared_libs: [
+-		"android.hardware.light@2.0",
+-		"libutils",
+-		"libhidlbase",
+-	],
+-}
+-
+ cc_binary {
+ 	name: "op-fp",
+ 	srcs: [
+@@ -91,30 +79,6 @@ cc_binary {
+ 	],
+ }
+ 
+-cc_binary {
+-	name: "lightsctl-sec",
+-	srcs: [
+-		"lightsctl-sec.cpp",
+-	],
+-	shared_libs: [
+-		"vendor.samsung.hardware.light@2.0",
+-		"libutils",
+-		"libhidlbase",
+-	],
+-}
+-
+-cc_binary {
+-	name: "lightsctl-seh",
+-	srcs: [
+-		"lightsctl-seh.cpp",
+-	],
+-	shared_libs: [
+-		"vendor.samsung.hardware.light@3.0",
+-		"libutils",
+-		"libhidlbase",
+-	],
+-}
+-
+ cc_binary {
+ 	name: "xiaomi-motor",
+ 	srcs: [
+@@ -155,18 +119,6 @@ cc_binary {
+ 	],
+ }
+ 
+-cc_binary {
+-	name: "lightsctl-huawei",
+-	srcs: [
+-		"lightsctl-huawei.cpp",
+-	],
+-	shared_libs: [
+-		"vendor.huawei.hardware.light@2.0",
+-		"libutils",
+-		"libhidlbase",
+-	],
+-}
+-
+ cc_binary {
+ 	name: "asus-motor",
+ 	srcs: [
+-- 
+2.56.1
+

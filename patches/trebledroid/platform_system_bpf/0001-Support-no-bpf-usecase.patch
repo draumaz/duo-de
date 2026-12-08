@@ -1,7 +1,7 @@
-From 5d6b1e96a49820d07fab954167a2a60db2d3cc8a Mon Sep 17 00:00:00 2001
+From 7686a8a97888054ae60dc1dfd30101567c471baf Mon Sep 17 00:00:00 2001
 From: Pierre-Hugues Husson <phh@phh.me>
 Date: Wed, 13 Oct 2021 10:56:52 -0400
-Subject: [PATCH] Support no-bpf usecase
+Subject: [PATCH 1/2] Support no-bpf usecase
 
 Change-Id: I75a427a2a41aa4ab1104ad88a891bef0dc2d9c91
 ---
@@ -9,10 +9,10 @@ Change-Id: I75a427a2a41aa4ab1104ad88a891bef0dc2d9c91
  1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/loader/Loader.cpp b/loader/Loader.cpp
-index cde6447..3b47a25 100644
+index 36a3aa9..84ff962 100644
 --- a/loader/Loader.cpp
 +++ b/loader/Loader.cpp
-@@ -689,8 +689,8 @@ void vendorBpfLoader() {
+@@ -427,8 +427,8 @@ void vendorBpfLoader() {
          ALOGE("If this triggers randomly, you might be hitting some memory allocation "
                "problems or startup script race.");
          ALOGE("--- DO NOT EXPECT SYSTEM TO BOOT SUCCESSFULLY ---");
@@ -24,5 +24,5 @@ index cde6447..3b47a25 100644
  
      const char* args[] = {"/apex/com.android.tethering/bin/netbpfload", "done", NULL};
 -- 
-2.43.0
+2.56.1
 

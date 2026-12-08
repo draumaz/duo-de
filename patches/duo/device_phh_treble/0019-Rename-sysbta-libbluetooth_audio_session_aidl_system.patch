@@ -1,0 +1,63 @@
+From 21d4c22ec24ada25e219b553dd6ad42dfa570f82 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Mon, 7 Dec 2026 07:59:33 -0800
+Subject: [PATCH 19/24] Rename sysbta libbluetooth_audio_session_aidl_system to
+ avoid AOSP 17 collision
+
+AOSP 17 defines libbluetooth_audio_session_aidl_system upstream in
+hardware/interfaces/bluetooth/audio/utils/Android.bp. Rename TrebleDroid's
+private sysbta copy to libbluetooth_audio_session_aidl_sysbta.
+---
+ bluetooth/audio/hal/Android.bp   | 2 +-
+ bluetooth/audio/hw/Android.bp    | 2 +-
+ bluetooth/audio/utils/Android.bp | 4 ++--
+ 3 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/bluetooth/audio/hal/Android.bp b/bluetooth/audio/hal/Android.bp
+index c51d481..e483b6d 100644
+--- a/bluetooth/audio/hal/Android.bp
++++ b/bluetooth/audio/hal/Android.bp
+@@ -33,7 +33,7 @@ cc_binary {
+         "libhidlbase",
+         "liblog",
+         "libutils",
+-        "libbluetooth_audio_session_aidl_system",
++        "libbluetooth_audio_session_aidl_sysbta",
+     ],
+     required: [
+         // Audio HAL impls
+diff --git a/bluetooth/audio/hw/Android.bp b/bluetooth/audio/hw/Android.bp
+index 0b4d1d9..4f1df5e 100644
+--- a/bluetooth/audio/hw/Android.bp
++++ b/bluetooth/audio/hw/Android.bp
+@@ -14,7 +14,7 @@ cc_library_shared {
+         "latest_android_hardware_bluetooth_audio_ndk_shared",
+     ],
+     shared_libs: [
+-        "libbluetooth_audio_session_aidl_system",
++        "libbluetooth_audio_session_aidl_sysbta",
+         "libaudioutils",
+         "libbase",
+         "libbinder_ndk",
+diff --git a/bluetooth/audio/utils/Android.bp b/bluetooth/audio/utils/Android.bp
+index 7f5baa5..f52dcd4 100644
+--- a/bluetooth/audio/utils/Android.bp
++++ b/bluetooth/audio/utils/Android.bp
+@@ -19,12 +19,12 @@ cc_library_shared {
+         "libhidlbase",
+         "liblog",
+         "libutils",
+-        "libbluetooth_audio_session_aidl_system",
++        "libbluetooth_audio_session_aidl_sysbta",
+     ],
+ }
+ 
+ cc_library_shared {
+-    name: "libbluetooth_audio_session_aidl_system",
++    name: "libbluetooth_audio_session_aidl_sysbta",
+     srcs: [
+         "aidl_session/BluetoothAudioCodecs.cpp",
+         "aidl_session/BluetoothAudioSession.cpp",
+-- 
+2.56.1
+

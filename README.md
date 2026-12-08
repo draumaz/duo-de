@@ -1,4 +1,4 @@
-# Surface-duo Dual Experience [duo-de][A16]
+# Surface-duo Dual Experience [duo-de][A17]
 
 
 <img align="left" width="120" height="auto" alt="" src="images/delogo.svg"/>

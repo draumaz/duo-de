@@ -1,0 +1,67 @@
+From 844676378f40ff0bd474c29b4a2561db97139145 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Mon, 7 Dec 2026 12:03:54 -0800
+Subject: [PATCH 14/17] Use @Hide annotation instead of @hide doc tag in
+ Telephony APIs for AOSP 17 metalava
+
+Change-Id: Ib5be7855aafc069fca929b50856342061ea27f65
+---
+ .../java/android/telephony/SubscriptionManager.java      | 3 +--
+ telephony/java/android/telephony/TelephonyManager.java   | 9 +++------
+ 2 files changed, 4 insertions(+), 8 deletions(-)
+
+diff --git a/telephony/java/android/telephony/SubscriptionManager.java b/telephony/java/android/telephony/SubscriptionManager.java
+index b90b6705d..6d3f917d3 100644
+--- a/telephony/java/android/telephony/SubscriptionManager.java
++++ b/telephony/java/android/telephony/SubscriptionManager.java
+@@ -3160,9 +3160,8 @@ public class SubscriptionManager {
+      * @param slotIndex Logical SIM slot index.
+      *
+      * @see TelephonyManager.SimState
+-     *
+-     * @hide
+      */
++    @Hide
+     @TelephonyManager.SimState
+     public static int getSimStateForSlotIndex(int slotIndex) {
+         return TelephonyManager.getSimStateForSlotIndex(slotIndex);
+diff --git a/telephony/java/android/telephony/TelephonyManager.java b/telephony/java/android/telephony/TelephonyManager.java
+index 9c8e98e20..333e3fbe8 100644
+--- a/telephony/java/android/telephony/TelephonyManager.java
++++ b/telephony/java/android/telephony/TelephonyManager.java
+@@ -3312,9 +3312,8 @@ public class TelephonyManager {
+     /**
+      * Return general class of network type, such as "3G" or "4G". In cases
+      * where classification is contentious, this method is conservative.
+-     *
+-     * @hide
+      */
++    @Hide
+     @UnsupportedAppUsage
+     public static int getNetworkClass(int networkType) {
+         switch (networkType) {
+@@ -8417,9 +8416,8 @@ public class TelephonyManager {
+ 
+     /**
+      * Sets a per-phone telephony property with the value specified.
+-     *
+-     * @hide
+      */
++    @Hide
+     @UnsupportedAppUsage
+     public static void setTelephonyProperty(int phoneId, @NonNull String property, @Nullable String value) {
+         String propVal = "";
+@@ -8472,9 +8470,8 @@ public class TelephonyManager {
+ 
+     /**
+      * Sets a global telephony property with the value specified.
+-     *
+-     * @hide
+      */
++    @Hide
+     @UnsupportedAppUsage
+     public static void setTelephonyProperty(@NonNull String property, @Nullable String value) {
+         if (value == null) {
+-- 
+2.56.1
+

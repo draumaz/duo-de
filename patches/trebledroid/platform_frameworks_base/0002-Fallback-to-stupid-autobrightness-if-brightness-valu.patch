@@ -1,7 +1,7 @@
-From 49bdea66209aacff7324fdc92eb029ad64694370 Mon Sep 17 00:00:00 2001
+From 7bde4e97a18bb6b2392d46d9f83be4e438c63481 Mon Sep 17 00:00:00 2001
 From: Pierre-Hugues Husson <phh@phh.me>
 Date: Tue, 5 Oct 2021 17:59:16 -0400
-Subject: [PATCH 02/55] Fallback to stupid autobrightness if brightness values
+Subject: [PATCH 02/39] Fallback to stupid autobrightness if brightness values
  are broken
 
 This is needed because of:
@@ -14,26 +14,26 @@ Change-Id: Ieb679b34239013a5e31b34cb010b12febd9ef6d9
  1 file changed, 7 insertions(+), 2 deletions(-)
 
 diff --git a/services/core/java/com/android/server/display/DisplayDeviceConfig.java b/services/core/java/com/android/server/display/DisplayDeviceConfig.java
-index e10bdaab4b97..90b98f6b360f 100644
+index 71a91f5f8..3e53471f2 100644
 --- a/services/core/java/com/android/server/display/DisplayDeviceConfig.java
 +++ b/services/core/java/com/android/server/display/DisplayDeviceConfig.java
-@@ -967,9 +967,14 @@ public class DisplayDeviceConfig {
+@@ -882,9 +882,14 @@ public class DisplayDeviceConfig {
+      * @return A configuration instance.
       */
-     public static DisplayDeviceConfig create(Context context, boolean useConfigXml,
-             DisplayManagerFlags flags) {
+     public static DisplayDeviceConfig create(Context context, boolean useConfigXml) {
 -        final DisplayDeviceConfig config;
 +        DisplayDeviceConfig config;
          if (useConfigXml) {
--            config = getConfigFromGlobalXml(context, flags);
+-            config = getConfigFromGlobalXml(context);
 +            try {
-+                config = getConfigFromGlobalXml(context, flags);
-+            } catch(Exception e) {
++                config = getConfigFromGlobalXml(context);
++            } catch (Exception e) {
 +                android.util.Log.e("PHH", "Failed parsing automatic brightness values, fallbacking", e);
-+                config = getConfigFromPmValues(context, flags);
++                config = getConfigFromPmValues(context);
 +            }
          } else {
-             config = getConfigFromPmValues(context, flags);
+             config = getConfigFromPmValues(context);
          }
 -- 
-2.43.0
+2.56.1
 

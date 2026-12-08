@@ -1,7 +1,7 @@
-From 1cac19a9427f94c106145fe5fb7c6ffa0c14d639 Mon Sep 17 00:00:00 2001
+From 92f2bff3ebe0c0ecf395afea88a751c7619d3526 Mon Sep 17 00:00:00 2001
 From: koron393 <koron393@gmail.com>
 Date: Fri, 20 Jan 2023 05:41:13 +0900
-Subject: [PATCH] Bring back traffic indicators for legacy devices
+Subject: [PATCH 3/8] Bring back traffic indicators for legacy devices
 
 Revert: "remove qtaguid parsing"
 (commit 0b99c46bcde8e607d9233c474035da95ab68a6fe.)
@@ -16,7 +16,7 @@ Signed-off-by: koron393 <koron393@gmail.com>
  1 file changed, 93 insertions(+), 6 deletions(-)
 
 diff --git a/service-t/jni/com_android_server_net_NetworkStatsService.cpp b/service-t/jni/com_android_server_net_NetworkStatsService.cpp
-index a724f3fbe3..2b247c7a65 100644
+index a724f3f..2b247c7 100644
 --- a/service-t/jni/com_android_server_net_NetworkStatsService.cpp
 +++ b/service-t/jni/com_android_server_net_NetworkStatsService.cpp
 @@ -49,6 +49,9 @@ static struct {
@@ -146,5 +146,5 @@ index a724f3fbe3..2b247c7a65 100644
  
  static void nativeInitNetworkTracing(JNIEnv* env, jclass clazz) {
 -- 
-2.43.0
+2.56.1
 

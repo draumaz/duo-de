@@ -1,4 +1,4 @@
-From ccffbed6a674672656e10f2cf26ea38b37b751a1 Mon Sep 17 00:00:00 2001
+From d2a06da167351aed57a996e1b88a12ecfe52fec8 Mon Sep 17 00:00:00 2001
 From: Pierre-Hugues Husson <phh@phh.me>
 Date: Thu, 20 Jul 2023 14:21:21 -0400
 Subject: [PATCH 09/12] Allow /sys/vm/watermark_scale_factor conflict -- seen
@@ -9,10 +9,10 @@ Subject: [PATCH 09/12] Allow /sys/vm/watermark_scale_factor conflict -- seen
  1 file changed, 9 insertions(+)
 
 diff --git a/libsepol/cil/src/cil_post.c b/libsepol/cil/src/cil_post.c
-index ecc704e0..29f4559c 100644
+index 745a9be..6dfc620 100644
 --- a/libsepol/cil/src/cil_post.c
 +++ b/libsepol/cil/src/cil_post.c
-@@ -509,6 +509,15 @@ static int cil_post_genfscon_context_compare(const void *a, const void *b)
+@@ -566,6 +566,15 @@ static int cil_post_genfscon_context_compare(const void *a, const void *b)
  		 */
  		if(strcmp(a_genfscon->path_str, "/devices/virtual/block/") == 0)
  			bypass = 1;
@@ -29,5 +29,5 @@ index ecc704e0..29f4559c 100644
              if(strcmp(a_genfscon->path_str, "/") == 0)
                  bypass = 1;
 -- 
-2.43.0
+2.56.1
 

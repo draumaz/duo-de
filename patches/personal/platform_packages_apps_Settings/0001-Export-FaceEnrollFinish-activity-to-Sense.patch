@@ -1,7 +1,7 @@
-From 0d27252700621a6c1e930863980f131903562c13 Mon Sep 17 00:00:00 2001
+From fd5285d9a366a632d3cef942852b616d1a46c4b0 Mon Sep 17 00:00:00 2001
 From: Chris Crump <chriscrawford893@gmail.com>
 Date: Sun, 30 Oct 2022 04:04:59 -0400
-Subject: [PATCH 1/2] Export FaceEnrollFinish activity to Sense
+Subject: [PATCH] Export FaceEnrollFinish activity to Sense
 
 Sense calls this activity after enroll is completed
 
@@ -11,10 +11,10 @@ Change-Id: I4d756d9eb91f07bf86f2a96deee465aa256608fc
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/AndroidManifest.xml b/AndroidManifest.xml
-index ed19890456f..6659fbfe5d5 100644
+index 887f812..eeac220 100644
 --- a/AndroidManifest.xml
 +++ b/AndroidManifest.xml
-@@ -2904,7 +2904,7 @@
+@@ -3334,7 +3334,7 @@
              android:screenOrientation="portrait"/>
  
          <activity android:name=".biometrics.face.FaceEnrollFinish"
@@ -24,5 +24,5 @@ index ed19890456f..6659fbfe5d5 100644
              android:screenOrientation="portrait"/>
  
 -- 
-2.43.0
+2.56.1
 

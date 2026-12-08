@@ -1,0 +1,82 @@
+From 9ffa25edea56bc904abe488b8d530c59629c460f Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Mon, 7 Dec 2026 18:51:31 -0800
+Subject: [PATCH 8/8] audio_hal_interface: use
+ bluetooth::os::GetSystemPropertyBool for AOSP 17
+
+Change-Id: I94e85fe796f872fb73d0ea0dfbb4c08aedb71527
+---
+ system/audio_hal_interface/aidl/a2dp/client_interface_aidl.h | 4 ++--
+ system/audio_hal_interface/aidl/client_interface_aidl.h      | 4 ++--
+ system/audio_hal_interface/hal_version_manager.cc            | 4 ++--
+ 3 files changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/system/audio_hal_interface/aidl/a2dp/client_interface_aidl.h b/system/audio_hal_interface/aidl/a2dp/client_interface_aidl.h
+index 1161397..3e31a38 100644
+--- a/system/audio_hal_interface/aidl/a2dp/client_interface_aidl.h
++++ b/system/audio_hal_interface/aidl/a2dp/client_interface_aidl.h
+@@ -27,7 +27,7 @@
+ #include "bluetooth_audio_port_impl.h"
+ #include "bta/le_audio/broadcaster/broadcaster_types.h"
+ #include "bta/le_audio/le_audio_types.h"
+-#include "osi/include/properties.h"
++#include <bluetooth/sysprop_utils.h>
+ 
+ // Keep after audio_aidl_interfaces.h because of <base/logging.h>
+ // conflicting definitions.
+@@ -170,7 +170,7 @@ protected:
+   static inline const std::string kSystemAudioProviderFactoryInterface =
+           std::string() + IBluetoothAudioProviderFactory::descriptor + "/sysbta";
+   static inline const std::string audioProviderFactoryInterface() {
+-      return osi_property_get_bool("persist.bluetooth.system_audio_hal.enabled", false)
++      return bluetooth::os::GetSystemPropertyBool("persist.bluetooth.system_audio_hal.enabled", false)
+        ? kSystemAudioProviderFactoryInterface : kDefaultAudioProviderFactoryInterface;
+   }
+ 
+diff --git a/system/audio_hal_interface/aidl/client_interface_aidl.h b/system/audio_hal_interface/aidl/client_interface_aidl.h
+index 0983494..0527f61 100644
+--- a/system/audio_hal_interface/aidl/client_interface_aidl.h
++++ b/system/audio_hal_interface/aidl/client_interface_aidl.h
+@@ -30,7 +30,7 @@
+ #include "bta/le_audio/le_audio_types.h"
+ #include "common/message_loop_thread.h"
+ #include "transport_instance.h"
+-#include "osi/include/properties.h"
++#include <bluetooth/sysprop_utils.h>
+ 
+ namespace bluetooth {
+ namespace audio {
+@@ -166,7 +166,7 @@ protected:
+   static inline const std::string kSystemAudioProviderFactoryInterface =
+           std::string() + IBluetoothAudioProviderFactory::descriptor + "/sysbta";
+   static inline const std::string audioProviderFactoryInterface() {
+-      return osi_property_get_bool("persist.bluetooth.system_audio_hal.enabled", false)
++      return bluetooth::os::GetSystemPropertyBool("persist.bluetooth.system_audio_hal.enabled", false)
+        ? kSystemAudioProviderFactoryInterface : kDefaultAudioProviderFactoryInterface;
+   }
+ 
+diff --git a/system/audio_hal_interface/hal_version_manager.cc b/system/audio_hal_interface/hal_version_manager.cc
+index 9903478..db48db5 100644
+--- a/system/audio_hal_interface/hal_version_manager.cc
++++ b/system/audio_hal_interface/hal_version_manager.cc
+@@ -21,7 +21,7 @@
+ #include <bluetooth/log.h>
+ #include <com_android_bluetooth_flags.h>
+ #include <hidl/ServiceManagement.h>
+-#include "osi/include/properties.h"
++#include <bluetooth/sysprop_utils.h>
+ 
+ #include <memory>
+ #include <string>
+@@ -38,7 +38,7 @@ static const std::string kDefaultAudioProviderFactoryInterface =
+ static const std::string kSystemAudioProviderFactoryInterface =
+         std::string() + IBluetoothAudioProviderFactory::descriptor + "/sysbta";
+ static inline const std::string audioProviderFactoryInterface() {
+-    return osi_property_get_bool("persist.bluetooth.system_audio_hal.enabled", false)
++    return bluetooth::os::GetSystemPropertyBool("persist.bluetooth.system_audio_hal.enabled", false)
+      ? kSystemAudioProviderFactoryInterface : kDefaultAudioProviderFactoryInterface;
+ }
+ 
+-- 
+2.56.1
+

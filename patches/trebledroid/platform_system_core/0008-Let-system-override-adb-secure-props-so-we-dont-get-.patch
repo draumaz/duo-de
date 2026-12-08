@@ -1,0 +1,27 @@
+From b1d0fcb2a19829d81bd60de49d0f58ede13ae0bb Mon Sep 17 00:00:00 2001
+From: Pierre-Hugues Husson <phh@phh.me>
+Date: Fri, 9 Dec 2022 13:57:10 -0500
+Subject: [PATCH 08/21] Let system override adb/secure props, so we dont get
+ stuck in ro.adb.secure=1 vendors
+
+Change-Id: Ia30b505920ebd2b914934db1cc3cc1ce475f0e2f
+---
+ init/property_service.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/init/property_service.cpp b/init/property_service.cpp
+index 928609c..350ec3e 100644
+--- a/init/property_service.cpp
++++ b/init/property_service.cpp
+@@ -809,7 +809,7 @@ static void LoadProperties(char* data, const char* filter, const char* filename,
+                 } else if (it->second != *expanded_value) {
+                     LOG(WARNING) << "Overriding previous property '" << key << "':'" << it->second
+                                  << "' with new value '" << *expanded_value << "'";
+-                    if (strcmp("ro.apex.updatable", key) == 0) {
++                    if (strcmp("ro.apex.updatable", key) == 0 || strstr(key, "adb") || strstr(key, "secure")) {
+                         LOG(WARNING) << "... Ignored";
+                     } else {
+                         it->second = std::move(*expanded_value);
+-- 
+2.56.1
+

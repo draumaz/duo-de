@@ -1,8 +1,8 @@
-From 8a638b790d6134ad534017343cb2e4cec506914e Mon Sep 17 00:00:00 2001
+From 6755ef67896fe3d3a70945fcc6f9d4170c6b140f Mon Sep 17 00:00:00 2001
 From: Peter Cai <peter@typeblog.net>
 Date: Thu, 18 Aug 2022 15:44:46 -0400
-Subject: [PATCH] APM: Restore S, R and Q behavior respectively for telephony
- audio
+Subject: [PATCH 01/25] APM: Restore S, R and Q behavior respectively for
+ telephony audio
 
 This conditionally reverts part of b2e5cb (T), 51c9cc (S) and afd4ce (R)
 when the VNDK version is equal to or before S, R and Q respectively.
@@ -31,15 +31,15 @@ relying on the value of `ro.vndk.version`.
 
 Change-Id: I56d36d2aef4319935cb88a3e4771b23c6d5b2145
 ---
- .../managerdefault/AudioPolicyManager.cpp     | 216 +++++++++++++-----
+ .../managerdefault/AudioPolicyManager.cpp     | 238 ++++++++++++------
  .../managerdefault/AudioPolicyManager.h       |   3 +
- 2 files changed, 157 insertions(+), 62 deletions(-)
+ 2 files changed, 167 insertions(+), 74 deletions(-)
 
 diff --git a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
-index abf7655470..d466162971 100644
+index 069e541..6dd691d 100644
 --- a/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
 +++ b/services/audiopolicy/managerdefault/AudioPolicyManager.cpp
-@@ -779,6 +779,17 @@ status_t AudioPolicyManager::updateCallRoutingInternal(
+@@ -818,6 +818,17 @@ status_t AudioPolicyManager::updateCallRoutingInternal(
      ALOGV("%s device rxDevice %s txDevice %s", __func__,
            rxDevices.itemAt(0)->toString().c_str(), txSourceDevice->toString().c_str());
  
@@ -57,7 +57,7 @@ index abf7655470..d466162971 100644
      auto telephonyRxModule =
          mHwModules.getModuleForDeviceType(AUDIO_DEVICE_IN_TELEPHONY_RX, AUDIO_FORMAT_DEFAULT);
      auto telephonyTxModule =
-@@ -801,9 +812,20 @@ status_t AudioPolicyManager::updateCallRoutingInternal(
+@@ -840,9 +851,20 @@ status_t AudioPolicyManager::updateCallRoutingInternal(
              ALOGE("%s() no telephony Tx and/or RX device", __func__);
              return INVALID_OPERATION;
          }
@@ -81,7 +81,7 @@ index abf7655470..d466162971 100644
      } else {
          // If the RX device is on the primary HW module, then use legacy routing method for
          // voice calls via setOutputDevice() on primary output.
-@@ -825,7 +847,14 @@ status_t AudioPolicyManager::updateCallRoutingInternal(
+@@ -864,7 +886,14 @@ status_t AudioPolicyManager::updateCallRoutingInternal(
          }
          muteWaitMs = setOutputDevices(__func__, mPrimaryOutput, rxDevices, true, delayMs);
      } else { // create RX path audio patch
@@ -97,7 +97,7 @@ index abf7655470..d466162971 100644
          // If the TX device is on the primary HW module but RX device is
          // on other HW module, SinkMetaData of telephony input should handle it
          // assuming the device uses audio HAL V5.0 and above
-@@ -840,7 +869,12 @@ status_t AudioPolicyManager::updateCallRoutingInternal(
+@@ -879,7 +908,12 @@ status_t AudioPolicyManager::updateCallRoutingInternal(
                  closeActiveClients(activeDesc);
              }
          }
@@ -111,7 +111,7 @@ index abf7655470..d466162971 100644
      } else {
          disconnectTelephonyAudioSource(mCallTxSourceClient);
      }
-@@ -850,6 +884,36 @@ status_t AudioPolicyManager::updateCallRoutingInternal(
+@@ -889,6 +923,36 @@ status_t AudioPolicyManager::updateCallRoutingInternal(
      return NO_ERROR;
  }
  
@@ -148,7 +148,7 @@ index abf7655470..d466162971 100644
  bool AudioPolicyManager::isDeviceOfModule(
          const sp<DeviceDescriptor>& devDesc, const char *moduleId) const {
      sp<HwModule> module = mHwModules.getModuleFromName(moduleId);
-@@ -1024,6 +1088,15 @@ void AudioPolicyManager::setPhoneState(audio_mode_t state)
+@@ -1157,6 +1221,15 @@ void AudioPolicyManager::setPhoneState(audio_mode_t state)
          if (oldState == AUDIO_MODE_IN_CALL) {
              disconnectTelephonyAudioSource(mCallRxSourceClient);
              disconnectTelephonyAudioSource(mCallTxSourceClient);
@@ -164,7 +164,7 @@ index abf7655470..d466162971 100644
          }
          if (hasPrimaryOutput()) {
              DeviceVector rxDevices = getNewOutputDevices(mPrimaryOutput, false /*fromCache*/);
-@@ -5777,83 +5850,102 @@ status_t AudioPolicyManager::createAudioPatchInternal(const struct audio_patch *
+@@ -6060,90 +6133,107 @@ status_t AudioPolicyManager::createAudioPatchInternal(const struct audio_patch *
                  // in config XML to reach the sink so that is can be declared as available.
                  audio_io_handle_t output = AUDIO_IO_HANDLE_NONE;
                  sp<SwAudioOutputDescriptor> outputDesc;
@@ -187,39 +187,18 @@ index abf7655470..d466162971 100644
 -                    output_type_t outputType;
 -                    bool isSpatialized;
 -                    bool isBitPerfect;
--                    getOutputForAttrInt(&resultAttr, &output, AUDIO_SESSION_NONE, &attributes,
--                                        &stream, sourceDesc->uid(), &config, &flags,
--                                        &selectedDeviceIds, &isRequestedDeviceForExclusiveUse,
--                                        nullptr, &outputType, &isSpatialized, &isBitPerfect);
--                    if (output == AUDIO_IO_HANDLE_NONE) {
--                        ALOGV("%s no output for device %s",
--                              __FUNCTION__, sinkDevice->toString().c_str());
--                        return INVALID_OPERATION;
+-                    if (!secondarySourcePatch) {
+-                        getOutputForAttrInt(&resultAttr, &output, AUDIO_SESSION_NONE,
+-                                            &attributes, &stream, sourceDesc->uid(),
+-                                            &config, &flags, &selectedDeviceIds,
+-                                            &isRequestedDeviceForExclusiveUse,nullptr,
+-                                            &outputType, &isSpatialized, &isBitPerfect);
+-                    } else {
+-                        output = getOutputForDevices(DeviceVector(sinkDevice),
+-                                                     AUDIO_SESSION_NONE, &attributes, &config,
+-                                                     &flags, &isSpatialized, nullptr,
+-                                                     false);
 -                    }
--                    outputDesc = mOutputs.valueFor(output);
--                    if (outputDesc->isDuplicated()) {
--                        ALOGE("%s output is duplicated", __func__);
--                        return INVALID_OPERATION;
--                    }
--                    bool closeOutput = outputDesc->mDirectOpenCount != 0;
--                    sourceDesc->setSwOutput(outputDesc, closeOutput);
--                } else {
--                    // Same for "raw patches" aka created from createAudioPatch API
--                    std::set<audio_io_handle_t> outputs =
--                            getOutputsForDevices(DeviceVector(sinkDevice), mOutputs);
--                    // if the sink device is reachable via an opened output stream, request to
--                    // go via this output stream by adding a second source to the patch
--                    // description
--                    output = selectOutput(outputs);
--                    if (output == AUDIO_IO_HANDLE_NONE) {
--                        ALOGE("%s no output available for internal patch sink", __func__);
--                        return INVALID_OPERATION;
--                    }
--                    outputDesc = mOutputs.valueFor(output);
--                    if (outputDesc->isDuplicated()) {
--                        ALOGV("%s output for device %s is duplicated",
--                              __func__, sinkDevice->toString().c_str());
--                        return INVALID_OPERATION;
 +                if (sourceDesc != nullptr) {
 +                    if (!sourceDesc->isInternal()) {
 +                        // take care of dynamic routing for SwOutput selection,
@@ -240,13 +219,56 @@ index abf7655470..d466162971 100644
 +                        output_type_t outputType;
 +                        bool isSpatialized;
 +                        bool isBitPerfect;
-+                        getOutputForAttrInt(&resultAttr, &output, AUDIO_SESSION_NONE, &attributes,
-+                                            &stream, sourceDesc->uid(), &config, &flags,
-+                                            &selectedDeviceIds, &isRequestedDeviceForExclusiveUse,
-+                                            nullptr, &outputType, &isSpatialized, &isBitPerfect);
++                        if (!secondarySourcePatch) {
++                            getOutputForAttrInt(&resultAttr, &output, AUDIO_SESSION_NONE,
++                                                &attributes, &stream, sourceDesc->uid(),
++                                                &config, &flags, &selectedDeviceIds,
++                                                &isRequestedDeviceForExclusiveUse,nullptr,
++                                                &outputType, &isSpatialized, &isBitPerfect);
++                        } else {
++                            output = getOutputForDevices(DeviceVector(sinkDevice),
++                                                         AUDIO_SESSION_NONE, &attributes, &config,
++                                                         &flags, &isSpatialized, nullptr,
++                                                         false);
++                        }
+ 
+-                    if (output == AUDIO_IO_HANDLE_NONE) {
+-                        ALOGV("%s no output for device %s",
+-                              __FUNCTION__, sinkDevice->toString().c_str());
+-                        return INVALID_OPERATION;
+-                    }
+-                    outputDesc = mOutputs.valueFor(output);
+-                    if (outputDesc->isDuplicated()) {
+-                        ALOGE("%s output is duplicated", __func__);
+-                        return INVALID_OPERATION;
+-                    }
+-                    bool closeOutput = outputDesc->mDirectOpenCount != 0;
+-                    if (!secondarySourcePatch) {
+-                        sourceDesc->setSwOutput(outputDesc, closeOutput);
+-                    }
+-                } else {
+-                    // Same for "raw patches" aka created from createAudioPatch API
+-                    std::set<audio_io_handle_t> outputs =
+-                            getOutputsForDevices(DeviceVector(sinkDevice), mOutputs);
+-                    // if the sink device is reachable via an opened output stream, request to
+-                    // go via this output stream by adding a second source to the patch
+-                    // description
+-                    output = selectOutput(outputs);
+-                    if (output == AUDIO_IO_HANDLE_NONE) {
+-                        ALOGE("%s no output available for internal patch sink", __func__);
+-                        return INVALID_OPERATION;
+-                    }
+-                    outputDesc = mOutputs.valueFor(output);
+-                    if (outputDesc->isDuplicated()) {
+-                        ALOGV("%s output for device %s is duplicated",
+-                              __func__, sinkDevice->toString().c_str());
+-                        return INVALID_OPERATION;
+-                    }
+-                    if (!secondarySourcePatch) {
+-                        sourceDesc->setSwOutput(outputDesc, /* closeOutput= */ false);
 +                        if (output == AUDIO_IO_HANDLE_NONE) {
 +                            ALOGV("%s no output for device %s",
-+                                __FUNCTION__, sinkDevice->toString().c_str());
++                                  __FUNCTION__, sinkDevice->toString().c_str());
 +                            return INVALID_OPERATION;
 +                        }
 +                        outputDesc = mOutputs.valueFor(output);
@@ -255,7 +277,9 @@ index abf7655470..d466162971 100644
 +                            return INVALID_OPERATION;
 +                        }
 +                        bool closeOutput = outputDesc->mDirectOpenCount != 0;
-+                        sourceDesc->setSwOutput(outputDesc, closeOutput);
++                        if (!secondarySourcePatch) {
++                            sourceDesc->setSwOutput(outputDesc, closeOutput);
++                        }
 +                    } else {
 +                        // Same for "raw patches" aka created from createAudioPatch API
 +                        std::set<audio_io_handle_t> outputs =
@@ -271,12 +295,13 @@ index abf7655470..d466162971 100644
 +                        outputDesc = mOutputs.valueFor(output);
 +                        if (outputDesc->isDuplicated()) {
 +                            ALOGV("%s output for device %s is duplicated",
-+                                __func__, sinkDevice->toString().c_str());
++                                  __func__, sinkDevice->toString().c_str());
 +                            return INVALID_OPERATION;
 +                        }
-+                        sourceDesc->setSwOutput(outputDesc, /* closeOutput= */ false);
++                        if (!secondarySourcePatch) {
++                            sourceDesc->setSwOutput(outputDesc, /* closeOutput= */ false);
++                        }
                      }
--                    sourceDesc->setSwOutput(outputDesc, /* closeOutput= */ false);
                  }
                  // create a software bridge in PatchPanel if:
                  // - source and sink devices are on different HW modules OR
@@ -295,7 +320,7 @@ index abf7655470..d466162971 100644
                      if (patch->num_sinks > 1) {
                          return INVALID_OPERATION;
                      }
--                    sourceDesc->setUseSwBridge();
+-                    if (!secondarySourcePatch) {
 +                    if (sourceDesc == nullptr) {
 +                        std::set<audio_io_handle_t> outputs =
 +                                getOutputsForDevices(DeviceVector(sinkDevice), mOutputs);
@@ -311,11 +336,11 @@ index abf7655470..d466162971 100644
 +                                return INVALID_OPERATION;
 +                            }
 +                        }
-+                    } else {
-+                        sourceDesc->setUseSwBridge();
-+                    }
++                    } else if (!secondarySourcePatch) {
+                         sourceDesc->setUseSwBridge();
+                     }
                      if (outputDesc != nullptr) {
-                         audio_port_config srcMixPortConfig = {};
+@@ -6151,7 +6241,7 @@ status_t AudioPolicyManager::createAudioPatchInternal(const struct audio_patch *
                          outputDesc->toAudioPortConfig(&srcMixPortConfig, nullptr);
                          // for volume control, we may need a valid stream
                          srcMixPortConfig.ext.mix.usecase.stream =
@@ -325,10 +350,10 @@ index abf7655470..d466162971 100644
                                      AUDIO_STREAM_PATCH;
                          patchBuilder.addSource(srcMixPortConfig);
 diff --git a/services/audiopolicy/managerdefault/AudioPolicyManager.h b/services/audiopolicy/managerdefault/AudioPolicyManager.h
-index 017da7cb4b..92f578dfa8 100644
+index ab53fdc..fefb961 100644
 --- a/services/audiopolicy/managerdefault/AudioPolicyManager.h
 +++ b/services/audiopolicy/managerdefault/AudioPolicyManager.h
-@@ -1089,6 +1089,9 @@ protected:
+@@ -1138,6 +1138,9 @@ protected:
  
          SoundTriggerSessionCollection mSoundTriggerSessions;
  
@@ -339,5 +364,5 @@ index 017da7cb4b..92f578dfa8 100644
          SourceClientCollection mAudioSources;
  
 -- 
-2.43.0
+2.56.1
 

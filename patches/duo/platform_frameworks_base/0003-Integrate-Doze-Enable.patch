@@ -1,7 +1,7 @@
-From 2ce8381176540bee90f723ed9d0a6e1f4cd04cef Mon Sep 17 00:00:00 2001
+From 620fc54a22daa5844dee3297be3531dbce1b30ef Mon Sep 17 00:00:00 2001
 From: Archfx <cybx@live.com>
 Date: Wed, 5 Mar 2025 10:43:13 -0500
-Subject: [PATCH] Integrate Doze Enable
+Subject: [PATCH 03/17] Integrate Doze Enable
 
 Change-Id: Ie086cb8a21ba8fc069d0869141d1f0569a207ca8
 ---
@@ -9,10 +9,10 @@ Change-Id: Ie086cb8a21ba8fc069d0869141d1f0569a207ca8
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/core/res/res/values/config.xml b/core/res/res/values/config.xml
-index 68729ebabc1c..dad5da2c0005 100644
+index bb0cbb786..fe5ea0991 100644
 --- a/core/res/res/values/config.xml
 +++ b/core/res/res/values/config.xml
-@@ -257,7 +257,7 @@
+@@ -266,7 +266,7 @@
           dozing).  This should be enabled if you have such services and expect apps to
           correctly use them when installed on your device.  Otherwise, keep this disabled
           so that applications can still use their own mechanisms. -->
@@ -22,4 +22,5 @@ index 68729ebabc1c..dad5da2c0005 100644
      <!-- Whether (if true) this is a kind of device that can be moved around (eg. phone/laptop),
           or (if false) something for which movement is either not measurable or should not count
 -- 
-2.34.1
+2.56.1
+

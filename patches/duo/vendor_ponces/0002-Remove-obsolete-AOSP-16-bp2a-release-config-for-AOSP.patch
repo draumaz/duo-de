@@ -1,0 +1,1379 @@
+From cef0e3280f2be54585ed2e4a32c661a275314217 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Mon, 7 Dec 2026 07:58:09 -0800
+Subject: [PATCH 2/2] Remove obsolete AOSP 16 bp2a release config for AOSP 17
+ cp4a
+
+AOSP 17 uses the cp4a release config (which already inherits bp2a..cp3a) and
+changed the release_config_map.textproto schema, so the AOSP 16 bp2a release
+directory breaks release-config parsing.
+---
+ release/aconfig/bp2a/Android.bp               | 29 -------------------
+ release/aconfig/bp2a/android.app/Android.bp   | 20 -------------
+ .../android.app/modes_ui_dnd_tile.textproto   |  6 ----
+ .../nm_binder_perf_cache_channels.textproto   |  6 ----
+ ...nder_perf_get_apps_with_channels.textproto |  6 ----
+ ...nm_binder_perf_log_nm_throttling.textproto |  6 ----
+ .../nm_binder_perf_permission_check.textproto |  6 ----
+ .../nm_binder_perf_throttle_notify.textproto  |  6 ----
+ .../android.app/nm_summarization.textproto    |  6 ----
+ .../android.app/nm_summarization_ui.textproto |  6 ----
+ .../bp2a/android.app/no_sbnholder.textproto   |  6 ----
+ .../notification_classification_ui.textproto  |  6 ----
+ ...notifications_redesign_app_icons.textproto |  6 ----
+ ...notifications_redesign_templates.textproto |  6 ----
+ ...ations_redesign_themed_app_icons.textproto |  6 ----
+ .../bp2a/android.media.codec/Android.bp       | 21 --------------
+ ...humbnail_block_model_flag_values.textproto |  6 ----
+ .../bp2a/com.android.launcher3/Android.bp     | 21 --------------
+ ...e_expressive_dismiss_task_motion.textproto |  6 ----
+ .../enable_launcher_icon_shapes.textproto     |  6 ----
+ .../enable_launcher_visual_refresh.textproto  |  6 ----
+ ...esktop_tile_wallpaper_background.textproto |  6 ----
+ ..._theme_in_taskbar_and_navigation.textproto |  6 ----
+ .../extendible_theme_manager.textproto        |  6 ----
+ .../com.android.launcher3/gsf_res.textproto   |  6 ----
+ .../com.android.settings.flags/Android.bp     | 22 --------------
+ .../enable_battery_level_display.textproto    |  6 ----
+ ...able_hub_mode_settings_on_mobile.textproto |  6 ----
+ .../enable_nearby_share_entrypoint.textproto  |  6 ----
+ .../enable_nested_toggle_switches.textproto   |  6 ----
+ ...truncate_improvement_flag_values.textproto |  6 ----
+ ...suggestion_card_aosp_flag_values.textproto |  6 ----
+ .../com.android.settingslib.flags/Android.bp  | 21 --------------
+ ...th_qs_tile_dialog_auto_on_toggle.textproto |  6 ----
+ .../Android.bp                                | 21 --------------
+ .../is_expressive_design_enabled.textproto    |  6 ----
+ .../com.android.systemui.shared/Android.bp    | 22 --------------
+ .../ambient_aod.textproto                     |  6 ----
+ .../enable_lpp_squeeze_effect.textproto       |  6 ----
+ .../use_preferred_image_editor.textproto      |  6 ----
+ .../bp2a/com.android.systemui/Android.bp      | 22 --------------
+ .../bouncer_ui_revamp.textproto               |  6 ----
+ .../bouncer_ui_revamp_2.textproto             |  6 ----
+ .../com.android.systemui/bp_colors.textproto  |  6 ----
+ .../clock_fidget_animation.textproto          |  6 ----
+ .../communal_responsive_grid.textproto        |  6 ----
+ .../communal_standalone_support.textproto     |  6 ----
+ .../disable_blurred_shade_visible.textproto   |  6 ----
+ .../double_tap_to_sleep.textproto             |  6 ----
+ ...hub_allow_keyguard_when_dreaming.textproto |  6 ----
+ ...lanceable_hub_blurred_background.textproto |  6 ----
+ .../glanceable_hub_direct_edit_mode.textproto |  6 ----
+ .../glanceable_hub_v2.textproto               |  6 ----
+ .../glanceable_hub_v2_resources.textproto     |  6 ----
+ .../hub_edit_mode_touch_adjustments.textproto |  6 ----
+ .../icon_refresh_2025.textproto               |  6 ----
+ .../lockscreen_font.textproto                 |  6 ----
+ .../magic_portrait_wallpapers.textproto       |  6 ----
+ .../magnetic_notification_swipes.textproto    |  6 ----
+ .../media_controls_a11y_colors.textproto      |  6 ----
+ .../modes_ui_dialog_paging.textproto          |  6 ----
+ .../notes_role_qs_tile.textproto              |  6 ----
+ ...ation_animated_actions_treatment.textproto |  6 ----
+ ...ion_background_tint_optimization.textproto |  6 ----
+ .../notification_bundle_ui.textproto          |  6 ----
+ ...ter_background_tint_optimization.textproto |  6 ----
+ .../notification_shade_blur.textproto         |  6 ----
+ ...tifications_redesign_footer_view.textproto |  6 ----
+ .../notifications_redesign_guts.textproto     |  6 ----
+ .../output_switcher_redesign.textproto        |  6 ----
+ .../physical_notification_movement.textproto  |  6 ----
+ .../qs_ui_refactor.textproto                  |  6 ----
+ .../qs_ui_refactor_compose_fragment.textproto |  6 ----
+ .../shade_header_font_update.textproto        |  6 ----
+ ...by_your_watch_keyguard_indicator.textproto |  6 ----
+ .../spatial_model_app_pushback.textproto      |  6 ----
+ ...atus_bar_chips_return_animations.textproto |  6 ----
+ .../status_bar_popup_chips.textproto          |  6 ----
+ .../bp2a/com.android.wallpaper/Android.bp     | 22 --------------
+ .../new_creative_wallpaper_category.textproto |  6 ----
+ release/build_config/DEFAULT=proto            |  0
+ release/build_config/bp2a.textproto           |  6 ----
+ release/release_config_map.mk                 | 22 --------------
+ release/release_config_map.textproto          | 14 ---------
+ release/release_configs/bp2a.textproto        |  3 --
+ 85 files changed, 686 deletions(-)
+ delete mode 100644 release/aconfig/bp2a/Android.bp
+ delete mode 100644 release/aconfig/bp2a/android.app/Android.bp
+ delete mode 100644 release/aconfig/bp2a/android.app/modes_ui_dnd_tile.textproto
+ delete mode 100644 release/aconfig/bp2a/android.app/nm_binder_perf_cache_channels.textproto
+ delete mode 100644 release/aconfig/bp2a/android.app/nm_binder_perf_get_apps_with_channels.textproto
+ delete mode 100644 release/aconfig/bp2a/android.app/nm_binder_perf_log_nm_throttling.textproto
+ delete mode 100644 release/aconfig/bp2a/android.app/nm_binder_perf_permission_check.textproto
+ delete mode 100644 release/aconfig/bp2a/android.app/nm_binder_perf_throttle_notify.textproto
+ delete mode 100644 release/aconfig/bp2a/android.app/nm_summarization.textproto
+ delete mode 100644 release/aconfig/bp2a/android.app/nm_summarization_ui.textproto
+ delete mode 100644 release/aconfig/bp2a/android.app/no_sbnholder.textproto
+ delete mode 100644 release/aconfig/bp2a/android.app/notification_classification_ui.textproto
+ delete mode 100644 release/aconfig/bp2a/android.app/notifications_redesign_app_icons.textproto
+ delete mode 100644 release/aconfig/bp2a/android.app/notifications_redesign_templates.textproto
+ delete mode 100644 release/aconfig/bp2a/android.app/notifications_redesign_themed_app_icons.textproto
+ delete mode 100644 release/aconfig/bp2a/android.media.codec/Android.bp
+ delete mode 100644 release/aconfig/bp2a/android.media.codec/thumbnail_block_model_flag_values.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.launcher3/Android.bp
+ delete mode 100644 release/aconfig/bp2a/com.android.launcher3/enable_expressive_dismiss_task_motion.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.launcher3/enable_launcher_icon_shapes.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.launcher3/enable_launcher_visual_refresh.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.launcher3/enable_overview_desktop_tile_wallpaper_background.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.launcher3/expressive_theme_in_taskbar_and_navigation.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.launcher3/extendible_theme_manager.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.launcher3/gsf_res.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.settings.flags/Android.bp
+ delete mode 100644 release/aconfig/bp2a/com.android.settings.flags/enable_battery_level_display.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.settings.flags/enable_hub_mode_settings_on_mobile.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.settings.flags/enable_nearby_share_entrypoint.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.settings.flags/enable_nested_toggle_switches.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.settings.flags/enroll_layout_truncate_improvement_flag_values.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.settings.flags/updated_suggestion_card_aosp_flag_values.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.settingslib.flags/Android.bp
+ delete mode 100644 release/aconfig/bp2a/com.android.settingslib.flags/bluetooth_qs_tile_dialog_auto_on_toggle.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.settingslib.widget.theme.flags/Android.bp
+ delete mode 100644 release/aconfig/bp2a/com.android.settingslib.widget.theme.flags/is_expressive_design_enabled.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui.shared/Android.bp
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui.shared/ambient_aod.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui.shared/enable_lpp_squeeze_effect.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui.shared/use_preferred_image_editor.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/Android.bp
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/bouncer_ui_revamp.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/bouncer_ui_revamp_2.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/bp_colors.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/clock_fidget_animation.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/communal_responsive_grid.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/communal_standalone_support.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/disable_blurred_shade_visible.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/double_tap_to_sleep.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/glanceable_hub_allow_keyguard_when_dreaming.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/glanceable_hub_blurred_background.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/glanceable_hub_direct_edit_mode.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/glanceable_hub_v2.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/glanceable_hub_v2_resources.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/hub_edit_mode_touch_adjustments.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/icon_refresh_2025.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/lockscreen_font.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/magic_portrait_wallpapers.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/magnetic_notification_swipes.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/media_controls_a11y_colors.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/modes_ui_dialog_paging.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/notes_role_qs_tile.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/notification_animated_actions_treatment.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/notification_background_tint_optimization.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/notification_bundle_ui.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/notification_footer_background_tint_optimization.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/notification_shade_blur.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/notifications_redesign_footer_view.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/notifications_redesign_guts.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/output_switcher_redesign.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/physical_notification_movement.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/qs_ui_refactor.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/qs_ui_refactor_compose_fragment.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/shade_header_font_update.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/show_locked_by_your_watch_keyguard_indicator.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/spatial_model_app_pushback.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/status_bar_chips_return_animations.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.systemui/status_bar_popup_chips.textproto
+ delete mode 100644 release/aconfig/bp2a/com.android.wallpaper/Android.bp
+ delete mode 100644 release/aconfig/bp2a/com.android.wallpaper/new_creative_wallpaper_category.textproto
+ delete mode 100644 release/build_config/DEFAULT=proto
+ delete mode 100644 release/build_config/bp2a.textproto
+ delete mode 100644 release/release_config_map.mk
+ delete mode 100644 release/release_config_map.textproto
+ delete mode 100644 release/release_configs/bp2a.textproto
+
+diff --git a/release/aconfig/bp2a/Android.bp b/release/aconfig/bp2a/Android.bp
+deleted file mode 100644
+index 6b38866..0000000
+--- a/release/aconfig/bp2a/Android.bp
++++ /dev/null
+@@ -1,29 +0,0 @@
+-//
+-// Copyright (C) 2024 The LineageOS Project
+-//
+-// Licensed under the Apache License, Version 2.0 (the "License");
+-// you may not use this file except in compliance with the License.
+-// You may obtain a copy of the License at
+-//
+-//     http://www.apache.org/licenses/LICENSE-2.0
+-//
+-// Unless required by applicable law or agreed to in writing, software
+-// distributed under the License is distributed on an "AS IS" BASIS,
+-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-// See the License for the specific language governing permissions and
+-// limitations under the License.
+-
+-aconfig_value_set {
+-    name: "aconfig_value_set-lineage-bp2a",
+-    values: [
+-        "aconfig-values-bp2a-android.app-all",
+-        "aconfig-values-bp2a-android.media.codec-all",
+-        "aconfig-values-bp2a-com.android.launcher3-all",
+-        "aconfig-values-bp2a-com.android.settings.flags-all",
+-        "aconfig-values-bp2a-com.android.settingslib.flags-all",
+-        "aconfig-values-bp2a-com.android.settingslib.widget.theme.flags-all",
+-        "aconfig-values-bp2a-com.android.systemui-all",
+-        "aconfig-values-bp2a-com.android.systemui.shared-all",
+-        "aconfig-values-bp2a-com.android.wallpaper-all",
+-    ],
+-}
+diff --git a/release/aconfig/bp2a/android.app/Android.bp b/release/aconfig/bp2a/android.app/Android.bp
+deleted file mode 100644
+index 90a86f0..0000000
+--- a/release/aconfig/bp2a/android.app/Android.bp
++++ /dev/null
+@@ -1,20 +0,0 @@
+-// Copyright 2025 Google Inc. All rights reserved.
+-//
+-// Licensed under the Apache License, Version 2.0 (the "License");
+-// you may not use this file except in compliance with the License.
+-// You may obtain a copy of the License at
+-//
+-//     http://www.apache.org/licenses/LICENSE-2.0
+-//
+-// Unless required by applicable law or agreed to in writing, software
+-// distributed under the License is distributed on an "AS IS" BASIS,
+-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-// See the License for the specific language governing permissions and
+-// limitations under the License.
+-aconfig_values {
+-  name: "aconfig-values-bp2a-android.app-all",
+-  package: "android.app",
+-  srcs: [
+-    "*.textproto",
+-  ]
+-}
+diff --git a/release/aconfig/bp2a/android.app/modes_ui_dnd_tile.textproto b/release/aconfig/bp2a/android.app/modes_ui_dnd_tile.textproto
+deleted file mode 100644
+index 0b16f48..0000000
+--- a/release/aconfig/bp2a/android.app/modes_ui_dnd_tile.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "android.app"
+-  name: "modes_ui_dnd_tile"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/android.app/nm_binder_perf_cache_channels.textproto b/release/aconfig/bp2a/android.app/nm_binder_perf_cache_channels.textproto
+deleted file mode 100644
+index adb3663..0000000
+--- a/release/aconfig/bp2a/android.app/nm_binder_perf_cache_channels.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "android.app"
+-  name: "nm_binder_perf_cache_channels"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/android.app/nm_binder_perf_get_apps_with_channels.textproto b/release/aconfig/bp2a/android.app/nm_binder_perf_get_apps_with_channels.textproto
+deleted file mode 100644
+index 356bbbf..0000000
+--- a/release/aconfig/bp2a/android.app/nm_binder_perf_get_apps_with_channels.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "android.app"
+-  name: "nm_binder_perf_get_apps_with_channels"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/android.app/nm_binder_perf_log_nm_throttling.textproto b/release/aconfig/bp2a/android.app/nm_binder_perf_log_nm_throttling.textproto
+deleted file mode 100644
+index b901b1d..0000000
+--- a/release/aconfig/bp2a/android.app/nm_binder_perf_log_nm_throttling.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "android.app"
+-  name: "nm_binder_perf_log_nm_throttling"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/android.app/nm_binder_perf_permission_check.textproto b/release/aconfig/bp2a/android.app/nm_binder_perf_permission_check.textproto
+deleted file mode 100644
+index 8e11dd2..0000000
+--- a/release/aconfig/bp2a/android.app/nm_binder_perf_permission_check.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "android.app"
+-  name: "nm_binder_perf_permission_check"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/android.app/nm_binder_perf_throttle_notify.textproto b/release/aconfig/bp2a/android.app/nm_binder_perf_throttle_notify.textproto
+deleted file mode 100644
+index a72603a..0000000
+--- a/release/aconfig/bp2a/android.app/nm_binder_perf_throttle_notify.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "android.app"
+-  name: "nm_binder_perf_throttle_notify"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/android.app/nm_summarization.textproto b/release/aconfig/bp2a/android.app/nm_summarization.textproto
+deleted file mode 100644
+index 3b2dc2e..0000000
+--- a/release/aconfig/bp2a/android.app/nm_summarization.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "android.app"
+-  name: "nm_summarization"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/android.app/nm_summarization_ui.textproto b/release/aconfig/bp2a/android.app/nm_summarization_ui.textproto
+deleted file mode 100644
+index fe419d1..0000000
+--- a/release/aconfig/bp2a/android.app/nm_summarization_ui.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "android.app"
+-  name: "nm_summarization_ui"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/android.app/no_sbnholder.textproto b/release/aconfig/bp2a/android.app/no_sbnholder.textproto
+deleted file mode 100644
+index 3edb46a..0000000
+--- a/release/aconfig/bp2a/android.app/no_sbnholder.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "android.app"
+-  name: "no_sbnholder"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/android.app/notification_classification_ui.textproto b/release/aconfig/bp2a/android.app/notification_classification_ui.textproto
+deleted file mode 100644
+index 390c5d3..0000000
+--- a/release/aconfig/bp2a/android.app/notification_classification_ui.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "android.app"
+-  name: "notification_classification_ui"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/android.app/notifications_redesign_app_icons.textproto b/release/aconfig/bp2a/android.app/notifications_redesign_app_icons.textproto
+deleted file mode 100644
+index 4c67935..0000000
+--- a/release/aconfig/bp2a/android.app/notifications_redesign_app_icons.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "android.app"
+-  name: "notifications_redesign_app_icons"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/android.app/notifications_redesign_templates.textproto b/release/aconfig/bp2a/android.app/notifications_redesign_templates.textproto
+deleted file mode 100644
+index 8ea9998..0000000
+--- a/release/aconfig/bp2a/android.app/notifications_redesign_templates.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "android.app"
+-  name: "notifications_redesign_templates"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/android.app/notifications_redesign_themed_app_icons.textproto b/release/aconfig/bp2a/android.app/notifications_redesign_themed_app_icons.textproto
+deleted file mode 100644
+index fb97807..0000000
+--- a/release/aconfig/bp2a/android.app/notifications_redesign_themed_app_icons.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "android.app"
+-  name: "notifications_redesign_themed_app_icons"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/android.media.codec/Android.bp b/release/aconfig/bp2a/android.media.codec/Android.bp
+deleted file mode 100644
+index a0038a2..0000000
+--- a/release/aconfig/bp2a/android.media.codec/Android.bp
++++ /dev/null
+@@ -1,21 +0,0 @@
+-// Copyright 2025 Google Inc. All rights reserved.
+-//
+-// Licensed under the Apache License, Version 2.0 (the "License");
+-// you may not use this file except in compliance with the License.
+-// You may obtain a copy of the License at
+-//
+-//     http://www.apache.org/licenses/LICENSE-2.0
+-//
+-// Unless required by applicable law or agreed to in writing, software
+-// distributed under the License is distributed on an "AS IS" BASIS,
+-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-// See the License for the specific language governing permissions and
+-// limitations under the License.
+-
+-aconfig_values {
+-  name: "aconfig-values-bp2a-android.media.codec-all",
+-  package: "android.media.codec",
+-  srcs: [
+-    "*_flag_values.textproto",
+-  ]
+-}
+diff --git a/release/aconfig/bp2a/android.media.codec/thumbnail_block_model_flag_values.textproto b/release/aconfig/bp2a/android.media.codec/thumbnail_block_model_flag_values.textproto
+deleted file mode 100644
+index 652ca73..0000000
+--- a/release/aconfig/bp2a/android.media.codec/thumbnail_block_model_flag_values.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "android.media.codec"
+-  name: "thumbnail_block_model"
+-  state: DISABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.launcher3/Android.bp b/release/aconfig/bp2a/com.android.launcher3/Android.bp
+deleted file mode 100644
+index 1b9976c..0000000
+--- a/release/aconfig/bp2a/com.android.launcher3/Android.bp
++++ /dev/null
+@@ -1,21 +0,0 @@
+-// Copyright 2025 Google Inc. All rights reserved.
+-//
+-// Licensed under the Apache License, Version 2.0 (the "License");
+-// you may not use this file except in compliance with the License.
+-// You may obtain a copy of the License at
+-//
+-//     http://www.apache.org/licenses/LICENSE-2.0
+-//
+-// Unless required by applicable law or agreed to in writing, software
+-// distributed under the License is distributed on an "AS IS" BASIS,
+-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-// See the License for the specific language governing permissions and
+-// limitations under the License.
+-
+-aconfig_values {
+-  name: "aconfig-values-bp2a-com.android.launcher3-all",
+-  package: "com.android.launcher3",
+-  srcs: [
+-    "*.textproto",
+-  ]
+-}
+diff --git a/release/aconfig/bp2a/com.android.launcher3/enable_expressive_dismiss_task_motion.textproto b/release/aconfig/bp2a/com.android.launcher3/enable_expressive_dismiss_task_motion.textproto
+deleted file mode 100644
+index de9a11f..0000000
+--- a/release/aconfig/bp2a/com.android.launcher3/enable_expressive_dismiss_task_motion.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.launcher3"
+-  name: "enable_expressive_dismiss_task_motion"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.launcher3/enable_launcher_icon_shapes.textproto b/release/aconfig/bp2a/com.android.launcher3/enable_launcher_icon_shapes.textproto
+deleted file mode 100644
+index 9b4a151..0000000
+--- a/release/aconfig/bp2a/com.android.launcher3/enable_launcher_icon_shapes.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.launcher3"
+-  name: "enable_launcher_icon_shapes"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.launcher3/enable_launcher_visual_refresh.textproto b/release/aconfig/bp2a/com.android.launcher3/enable_launcher_visual_refresh.textproto
+deleted file mode 100644
+index 2b120f4..0000000
+--- a/release/aconfig/bp2a/com.android.launcher3/enable_launcher_visual_refresh.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.launcher3"
+-  name: "enable_launcher_visual_refresh"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.launcher3/enable_overview_desktop_tile_wallpaper_background.textproto b/release/aconfig/bp2a/com.android.launcher3/enable_overview_desktop_tile_wallpaper_background.textproto
+deleted file mode 100644
+index 736cdfe..0000000
+--- a/release/aconfig/bp2a/com.android.launcher3/enable_overview_desktop_tile_wallpaper_background.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.launcher3"
+-  name: "enable_overview_desktop_tile_wallpaper_background"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.launcher3/expressive_theme_in_taskbar_and_navigation.textproto b/release/aconfig/bp2a/com.android.launcher3/expressive_theme_in_taskbar_and_navigation.textproto
+deleted file mode 100644
+index c078a73..0000000
+--- a/release/aconfig/bp2a/com.android.launcher3/expressive_theme_in_taskbar_and_navigation.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.launcher3"
+-  name: "expressive_theme_in_taskbar_and_navigation"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.launcher3/extendible_theme_manager.textproto b/release/aconfig/bp2a/com.android.launcher3/extendible_theme_manager.textproto
+deleted file mode 100644
+index a85b719..0000000
+--- a/release/aconfig/bp2a/com.android.launcher3/extendible_theme_manager.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.launcher3"
+-  name: "extendible_theme_manager"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.launcher3/gsf_res.textproto b/release/aconfig/bp2a/com.android.launcher3/gsf_res.textproto
+deleted file mode 100644
+index 773ea26..0000000
+--- a/release/aconfig/bp2a/com.android.launcher3/gsf_res.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.launcher3"
+-  name: "gsf_res"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.settings.flags/Android.bp b/release/aconfig/bp2a/com.android.settings.flags/Android.bp
+deleted file mode 100644
+index 35127b0..0000000
+--- a/release/aconfig/bp2a/com.android.settings.flags/Android.bp
++++ /dev/null
+@@ -1,22 +0,0 @@
+-//
+-// Copyright 2024 Google Inc. All rights reserved.
+-//
+-// Licensed under the Apache License, Version 2.0 (the "License");
+-// you may not use this file except in compliance with the License.
+-// You may obtain a copy of the License at
+-//
+-//     http://www.apache.org/licenses/LICENSE-2.0
+-//
+-// Unless required by applicable law or agreed to in writing, software
+-// distributed under the License is distributed on an "AS IS" BASIS,
+-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-// See the License for the specific language governing permissions and
+-// limitations under the License.
+-
+-aconfig_values {
+-    name: "aconfig-values-bp2a-com.android.settings.flags-all",
+-    package: "com.android.settings.flags",
+-    srcs: [
+-        "*.textproto",
+-    ],
+-}
+diff --git a/release/aconfig/bp2a/com.android.settings.flags/enable_battery_level_display.textproto b/release/aconfig/bp2a/com.android.settings.flags/enable_battery_level_display.textproto
+deleted file mode 100644
+index d55e94e..0000000
+--- a/release/aconfig/bp2a/com.android.settings.flags/enable_battery_level_display.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.settings.flags"
+-  name: "enable_battery_level_display"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.settings.flags/enable_hub_mode_settings_on_mobile.textproto b/release/aconfig/bp2a/com.android.settings.flags/enable_hub_mode_settings_on_mobile.textproto
+deleted file mode 100644
+index 0f07b3c..0000000
+--- a/release/aconfig/bp2a/com.android.settings.flags/enable_hub_mode_settings_on_mobile.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.settings.flags"
+-  name: "enable_hub_mode_settings_on_mobile"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.settings.flags/enable_nearby_share_entrypoint.textproto b/release/aconfig/bp2a/com.android.settings.flags/enable_nearby_share_entrypoint.textproto
+deleted file mode 100644
+index d9a3c8e..0000000
+--- a/release/aconfig/bp2a/com.android.settings.flags/enable_nearby_share_entrypoint.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.settings.flags"
+-  name: "enable_nearby_share_entrypoint"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.settings.flags/enable_nested_toggle_switches.textproto b/release/aconfig/bp2a/com.android.settings.flags/enable_nested_toggle_switches.textproto
+deleted file mode 100644
+index f98d51e..0000000
+--- a/release/aconfig/bp2a/com.android.settings.flags/enable_nested_toggle_switches.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.settings.flags"
+-  name: "enable_nested_toggle_switches"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.settings.flags/enroll_layout_truncate_improvement_flag_values.textproto b/release/aconfig/bp2a/com.android.settings.flags/enroll_layout_truncate_improvement_flag_values.textproto
+deleted file mode 100644
+index e914d43..0000000
+--- a/release/aconfig/bp2a/com.android.settings.flags/enroll_layout_truncate_improvement_flag_values.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.settings.flags"
+-  name: "enroll_layout_truncate_improvement"
+-  state: DISABLED
+-  permission: READ_ONLY
+-}
+\ No newline at end of file
+diff --git a/release/aconfig/bp2a/com.android.settings.flags/updated_suggestion_card_aosp_flag_values.textproto b/release/aconfig/bp2a/com.android.settings.flags/updated_suggestion_card_aosp_flag_values.textproto
+deleted file mode 100644
+index 42553ad..0000000
+--- a/release/aconfig/bp2a/com.android.settings.flags/updated_suggestion_card_aosp_flag_values.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.settings.flags"
+-  name: "updated_suggestion_card_aosp"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.settingslib.flags/Android.bp b/release/aconfig/bp2a/com.android.settingslib.flags/Android.bp
+deleted file mode 100644
+index 1a53a8f..0000000
+--- a/release/aconfig/bp2a/com.android.settingslib.flags/Android.bp
++++ /dev/null
+@@ -1,21 +0,0 @@
+-// Copyright 2025 Google Inc. All rights reserved.
+-//
+-// Licensed under the Apache License, Version 2.0 (the "License");
+-// you may not use this file except in compliance with the License.
+-// You may obtain a copy of the License at
+-//
+-//     http://www.apache.org/licenses/LICENSE-2.0
+-//
+-// Unless required by applicable law or agreed to in writing, software
+-// distributed under the License is distributed on an "AS IS" BASIS,
+-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-// See the License for the specific language governing permissions and
+-// limitations under the License.
+-
+-aconfig_values {
+-  name: "aconfig-values-bp2a-com.android.settingslib.flags-all",
+-  package: "com.android.settingslib.flags",
+-  srcs: [
+-    "*.textproto",
+-  ]
+-}
+diff --git a/release/aconfig/bp2a/com.android.settingslib.flags/bluetooth_qs_tile_dialog_auto_on_toggle.textproto b/release/aconfig/bp2a/com.android.settingslib.flags/bluetooth_qs_tile_dialog_auto_on_toggle.textproto
+deleted file mode 100644
+index 9936c47..0000000
+--- a/release/aconfig/bp2a/com.android.settingslib.flags/bluetooth_qs_tile_dialog_auto_on_toggle.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.settingslib.flags"
+-  name: "bluetooth_qs_tile_dialog_auto_on_toggle"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.settingslib.widget.theme.flags/Android.bp b/release/aconfig/bp2a/com.android.settingslib.widget.theme.flags/Android.bp
+deleted file mode 100644
+index 2275a9f..0000000
+--- a/release/aconfig/bp2a/com.android.settingslib.widget.theme.flags/Android.bp
++++ /dev/null
+@@ -1,21 +0,0 @@
+-// Copyright 2025 Google Inc. All rights reserved.
+-//
+-// Licensed under the Apache License, Version 2.0 (the "License");
+-// you may not use this file except in compliance with the License.
+-// You may obtain a copy of the License at
+-//
+-//     http://www.apache.org/licenses/LICENSE-2.0
+-//
+-// Unless required by applicable law or agreed to in writing, software
+-// distributed under the License is distributed on an "AS IS" BASIS,
+-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-// See the License for the specific language governing permissions and
+-// limitations under the License.
+-
+-aconfig_values {
+-  name: "aconfig-values-bp2a-com.android.settingslib.widget.theme.flags-all",
+-  package: "com.android.settingslib.widget.theme.flags",
+-  srcs: [
+-    "*.textproto",
+-  ]
+-}
+diff --git a/release/aconfig/bp2a/com.android.settingslib.widget.theme.flags/is_expressive_design_enabled.textproto b/release/aconfig/bp2a/com.android.settingslib.widget.theme.flags/is_expressive_design_enabled.textproto
+deleted file mode 100644
+index 4ef0169..0000000
+--- a/release/aconfig/bp2a/com.android.settingslib.widget.theme.flags/is_expressive_design_enabled.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.settingslib.widget.theme.flags"
+-  name: "is_expressive_design_enabled"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui.shared/Android.bp b/release/aconfig/bp2a/com.android.systemui.shared/Android.bp
+deleted file mode 100644
+index 8cf0bd6..0000000
+--- a/release/aconfig/bp2a/com.android.systemui.shared/Android.bp
++++ /dev/null
+@@ -1,22 +0,0 @@
+-//
+-// Copyright 2024 Google Inc. All rights reserved.
+-//
+-// Licensed under the Apache License, Version 2.0 (the "License");
+-// you may not use this file except in compliance with the License.
+-// You may obtain a copy of the License at
+-//
+-//     http://www.apache.org/licenses/LICENSE-2.0
+-//
+-// Unless required by applicable law or agreed to in writing, software
+-// distributed under the License is distributed on an "AS IS" BASIS,
+-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-// See the License for the specific language governing permissions and
+-// limitations under the License.
+-
+-aconfig_values {
+-    name: "aconfig-values-bp2a-com.android.systemui.shared-all",
+-    package: "com.android.systemui.shared",
+-    srcs: [
+-        "*.textproto",
+-    ],
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui.shared/ambient_aod.textproto b/release/aconfig/bp2a/com.android.systemui.shared/ambient_aod.textproto
+deleted file mode 100644
+index 6588767..0000000
+--- a/release/aconfig/bp2a/com.android.systemui.shared/ambient_aod.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui.shared"
+-  name: "ambient_aod"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui.shared/enable_lpp_squeeze_effect.textproto b/release/aconfig/bp2a/com.android.systemui.shared/enable_lpp_squeeze_effect.textproto
+deleted file mode 100644
+index a594b0c..0000000
+--- a/release/aconfig/bp2a/com.android.systemui.shared/enable_lpp_squeeze_effect.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui.shared"
+-  name: "enable_lpp_squeeze_effect"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui.shared/use_preferred_image_editor.textproto b/release/aconfig/bp2a/com.android.systemui.shared/use_preferred_image_editor.textproto
+deleted file mode 100644
+index a72f530..0000000
+--- a/release/aconfig/bp2a/com.android.systemui.shared/use_preferred_image_editor.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui.shared"
+-  name: "use_preferred_image_editor"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/Android.bp b/release/aconfig/bp2a/com.android.systemui/Android.bp
+deleted file mode 100644
+index 4d8f95b..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/Android.bp
++++ /dev/null
+@@ -1,22 +0,0 @@
+-//
+-// Copyright 2024 Google Inc. All rights reserved.
+-//
+-// Licensed under the Apache License, Version 2.0 (the "License");
+-// you may not use this file except in compliance with the License.
+-// You may obtain a copy of the License at
+-//
+-//     http://www.apache.org/licenses/LICENSE-2.0
+-//
+-// Unless required by applicable law or agreed to in writing, software
+-// distributed under the License is distributed on an "AS IS" BASIS,
+-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-// See the License for the specific language governing permissions and
+-// limitations under the License.
+-
+-aconfig_values {
+-    name: "aconfig-values-bp2a-com.android.systemui-all",
+-    package: "com.android.systemui",
+-    srcs: [
+-        "*.textproto",
+-    ],
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/bouncer_ui_revamp.textproto b/release/aconfig/bp2a/com.android.systemui/bouncer_ui_revamp.textproto
+deleted file mode 100644
+index 3ca2f3e..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/bouncer_ui_revamp.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "bouncer_ui_revamp"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/bouncer_ui_revamp_2.textproto b/release/aconfig/bp2a/com.android.systemui/bouncer_ui_revamp_2.textproto
+deleted file mode 100644
+index b40b44e..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/bouncer_ui_revamp_2.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "bouncer_ui_revamp_2"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/bp_colors.textproto b/release/aconfig/bp2a/com.android.systemui/bp_colors.textproto
+deleted file mode 100644
+index 0a3e773..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/bp_colors.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "bp_colors"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/clock_fidget_animation.textproto b/release/aconfig/bp2a/com.android.systemui/clock_fidget_animation.textproto
+deleted file mode 100644
+index 691442d..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/clock_fidget_animation.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "clock_fidget_animation"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/communal_responsive_grid.textproto b/release/aconfig/bp2a/com.android.systemui/communal_responsive_grid.textproto
+deleted file mode 100644
+index 3a6654e..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/communal_responsive_grid.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "communal_responsive_grid"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/communal_standalone_support.textproto b/release/aconfig/bp2a/com.android.systemui/communal_standalone_support.textproto
+deleted file mode 100644
+index 8c99cfc..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/communal_standalone_support.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "communal_standalone_support"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/disable_blurred_shade_visible.textproto b/release/aconfig/bp2a/com.android.systemui/disable_blurred_shade_visible.textproto
+deleted file mode 100644
+index 9530c76..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/disable_blurred_shade_visible.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "disable_blurred_shade_visible"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/double_tap_to_sleep.textproto b/release/aconfig/bp2a/com.android.systemui/double_tap_to_sleep.textproto
+deleted file mode 100644
+index b9f4937..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/double_tap_to_sleep.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "double_tap_to_sleep"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/glanceable_hub_allow_keyguard_when_dreaming.textproto b/release/aconfig/bp2a/com.android.systemui/glanceable_hub_allow_keyguard_when_dreaming.textproto
+deleted file mode 100644
+index 7cad643..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/glanceable_hub_allow_keyguard_when_dreaming.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "glanceable_hub_allow_keyguard_when_dreaming"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/glanceable_hub_blurred_background.textproto b/release/aconfig/bp2a/com.android.systemui/glanceable_hub_blurred_background.textproto
+deleted file mode 100644
+index f54e5d3..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/glanceable_hub_blurred_background.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "glanceable_hub_blurred_background"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/glanceable_hub_direct_edit_mode.textproto b/release/aconfig/bp2a/com.android.systemui/glanceable_hub_direct_edit_mode.textproto
+deleted file mode 100644
+index c5090fe..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/glanceable_hub_direct_edit_mode.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "glanceable_hub_direct_edit_mode"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/glanceable_hub_v2.textproto b/release/aconfig/bp2a/com.android.systemui/glanceable_hub_v2.textproto
+deleted file mode 100644
+index 6570a79..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/glanceable_hub_v2.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "glanceable_hub_v2"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/glanceable_hub_v2_resources.textproto b/release/aconfig/bp2a/com.android.systemui/glanceable_hub_v2_resources.textproto
+deleted file mode 100644
+index 61231ab..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/glanceable_hub_v2_resources.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "glanceable_hub_v2_resources"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/hub_edit_mode_touch_adjustments.textproto b/release/aconfig/bp2a/com.android.systemui/hub_edit_mode_touch_adjustments.textproto
+deleted file mode 100644
+index d4e6664..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/hub_edit_mode_touch_adjustments.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "hub_edit_mode_touch_adjustments"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/icon_refresh_2025.textproto b/release/aconfig/bp2a/com.android.systemui/icon_refresh_2025.textproto
+deleted file mode 100644
+index 48f9c47..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/icon_refresh_2025.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "icon_refresh_2025"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/lockscreen_font.textproto b/release/aconfig/bp2a/com.android.systemui/lockscreen_font.textproto
+deleted file mode 100644
+index 16dd816..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/lockscreen_font.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "lockscreen_font"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/magic_portrait_wallpapers.textproto b/release/aconfig/bp2a/com.android.systemui/magic_portrait_wallpapers.textproto
+deleted file mode 100644
+index 0b75090..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/magic_portrait_wallpapers.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "magic_portrait_wallpapers"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/magnetic_notification_swipes.textproto b/release/aconfig/bp2a/com.android.systemui/magnetic_notification_swipes.textproto
+deleted file mode 100644
+index ac93cbf..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/magnetic_notification_swipes.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "magnetic_notification_swipes"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/media_controls_a11y_colors.textproto b/release/aconfig/bp2a/com.android.systemui/media_controls_a11y_colors.textproto
+deleted file mode 100644
+index 0cbef37..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/media_controls_a11y_colors.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "media_controls_a11y_colors"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/modes_ui_dialog_paging.textproto b/release/aconfig/bp2a/com.android.systemui/modes_ui_dialog_paging.textproto
+deleted file mode 100644
+index 5e92f32..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/modes_ui_dialog_paging.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "modes_ui_dialog_paging"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/notes_role_qs_tile.textproto b/release/aconfig/bp2a/com.android.systemui/notes_role_qs_tile.textproto
+deleted file mode 100644
+index 3132d0b..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/notes_role_qs_tile.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "notes_role_qs_tile"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/notification_animated_actions_treatment.textproto b/release/aconfig/bp2a/com.android.systemui/notification_animated_actions_treatment.textproto
+deleted file mode 100644
+index 63ed199..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/notification_animated_actions_treatment.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "notification_animated_actions_treatment"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/notification_background_tint_optimization.textproto b/release/aconfig/bp2a/com.android.systemui/notification_background_tint_optimization.textproto
+deleted file mode 100644
+index b0b6e97..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/notification_background_tint_optimization.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "notification_background_tint_optimization"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/notification_bundle_ui.textproto b/release/aconfig/bp2a/com.android.systemui/notification_bundle_ui.textproto
+deleted file mode 100644
+index dbefa91..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/notification_bundle_ui.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "notification_bundle_ui"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/notification_footer_background_tint_optimization.textproto b/release/aconfig/bp2a/com.android.systemui/notification_footer_background_tint_optimization.textproto
+deleted file mode 100644
+index c981731..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/notification_footer_background_tint_optimization.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "notification_footer_background_tint_optimization"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/notification_shade_blur.textproto b/release/aconfig/bp2a/com.android.systemui/notification_shade_blur.textproto
+deleted file mode 100644
+index 5bb47be..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/notification_shade_blur.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "notification_shade_blur"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/notifications_redesign_footer_view.textproto b/release/aconfig/bp2a/com.android.systemui/notifications_redesign_footer_view.textproto
+deleted file mode 100644
+index 3db1c3f..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/notifications_redesign_footer_view.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "notifications_redesign_footer_view"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/notifications_redesign_guts.textproto b/release/aconfig/bp2a/com.android.systemui/notifications_redesign_guts.textproto
+deleted file mode 100644
+index ecf69b5..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/notifications_redesign_guts.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "notifications_redesign_guts"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/output_switcher_redesign.textproto b/release/aconfig/bp2a/com.android.systemui/output_switcher_redesign.textproto
+deleted file mode 100644
+index ae35955..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/output_switcher_redesign.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "output_switcher_redesign"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/physical_notification_movement.textproto b/release/aconfig/bp2a/com.android.systemui/physical_notification_movement.textproto
+deleted file mode 100644
+index 958b3b1..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/physical_notification_movement.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "physical_notification_movement"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/qs_ui_refactor.textproto b/release/aconfig/bp2a/com.android.systemui/qs_ui_refactor.textproto
+deleted file mode 100644
+index 3515f8d..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/qs_ui_refactor.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "qs_ui_refactor"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/qs_ui_refactor_compose_fragment.textproto b/release/aconfig/bp2a/com.android.systemui/qs_ui_refactor_compose_fragment.textproto
+deleted file mode 100644
+index 80319a0..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/qs_ui_refactor_compose_fragment.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "qs_ui_refactor_compose_fragment"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/shade_header_font_update.textproto b/release/aconfig/bp2a/com.android.systemui/shade_header_font_update.textproto
+deleted file mode 100644
+index 29890e1..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/shade_header_font_update.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "shade_header_font_update"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/show_locked_by_your_watch_keyguard_indicator.textproto b/release/aconfig/bp2a/com.android.systemui/show_locked_by_your_watch_keyguard_indicator.textproto
+deleted file mode 100644
+index dbd36c8..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/show_locked_by_your_watch_keyguard_indicator.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "show_locked_by_your_watch_keyguard_indicator"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/spatial_model_app_pushback.textproto b/release/aconfig/bp2a/com.android.systemui/spatial_model_app_pushback.textproto
+deleted file mode 100644
+index bc95d9a..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/spatial_model_app_pushback.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "spatial_model_app_pushback"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/status_bar_chips_return_animations.textproto b/release/aconfig/bp2a/com.android.systemui/status_bar_chips_return_animations.textproto
+deleted file mode 100644
+index d676aa7..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/status_bar_chips_return_animations.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "status_bar_chips_return_animations"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.systemui/status_bar_popup_chips.textproto b/release/aconfig/bp2a/com.android.systemui/status_bar_popup_chips.textproto
+deleted file mode 100644
+index 5e7fa82..0000000
+--- a/release/aconfig/bp2a/com.android.systemui/status_bar_popup_chips.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.systemui"
+-  name: "status_bar_popup_chips"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/aconfig/bp2a/com.android.wallpaper/Android.bp b/release/aconfig/bp2a/com.android.wallpaper/Android.bp
+deleted file mode 100644
+index cc56201..0000000
+--- a/release/aconfig/bp2a/com.android.wallpaper/Android.bp
++++ /dev/null
+@@ -1,22 +0,0 @@
+-//
+-// Copyright 2024 Google Inc. All rights reserved.
+-//
+-// Licensed under the Apache License, Version 2.0 (the "License");
+-// you may not use this file except in compliance with the License.
+-// You may obtain a copy of the License at
+-//
+-//     http://www.apache.org/licenses/LICENSE-2.0
+-//
+-// Unless required by applicable law or agreed to in writing, software
+-// distributed under the License is distributed on an "AS IS" BASIS,
+-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-// See the License for the specific language governing permissions and
+-// limitations under the License.
+-
+-aconfig_values {
+-    name: "aconfig-values-bp2a-com.android.wallpaper-all",
+-    package: "com.android.wallpaper",
+-    srcs: [
+-        "*.textproto",
+-    ],
+-}
+diff --git a/release/aconfig/bp2a/com.android.wallpaper/new_creative_wallpaper_category.textproto b/release/aconfig/bp2a/com.android.wallpaper/new_creative_wallpaper_category.textproto
+deleted file mode 100644
+index 1b3cc64..0000000
+--- a/release/aconfig/bp2a/com.android.wallpaper/new_creative_wallpaper_category.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-flag_value {
+-  package: "com.android.wallpaper"
+-  name: "new_creative_wallpaper_category"
+-  state: ENABLED
+-  permission: READ_ONLY
+-}
+diff --git a/release/build_config/DEFAULT=proto b/release/build_config/DEFAULT=proto
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/release/build_config/bp2a.textproto b/release/build_config/bp2a.textproto
+deleted file mode 100644
+index e0f93d4..0000000
+--- a/release/build_config/bp2a.textproto
++++ /dev/null
+@@ -1,6 +0,0 @@
+-values: [
+-    {
+-        name: "RELEASE_ACONFIG_VALUE_SETS"
+-        value: "aconfig_value_set-lineage-bp2a"
+-    }
+-]
+diff --git a/release/release_config_map.mk b/release/release_config_map.mk
+deleted file mode 100644
+index f62ea21..0000000
+--- a/release/release_config_map.mk
++++ /dev/null
+@@ -1,22 +0,0 @@
+-#
+-# Copyright (C) 2024 The LineageOS Project
+-#
+-# Licensed under the Apache License, Version 2.0 (the "License");
+-# you may not use this file except in compliance with the License.
+-# You may obtain a copy of the License at
+-#
+-#      http://www.apache.org/licenses/LICENSE-2.0
+-#
+-# Unless required by applicable law or agreed to in writing, software
+-# distributed under the License is distributed on an "AS IS" BASIS,
+-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-# See the License for the specific language governing permissions and
+-# limitations under the License.
+-
+-# Get the directory for this file, and use that instead of a fixed path.
+-local_dir := $(dir $(lastword $(MAKEFILE_LIST)))
+-
+-# Attach the flag value definitions to the various release configurations.
+-$(call declare-release-config, bp2a, $(local_dir)build_config/bp2a.scl)
+-
+-local_dir :=
+diff --git a/release/release_config_map.textproto b/release/release_config_map.textproto
+deleted file mode 100644
+index 2c4a164..0000000
+--- a/release/release_config_map.textproto
++++ /dev/null
+@@ -1,14 +0,0 @@
+-default_containers: "product"
+-default_containers: "system"
+-default_containers: "system_ext"
+-default_containers: "vendor"
+-
+-release_config {
+-    name: "bp2a"
+-    flag_value_files: "release_configs/bp2a.textproto"
+-}
+-
+-build_config {
+-    name: "bp2a"
+-    flag_value_files: "build_config/bp2a.textproto"
+-}
+diff --git a/release/release_configs/bp2a.textproto b/release/release_configs/bp2a.textproto
+deleted file mode 100644
+index 5cf556f..0000000
+--- a/release/release_configs/bp2a.textproto
++++ /dev/null
+@@ -1,3 +0,0 @@
+-name: "bp2a"
+-inherits: "bp1a"
+-aconfig_value_sets: "aconfig_value_set-lineage-bp2a"
+-- 
+2.56.1
+

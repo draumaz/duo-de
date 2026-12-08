@@ -1,0 +1,28 @@
+From 8404b10f8094dc99f4c23980a79dd2a32d225b58 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Mon, 7 Dec 2026 08:03:35 -0800
+Subject: [PATCH 21/24] Use libaudiofoundation_system in
+ android.hardware.audio-impl-system_default
+
+In AOSP 17, libaudiofoundation is vendor-only (V5 audio common types) while
+system modules use libaudiofoundation_system (V6).
+---
+ audio/hal/Android.bp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/audio/hal/Android.bp b/audio/hal/Android.bp
+index 75a3bac..19cf212 100644
+--- a/audio/hal/Android.bp
++++ b/audio/hal/Android.bp
+@@ -25,7 +25,7 @@ cc_defaults {
+         "android.hardware.audio.common-util",
+     ],
+     static_libs: [
+-        "libaudiofoundation",
++        "libaudiofoundation_system",
+     ],
+     header_libs: [
+         "android.hardware.audio.common.util@all-versions",
+-- 
+2.56.1
+

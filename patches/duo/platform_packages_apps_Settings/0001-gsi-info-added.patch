@@ -1,7 +1,7 @@
-From f791cbe791c4da5dd3fd067bfb69b73b4e100a27 Mon Sep 17 00:00:00 2001
+From ce0c4f1318eb985f4347b3dbb92b3719631f0747 Mon Sep 17 00:00:00 2001
 From: Archfx <cybx@live.com>
 Date: Wed, 2 Apr 2025 10:23:18 -0400
-Subject: [PATCH] gsi info added
+Subject: [PATCH 1/2] gsi info added
 
 Change-Id: I82ca76a22465444eee432382aadd51275d120e4d
 ---
@@ -10,27 +10,27 @@ Change-Id: I82ca76a22465444eee432382aadd51275d120e4d
  2 files changed, 10 insertions(+)
 
 diff --git a/res/values/strings.xml b/res/values/strings.xml
-index 8f9136838b8..7e6584ffc40 100644
+index cc858be..33f86bd 100644
 --- a/res/values/strings.xml
 +++ b/res/values/strings.xml
-@@ -13891,6 +13891,9 @@
+@@ -15995,6 +15995,9 @@
      <!-- Text for Search bar of Settings home screen [CHAR LIMIT=34] -->
      <string name="homepage_search">Search Settings</string>
  
 +    <string name="gsi_info">System Image</string>
-+    <string name="gsi_info_summary">ARCHFX/DUO-DE A16 (archfx.me/duo-de)</string>
++    <string name="gsi_info_summary">ARCHFX/DUO-DE A17 (archfx.me/duo-de)</string>
 +
      <!-- Keywords for contacts storage item [CHAR LIMIT=NONE] -->
      <string name="keywords_contacts_storage">contacts, storage, account</string>
      <!-- Text for Contacts Storage Settings title [CHAR LIMIT=50]-->
 diff --git a/res/xml/my_device_info.xml b/res/xml/my_device_info.xml
-index 1a9e646b509..0c2a500153a 100644
+index 0e9eeff..02b56a5 100644
 --- a/res/xml/my_device_info.xml
 +++ b/res/xml/my_device_info.xml
-@@ -236,6 +236,13 @@
-             android:summary="@string/summary_placeholder"
-             settings:enableCopying="true"
-             settings:controller="com.android.settings.deviceinfo.BuildNumberPreferenceController"/>
+@@ -237,6 +237,13 @@
+             android:order="52"
+             android:title="@string/fcc_equipment_id"
+             android:summary="@string/summary_placeholder"/>
 +
 +        <Preference
 +            android:key="gsi_info"
@@ -42,5 +42,5 @@ index 1a9e646b509..0c2a500153a 100644
  
  </PreferenceScreen>
 -- 
-2.34.1
+2.56.1
 

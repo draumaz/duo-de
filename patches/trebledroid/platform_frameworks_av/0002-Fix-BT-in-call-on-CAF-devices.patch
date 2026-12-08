@@ -1,4 +1,4 @@
-From 0679144c2889b283afe7faaa844740876c98de0f Mon Sep 17 00:00:00 2001
+From 50d9b58bee1f228f1d6c22cb1e766495975bd2b5 Mon Sep 17 00:00:00 2001
 From: Pierre-Hugues Husson <phh@phh.me>
 Date: Mon, 5 Aug 2019 18:09:50 +0200
 Subject: [PATCH 02/25] Fix BT in-call on CAF devices
@@ -16,10 +16,10 @@ Change-Id: Ifea0f88276ec9a0811f3cb1973c4b06f2c82077b
  1 file changed, 93 insertions(+)
 
 diff --git a/services/audiopolicy/common/managerdefinitions/src/Serializer.cpp b/services/audiopolicy/common/managerdefinitions/src/Serializer.cpp
-index 6f19a7a145..1ab472f396 100644
+index 2fddaed..3f2507f 100644
 --- a/services/audiopolicy/common/managerdefinitions/src/Serializer.cpp
 +++ b/services/audiopolicy/common/managerdefinitions/src/Serializer.cpp
-@@ -667,6 +667,98 @@ std::variant<status_t, RouteTraits::Element> PolicySerializer::deserialize<Route
+@@ -652,6 +652,98 @@ std::variant<status_t, RouteTraits::Element> PolicySerializer::deserialize<Route
      return route;
  }
  
@@ -118,7 +118,7 @@ index 6f19a7a145..1ab472f396 100644
  template<>
  std::variant<status_t, ModuleTraits::Element> PolicySerializer::deserialize<ModuleTraits>(
          const xmlNode *cur, ModuleTraits::PtrSerializingCtx ctx)
-@@ -714,6 +806,7 @@ std::variant<status_t, ModuleTraits::Element> PolicySerializer::deserialize<Modu
+@@ -699,6 +791,7 @@ std::variant<status_t, ModuleTraits::Element> PolicySerializer::deserialize<Modu
      if (status != NO_ERROR) {
          return status;
      }
@@ -127,5 +127,5 @@ index 6f19a7a145..1ab472f396 100644
  
      for (const xmlNode *children = cur->xmlChildrenNode; children != NULL;
 -- 
-2.43.0
+2.56.1
 

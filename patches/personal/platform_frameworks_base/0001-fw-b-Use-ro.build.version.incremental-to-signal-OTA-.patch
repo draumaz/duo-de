@@ -1,7 +1,7 @@
-From c0c2d7f7226bff80680cc31c4c658a168f5d5321 Mon Sep 17 00:00:00 2001
+From 38a322b3390712fe39c2cbc21d0a6154db86edf9 Mon Sep 17 00:00:00 2001
 From: dhacker29 <dhackerdvm@gmail.com>
 Date: Tue, 24 Nov 2015 01:53:47 -0500
-Subject: [PATCH 1/7] fw/b: Use ro.build.version.incremental to signal OTA
+Subject: [PATCH 1/3] fw/b: Use ro.build.version.incremental to signal OTA
  upgrades
 
 Co-authored-by: maxwen <max.weninger@gmail.com>
@@ -19,32 +19,32 @@ Change-Id: If0eb969ba509981f9209ffa37a949d9042ef4c2a
  7 files changed, 11 insertions(+), 11 deletions(-)
 
 diff --git a/core/java/android/app/admin/SystemUpdateInfo.java b/core/java/android/app/admin/SystemUpdateInfo.java
-index 9e6c91f4ec31..7459b0e05e3a 100644
+index c17d1b62d..84f116d53 100644
 --- a/core/java/android/app/admin/SystemUpdateInfo.java
 +++ b/core/java/android/app/admin/SystemUpdateInfo.java
 @@ -133,7 +133,7 @@ public final class SystemUpdateInfo implements Parcelable {
          out.startTag(null, tag);
          out.attributeLong(null, ATTR_RECEIVED_TIME, mReceivedTime);
          out.attributeInt(null, ATTR_SECURITY_PATCH_STATE, mSecurityPatchState);
--        out.attribute(null, ATTR_ORIGINAL_BUILD , Build.FINGERPRINT);
-+        out.attribute(null, ATTR_ORIGINAL_BUILD , Build.VERSION.INCREMENTAL);
+-        out.attribute(null, ATTR_ORIGINAL_BUILD, Build.FINGERPRINT);
++        out.attribute(null, ATTR_ORIGINAL_BUILD, Build.VERSION.INCREMENTAL);
          out.endTag(null, tag);
      }
  
 @@ -142,7 +142,7 @@ public final class SystemUpdateInfo implements Parcelable {
      public static SystemUpdateInfo readFromXml(TypedXmlPullParser parser) {
          // If an OTA has been applied (build fingerprint has changed), discard stale info.
-         final String buildFingerprint = parser.getAttributeValue(null, ATTR_ORIGINAL_BUILD );
+         final String buildFingerprint = parser.getAttributeValue(null, ATTR_ORIGINAL_BUILD);
 -        if (!Build.FINGERPRINT.equals(buildFingerprint)) {
 +        if (!Build.VERSION.INCREMENTAL.equals(buildFingerprint)) {
              return null;
          }
          try {
 diff --git a/core/java/android/content/pm/PackagePartitions.java b/core/java/android/content/pm/PackagePartitions.java
-index ff80e614be58..da3b68ecf789 100644
+index 9a8b57025..1b86ec9e1 100644
 --- a/core/java/android/content/pm/PackagePartitions.java
 +++ b/core/java/android/content/pm/PackagePartitions.java
-@@ -131,7 +131,7 @@ public class PackagePartitions {
+@@ -133,7 +133,7 @@ public class PackagePartitions {
              final String partitionName = SYSTEM_PARTITIONS.get(i).getName();
              digestProperties[i] = "ro." + partitionName + ".build.fingerprint";
          }
@@ -54,10 +54,10 @@ index ff80e614be58..da3b68ecf789 100644
      }
  
 diff --git a/services/appwidget/java/com/android/server/appwidget/AppWidgetXmlUtil.java b/services/appwidget/java/com/android/server/appwidget/AppWidgetXmlUtil.java
-index ce9130ad5cbf..737ecae1cc94 100644
+index b190f5c50..e8588ac26 100644
 --- a/services/appwidget/java/com/android/server/appwidget/AppWidgetXmlUtil.java
 +++ b/services/appwidget/java/com/android/server/appwidget/AppWidgetXmlUtil.java
-@@ -117,7 +117,7 @@ public class AppWidgetXmlUtil {
+@@ -112,7 +112,7 @@ public class AppWidgetXmlUtil {
          out.attributeInt(null, ATTR_WIDGET_FEATURES, info.widgetFeatures);
          out.attributeInt(null, ATTR_DESCRIPTION_RES, info.descriptionRes);
          out.attributeBoolean(null, ATTR_PROVIDER_INHERITANCE, info.isExtendedFromAppWidgetProvider);
@@ -65,8 +65,8 @@ index ce9130ad5cbf..737ecae1cc94 100644
 +        out.attribute(null, ATTR_OS_FINGERPRINT, Build.VERSION.INCREMENTAL);
      }
  
-     /**
-@@ -128,7 +128,7 @@ public class AppWidgetXmlUtil {
+     @Hide
+@@ -121,7 +121,7 @@ public class AppWidgetXmlUtil {
              @NonNull final TypedXmlPullParser parser) {
          Objects.requireNonNull(parser);
          final String fingerprint = parser.getAttributeValue(null, ATTR_OS_FINGERPRINT);
@@ -76,10 +76,10 @@ index ce9130ad5cbf..737ecae1cc94 100644
          }
          final AppWidgetProviderInfo info = new AppWidgetProviderInfo();
 diff --git a/services/core/java/com/android/server/pm/PackageManagerService.java b/services/core/java/com/android/server/pm/PackageManagerService.java
-index b60812c1bb53..9e1843f3a91e 100644
+index c7fc018ed..3f31c9522 100644
 --- a/services/core/java/com/android/server/pm/PackageManagerService.java
 +++ b/services/core/java/com/android/server/pm/PackageManagerService.java
-@@ -2244,7 +2244,8 @@ public class PackageManagerService implements PackageSender, TestUtilityService
+@@ -2447,7 +2447,8 @@ public class PackageManagerService implements PackageSender, TestUtilityService
              if (mIsUpgrade) {
                  PackageManagerServiceUtils.logCriticalInfo(Log.INFO,
                          "Upgrading from " + ver.fingerprint + " (" + ver.buildFingerprint + ") to "
@@ -88,8 +88,8 @@ index b60812c1bb53..9e1843f3a91e 100644
 +                                + " (" + Build.VERSION.INCREMENTAL + ")");
              }
              mPriorSdkVersion = mIsUpgrade ? ver.sdkVersion : -1;
-             mInitAppsHelper = new InitAppsHelper(this, mApexManager, mInstallPackageHelper,
-@@ -2402,7 +2403,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService
+             mPriorSdkVersionFull = mIsUpgrade ? ver.sdkVersionFull : -1;
+@@ -2602,7 +2603,7 @@ public class PackageManagerService implements PackageSender, TestUtilityService
                                          | Installer.FLAG_CLEAR_APP_DATA_KEEP_ART_PROFILES);
                      }
                  }
@@ -99,10 +99,10 @@ index b60812c1bb53..9e1843f3a91e 100644
              }
  
 diff --git a/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java b/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java
-index 2714a7963b63..a07b37819b9d 100644
+index 680d0ab5e..4f39cfd34 100644
 --- a/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java
 +++ b/services/core/java/com/android/server/pm/PackageManagerServiceUtils.java
-@@ -1394,8 +1394,6 @@ public class PackageManagerServiceUtils {
+@@ -1334,8 +1334,6 @@ public class PackageManagerServiceUtils {
          // that starts with "eng." to signify that this is an engineering build and not
          // destined for release.
          if (isUserDebugBuild && incrementalVersion.startsWith("eng.")) {
@@ -111,7 +111,7 @@ index 2714a7963b63..a07b37819b9d 100644
              // Heuristic: If the /system directory has been modified recently due to an "adb sync"
              // or a regular make, then blow away the cache. Note that mtimes are *NOT* reliable
              // in general and should not be used for production changes. In this specific case,
-@@ -1403,6 +1401,7 @@ public class PackageManagerServiceUtils {
+@@ -1343,6 +1341,7 @@ public class PackageManagerServiceUtils {
              File frameworkDir =
                      new File(Environment.getRootDirectory(), "framework");
              if (cacheDir.lastModified() < frameworkDir.lastModified()) {
@@ -120,12 +120,12 @@ index 2714a7963b63..a07b37819b9d 100644
                  cacheDir = FileUtils.createDir(cacheBaseDir, cacheName);
              }
 diff --git a/services/core/java/com/android/server/pm/Settings.java b/services/core/java/com/android/server/pm/Settings.java
-index 92257f1ee2dd..bf226ca39054 100644
+index b2b0f0dc9..124996933 100644
 --- a/services/core/java/com/android/server/pm/Settings.java
 +++ b/services/core/java/com/android/server/pm/Settings.java
-@@ -486,7 +486,7 @@ public final class Settings implements Watchable, Snappable, ResilientAtomicFile
-         public void forceCurrent() {
-             sdkVersion = Build.VERSION.SDK_INT;
+@@ -550,7 +550,7 @@ public final class Settings implements Watchable, Snappable, ResilientAtomicFile
+             }
+ 
              databaseVersion = CURRENT_DATABASE_VERSION;
 -            buildFingerprint = Build.FINGERPRINT;
 +            buildFingerprint = Build.VERSION.INCREMENTAL;
@@ -133,10 +133,10 @@ index 92257f1ee2dd..bf226ca39054 100644
          }
      }
 diff --git a/services/core/java/com/android/server/pm/ShortcutService.java b/services/core/java/com/android/server/pm/ShortcutService.java
-index 66e9e772e063..f539cc14845a 100644
+index ba9cee1d0..1a3abf12d 100644
 --- a/services/core/java/com/android/server/pm/ShortcutService.java
 +++ b/services/core/java/com/android/server/pm/ShortcutService.java
-@@ -5089,7 +5089,7 @@ public class ShortcutService extends IShortcutService.Stub {
+@@ -5491,7 +5491,7 @@ public class ShortcutService extends IShortcutService.Stub {
  
      // Injection point.
      String injectBuildFingerprint() {
@@ -146,5 +146,5 @@ index 66e9e772e063..f539cc14845a 100644
  
      // Injection point.
 -- 
-2.43.0
+2.56.1
 

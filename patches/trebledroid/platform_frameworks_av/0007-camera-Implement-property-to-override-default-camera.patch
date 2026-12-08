@@ -1,4 +1,4 @@
-From 0e28224f155e7e96f5c549a5b29d6865c162c8f7 Mon Sep 17 00:00:00 2001
+From 2abfaa3f2d664e63f7551e96867edb2af88891bf Mon Sep 17 00:00:00 2001
 From: Peter Cai <peter@typeblog.net>
 Date: Wed, 1 Jun 2022 16:56:46 -0400
 Subject: [PATCH 07/25] camera: Implement property to override default camera
@@ -11,18 +11,18 @@ Change-Id: I002bfa974bafc2cc01365eeea31c7a5dcb5a2028
  1 file changed, 22 insertions(+)
 
 diff --git a/services/camera/libcameraservice/common/CameraProviderManager.cpp b/services/camera/libcameraservice/common/CameraProviderManager.cpp
-index 536f56a3fd..6d6c52f8ca 100644
+index 3b345a7..95529a3 100644
 --- a/services/camera/libcameraservice/common/CameraProviderManager.cpp
 +++ b/services/camera/libcameraservice/common/CameraProviderManager.cpp
-@@ -45,6 +45,7 @@
- #include <functional>
- #include <camera_metadata_hidden.h>
+@@ -47,6 +47,7 @@
  #include <android-base/parseint.h>
-+#include <android-base/properties.h>
  #include <android-base/logging.h>
+ #include <android/content/res/CameraCompatibilityInfo.h>
++#include <android-base/properties.h>
  #include <cutils/properties.h>
  #include <hwbinder/IPCThreadState.h>
-@@ -285,6 +286,15 @@ std::vector<std::string> CameraProviderManager::getCameraDeviceIds(std::unordere
+ #include <utils/Trace.h>
+@@ -298,6 +299,15 @@ std::vector<std::string> CameraProviderManager::getCameraDeviceIds(std::unordere
              }
          }
      }
@@ -38,7 +38,7 @@ index 536f56a3fd..6d6c52f8ca 100644
      return deviceIds;
  }
  
-@@ -351,6 +361,18 @@ std::vector<std::string> CameraProviderManager::getAPI1CompatibleCameraDeviceIds
+@@ -364,6 +374,18 @@ std::vector<std::string> CameraProviderManager::getAPI1CompatibleCameraDeviceIds
      std::sort(systemDeviceIds.begin(), systemDeviceIds.end(), sortFunc);
      deviceIds.insert(deviceIds.end(), publicDeviceIds.begin(), publicDeviceIds.end());
      deviceIds.insert(deviceIds.end(), systemDeviceIds.begin(), systemDeviceIds.end());
@@ -58,5 +58,5 @@ index 536f56a3fd..6d6c52f8ca 100644
  }
  
 -- 
-2.43.0
+2.56.1
 

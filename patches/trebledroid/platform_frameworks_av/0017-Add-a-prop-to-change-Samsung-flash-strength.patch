@@ -1,4 +1,4 @@
-From 06d5e2b21ef5d4e1e3ba384100f1c648221e7e0c Mon Sep 17 00:00:00 2001
+From f6ee200a3acc9e1e44ce29c6d46d27bf443b435c Mon Sep 17 00:00:00 2001
 From: Pierre-Hugues Husson <phh@phh.me>
 Date: Sat, 16 Apr 2022 14:30:14 -0400
 Subject: [PATCH 17/25] Add a prop to change Samsung flash strength
@@ -9,7 +9,7 @@ Subject: [PATCH 17/25] Add a prop to change Samsung flash strength
  2 files changed, 21 insertions(+), 1 deletion(-)
 
 diff --git a/services/camera/libcameraservice/Android.bp b/services/camera/libcameraservice/Android.bp
-index 8243293b4d..53af1a23df 100644
+index 755f4ac..4fe462a 100644
 --- a/services/camera/libcameraservice/Android.bp
 +++ b/services/camera/libcameraservice/Android.bp
 @@ -86,6 +86,8 @@ cc_defaults {
@@ -22,10 +22,10 @@ index 8243293b4d..53af1a23df 100644
          "android.hardware.common-V2-cpp",
          "android.hardware.common.fmq-V1-ndk",
 diff --git a/services/camera/libcameraservice/common/hidl/HidlProviderInfo.cpp b/services/camera/libcameraservice/common/hidl/HidlProviderInfo.cpp
-index a6189fd02f..5da6a32e59 100644
+index f3fb385..d481086 100644
 --- a/services/camera/libcameraservice/common/hidl/HidlProviderInfo.cpp
 +++ b/services/camera/libcameraservice/common/hidl/HidlProviderInfo.cpp
-@@ -31,6 +31,8 @@
+@@ -30,6 +30,8 @@
  #include <android/hardware/camera/device/3.7/ICameraDevice.h>
  #include <vendor/samsung/hardware/camera/provider/3.0/ISehCameraProvider.h>
  #include <vendor/samsung/hardware/camera/provider/4.0/ISehCameraProvider.h>
@@ -34,7 +34,7 @@ index a6189fd02f..5da6a32e59 100644
  
  namespace {
  const bool kEnableLazyHal(property_get_bool("ro.camera.enableLazyHal", false));
-@@ -831,7 +833,23 @@ HidlProviderInfo::HidlDeviceInfo3::HidlDeviceInfo3(
+@@ -840,7 +842,23 @@ HidlProviderInfo::HidlDeviceInfo3::HidlDeviceInfo3(
  status_t HidlProviderInfo::HidlDeviceInfo3::setTorchMode(bool enabled) {
      using hardware::camera::common::V1_0::TorchMode;
      const sp<hardware::camera::device::V3_2::ICameraDevice> interface = startDeviceInterface();
@@ -60,5 +60,5 @@ index a6189fd02f..5da6a32e59 100644
  }
  
 -- 
-2.43.0
+2.56.1
 

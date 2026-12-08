@@ -1,54 +1,48 @@
-From fa0a3eff07c9c6c22a6ed4da979e4f71f4a87a7d Mon Sep 17 00:00:00 2001
+From 114fc8b91f0d5c7b6db148dc9f01118070c0af5a Mon Sep 17 00:00:00 2001
 From: Archfx <cybx@live.com>
 Date: Wed, 2 Apr 2025 10:27:06 -0400
 Subject: [PATCH] Duo2 touch pen charger support se-linux policy
 
 Change-Id: I7bf7c92739725b8ee8422e21999e4212c83c14e0
 ---
- private/file.te        | 4 ++++
+ private/file.te        | 3 +++
  private/genfs_contexts | 3 +++
  private/system_app.te  | 3 +++
- 3 files changed, 10 insertions(+)
+ 3 files changed, 9 insertions(+)
 
 diff --git a/private/file.te b/private/file.te
-index 189fb4789..8f8df3537 100644
+index 0f05546..3bc68fe 100644
 --- a/private/file.te
 +++ b/private/file.te
-@@ -222,6 +222,10 @@ type storage_area_content_file, file_type, data_file_type, core_data_file_type,
- # /data/misc_ce/userId/storage_area_keys
- type storage_area_key_file, file_type, data_file_type, core_data_file_type;
+@@ -333,3 +333,6 @@ until_board_api(202704, `type cgroup_app, fs_type;')
  
+ # App data file type for VmTerminalApp (vmlauncher_app)
+ type vmlauncher_app_data_file, file_type, data_file_type, core_data_file_type, app_data_file_type;
++
 +# definition for duo2 touch pen charger
 +type ms_pen_charger_file, file_type, data_file_type, core_data_file_type;
-+
-+
- # /metadata/tradeinmode files
- type tradeinmode_metadata_file, file_type;
- 
 diff --git a/private/genfs_contexts b/private/genfs_contexts
-index 3ff1012b7..54e7be8dc 100644
+index cd72fea..55c599b 100644
 --- a/private/genfs_contexts
 +++ b/private/genfs_contexts
-@@ -339,3 +339,7 @@ genfscon bpf /netd_shared u:object_r:fs_bpf_netd_shared:s0
- genfscon bpf /tethering u:object_r:fs_bpf_tethering:s0
+@@ -379,3 +379,6 @@ genfscon bpf /uprobestats u:object_r:fs_bpf_uprobestats:s0
+ genfscon bpf /wakeupsources u:object_r:fs_bpf_wakeupsources:s0
+ genfscon bpf /wattson u:object_r:fs_bpf_wattson:s0
  genfscon bpf /vendor u:object_r:fs_bpf_vendor:s0
- genfscon bpf /uprobestats u:object_r:fs_bpf_uprobestats:s0
 +
 +# duo2 touch pen charger allow read and write
 +genfscon sysfs /devices/platform/soc/soc:surface_util/ms_pen_charger/ms_pen_charger u:object_r:ms_pen_charger_file:s0
-+
 diff --git a/private/system_app.te b/private/system_app.te
-index 93be46f0a..04ad1604a 100644
+index 16b1f6b..25078b6 100644
 --- a/private/system_app.te
 +++ b/private/system_app.te
-@@ -203,3 +203,7 @@ allow system_app vendor_boot_ota_file:file { r_file_perms };
+@@ -223,3 +223,6 @@ allow system_app vendor_boot_ota_file:file { r_file_perms };
  # allow system_app to read system_dlkm_file for /system_dlkm/etc/NOTICE.xml.gz
  allow system_app system_dlkm_file:dir search;
  allow system_app system_dlkm_file:file { getattr open read };
 +
 +# duo2 touch pen charger allow read and write
 +allow system_app ms_pen_charger_file:file { r_file_perms w_file_perms };
-+
 -- 
-2.34.1
+2.56.1
 

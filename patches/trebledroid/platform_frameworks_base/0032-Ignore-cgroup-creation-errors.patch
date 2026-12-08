@@ -1,0 +1,51 @@
+From 547edb5c3a18ceb47fb74ca4bb3d39921abb81f2 Mon Sep 17 00:00:00 2001
+From: Pierre-Hugues Husson <phh@phh.me>
+Date: Wed, 18 Oct 2023 16:53:40 -0400
+Subject: [PATCH 32/39] Ignore cgroup creation errors
+
+For old kernels who don't have those modern cgroups
+
+Change-Id: I956e4fced7cc6bb15b9a61df44e786126fa99982
+---
+ core/jni/com_android_internal_os_Zygote.cpp               | 2 ++
+ services/core/java/com/android/server/am/ProcessList.java | 6 +-----
+ 2 files changed, 3 insertions(+), 5 deletions(-)
+
+diff --git a/core/jni/com_android_internal_os_Zygote.cpp b/core/jni/com_android_internal_os_Zygote.cpp
+index 55db71b47..61a3f737e 100644
+--- a/core/jni/com_android_internal_os_Zygote.cpp
++++ b/core/jni/com_android_internal_os_Zygote.cpp
+@@ -1997,11 +1997,13 @@ static void SpecializeCommon(JNIEnv* env, uid_t uid, uid_t cgroup_uid, gid_t gid
+     if (getuid() == 0) {
+         const int rc = createProcessGroup(cgroup_uid, getpid());
+         if (rc != 0) {
++#if 0
+             fail_fn(rc == -EROFS ? CREATE_ERROR("createProcessGroup failed, kernel missing "
+                                                 "CONFIG_CGROUP_CPUACCT?")
+                                  : CREATE_ERROR(
+                                          "createProcessGroup(uid=%d, cgroupUid=%d) failed: %s",
+                                          uid, cgroup_uid, strerror(-rc)));
++#endif
+         }
+ 
+         if (multiuser_get_app_id(cgroup_uid) >= AID_APP_START) {
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index 66bc471d2..3c609f375 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -2810,11 +2810,7 @@ public final class ProcessList extends ProcessListInternal
+                         + app.processName + " (uid: " + uid + ", cgroupUid: "
+                         + cgroupUid + ", pid: " + pid
+                         + "), errno: " + res;
+-                    if (res == -OsConstants.ESRCH) {
+-                        Slog.e(ActivityManagerService.TAG, errorStr);
+-                    } else {
+-                        throw new AssertionError(errorStr);
+-                    }
++                    Slog.e(ActivityManagerService.TAG, errorStr);
+                 } else {
+                     app.mProcessGroupCreated = true;
+                 }
+-- 
+2.56.1
+

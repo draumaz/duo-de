@@ -1,0 +1,27 @@
+From 92c61c0f218282dd392ec8486e459402ec00046d Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Mon, 7 Dec 2026 20:41:20 -0800
+Subject: [PATCH 16/17] FingerprintInteractiveToAuthProviderImpl: update
+ conflatedCallbackFlow import for AOSP 17
+
+Change-Id: Ife378f049e672b71bd3e7f577beed27b7f494451
+---
+ .../biometrics/FingerprintInteractiveToAuthProviderImpl.kt      | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/FingerprintInteractiveToAuthProviderImpl.kt b/packages/SystemUI/src/com/android/systemui/biometrics/FingerprintInteractiveToAuthProviderImpl.kt
+index ec985bfe2..ace0c8ca1 100644
+--- a/packages/SystemUI/src/com/android/systemui/biometrics/FingerprintInteractiveToAuthProviderImpl.kt
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/FingerprintInteractiveToAuthProviderImpl.kt
+@@ -21,7 +21,7 @@ import android.database.ContentObserver
+ import android.hardware.biometrics.common.AuthenticateReason
+ import android.os.SystemProperties
+ import android.provider.Settings
+-import com.android.systemui.common.coroutine.ConflatedCallbackFlow.conflatedCallbackFlow
++import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
+ import com.android.systemui.dagger.qualifiers.Background
+ import com.android.systemui.user.domain.interactor.SelectedUserInteractor
+ import com.android.systemui.util.settings.SecureSettings
+-- 
+2.56.1
+

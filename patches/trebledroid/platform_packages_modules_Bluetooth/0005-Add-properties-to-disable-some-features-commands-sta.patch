@@ -1,0 +1,137 @@
+From 7f0646e2daa91ff1af7cfdf3b949e2fbf531dd25 Mon Sep 17 00:00:00 2001
+From: Pierre-Hugues Husson <phh@phh.me>
+Date: Sat, 27 May 2023 06:41:32 -0400
+Subject: [PATCH 5/8] Add properties to disable some features/commands/states
+ that the ble chip declared but doesnt actually support
+
+---
+ system/gd/hci/controller_impl.cc | 74 ++++++++++++++++++++++++++++++--
+ 1 file changed, 70 insertions(+), 4 deletions(-)
+
+diff --git a/system/gd/hci/controller_impl.cc b/system/gd/hci/controller_impl.cc
+index 5c4dbc5..b3e609f 100644
+--- a/system/gd/hci/controller_impl.cc
++++ b/system/gd/hci/controller_impl.cc
+@@ -23,8 +23,10 @@
+ 
+ #include <future>
+ #include <memory>
++#include <sstream>
+ #include <string>
+ #include <utility>
++#include <vector>
+ 
+ #include "hci/controller.h"
+ #include "hci/event_checkers.h"
+@@ -45,8 +47,24 @@ static bool sysprop_ble_high_data_throughput_phy_enabled() {
+   return android::sysprop::bluetooth::Ble::high_data_throughput_phy().value_or(false);
+ }
+ 
++using bluetooth::os::GetSystemProperty;
+ using os::Handler;
+ 
++static std::vector<std::string> split_csv(const std::string& input) {
++  std::vector<std::string> result;
++  std::stringstream ss(input);
++  std::string item;
++  while (std::getline(ss, item, ',')) {
++    auto start = item.find_first_not_of(" \t\r\n");
++    if (start == std::string::npos) {
++      continue;
++    }
++    auto end = item.find_last_not_of(" \t\r\n");
++    result.push_back(item.substr(start, end - start + 1));
++  }
++  return result;
++}
++
+ struct ControllerImpl::impl {
+   Handler* handler_;
+   impl(ControllerImpl& module, Handler* handler, hci::HciInterface* hci) : module_(module) {
+@@ -405,7 +423,20 @@ struct ControllerImpl::impl {
+     log::assert_that(complete_view.IsValid(), "Complete view is invalid");
+     ErrorCode status = complete_view.GetStatus();
+     log::assert_that(status == ErrorCode::SUCCESS, "Status {}", ErrorCodeText(status));
+-    local_supported_commands_ = complete_view.GetSupportedCommands();
++    auto local_commands = complete_view.GetSupportedCommands();
++    std::string ignored_commands = GetSystemProperty("persist.sys.bt.unsupported.commands").value_or("");
++
++    if (!ignored_commands.empty()) {
++      for (const auto& command : split_csv(ignored_commands)) {
++        int index = std::stoi(command);
++        log::warn("Ignoring local supported command {}", index);
++        uint16_t byte_index = index / 10;
++        uint16_t bit_index = index % 10;
++        local_commands[byte_index] &= ~(1 << bit_index);
++      }
++    }
++
++    local_supported_commands_ = local_commands;
+ 
+     if (com_android_bluetooth_flags_check_set_event_mask_p2_support_before_writing()) {
+       if (is_supported(OpCode::SET_EVENT_MASK_PAGE_2)) {
+@@ -421,7 +452,20 @@ struct ControllerImpl::impl {
+     ErrorCode status = complete_view.GetStatus();
+     log::assert_that(status == ErrorCode::SUCCESS, "Status {}", ErrorCodeText(status));
+     uint8_t page_number = complete_view.GetPageNumber();
+-    extended_lmp_features_array_.push_back(complete_view.GetExtendedLmpFeatures());
++    auto lmp_features = complete_view.GetExtendedLmpFeatures();
++    std::string ignored_features = GetSystemProperty("persist.sys.bt.unsupported.ogfeatures").value_or("");
++
++    if (!ignored_features.empty()) {
++      int offset = page_number * 64;
++      for (const auto& feature : split_csv(ignored_features)) {
++        int index = std::stoi(feature) - offset;
++        if (index >= 0 && index < 64) {
++          log::warn("Ignoring local supported feature {}", index);
++          lmp_features &= ~(1ULL << index);
++        }
++      }
++    }
++    extended_lmp_features_array_.push_back(lmp_features);
+     if (page_number == 0 && local_version_information_.manufacturer_name_ == LMP_COMPID_INTEL &&
+         local_version_information_.lmp_version_ == LmpVersion::V_4_2 &&
+         local_version_information_.lmp_subversion_ == LMP_SUBVERSION_INTEL_AC7265) {
+@@ -585,7 +629,18 @@ struct ControllerImpl::impl {
+     log::assert_that(complete_view.IsValid(), "Complete view is invalid");
+     ErrorCode status = complete_view.GetStatus();
+     log::assert_that(status == ErrorCode::SUCCESS, "Status {}", status, ErrorCodeText(status));
+-    le_local_supported_features_ = complete_view.GetLeFeatures();
++    auto local_features = complete_view.GetLeFeatures();
++    std::string ignored_features = GetSystemProperty("persist.sys.bt.unsupported.lefeatures").value_or("");
++
++    if (!ignored_features.empty()) {
++      for (const auto& feature : split_csv(ignored_features)) {
++        int index = std::stoi(feature);
++        log::warn("Ignoring local supported feature {}", index);
++        local_features &= ~(1ULL << index);
++      }
++    }
++
++    le_local_supported_features_ = local_features;
+   }
+ 
+   void le_read_supported_states_handler(const CommandCompleteView& view) {
+@@ -593,7 +648,18 @@ struct ControllerImpl::impl {
+     log::assert_that(complete_view.IsValid(), "Complete view is invalid");
+     ErrorCode status = complete_view.GetStatus();
+     log::assert_that(status == ErrorCode::SUCCESS, "Status {}", ErrorCodeText(status));
+-    le_supported_states_ = complete_view.GetLeStates();
++    auto local_states = complete_view.GetLeStates();
++    std::string ignored_states = GetSystemProperty("persist.sys.bt.unsupported.states").value_or("");
++
++    if (!ignored_states.empty()) {
++      for (const auto& state : split_csv(ignored_states)) {
++        int index = std::stoi(state);
++        log::warn("Ignoring local supported state {}", index);
++        local_states &= ~(1ULL << index);
++      }
++    }
++
++    le_supported_states_ = local_states;
+   }
+ 
+   void le_read_accept_list_size_handler(const CommandCompleteView& view) {
+-- 
+2.56.1
+

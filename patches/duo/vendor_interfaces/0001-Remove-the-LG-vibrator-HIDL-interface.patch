@@ -1,7 +1,7 @@
-From d00601aaaef3a378f29390436a8e6930abfa902f Mon Sep 17 00:00:00 2001
+From 15dddc2a6b7d7400a3e528aa176c0ff72545f3cb Mon Sep 17 00:00:00 2001
 From: builder <builder@aosp-vm>
 Date: Fri, 9 Oct 2026 18:42:50 +0000
-Subject: [PATCH] Remove the LG vibrator HIDL interface
+Subject: [PATCH 1/2] Remove the LG vibrator HIDL interface
 
 vendor.lge.hardware.vibrator@1.0 depends on android.hardware.vibrator@1.0_interface, which android-16.0.0_r4 removed
 (HIDL clean-up). Nothing else uses it once device/phh/treble drops vibrator-lge.
@@ -49,5 +49,5 @@ index 6a33b87..0000000
 -	playEffectWithStrength(vec<int8_t> effectData, int32_t effectIndex, int32_t strength) generates (int32_t status);
 -};
 -- 
-2.43.0
+2.56.1
 

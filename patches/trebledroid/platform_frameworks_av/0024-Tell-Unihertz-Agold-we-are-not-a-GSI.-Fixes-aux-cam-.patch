@@ -1,4 +1,4 @@
-From c86daf5697a585a18e03cf222d186c2f083cba3b Mon Sep 17 00:00:00 2001
+From 2e1e3b0d66cbd674854deee9f408584969030fa8 Mon Sep 17 00:00:00 2001
 From: Pierre-Hugues Husson <phh@phh.me>
 Date: Fri, 29 Nov 2024 20:11:52 -0500
 Subject: [PATCH 24/25] Tell Unihertz/Agold we are not a GSI. Fixes aux cam on
@@ -10,19 +10,19 @@ Subject: [PATCH 24/25] Tell Unihertz/Agold we are not a GSI. Fixes aux cam on
  2 files changed, 11 insertions(+)
 
 diff --git a/services/camera/libcameraservice/Android.bp b/services/camera/libcameraservice/Android.bp
-index 646fa8e6e8..fc5c8c28b1 100644
+index c3c9235..888d4a8 100644
 --- a/services/camera/libcameraservice/Android.bp
 +++ b/services/camera/libcameraservice/Android.bp
-@@ -115,6 +115,7 @@ cc_defaults {
+@@ -116,6 +116,7 @@ cc_defaults {
          "android.hardware.camera.provider@2.6",
          "android.hardware.camera.provider@2.7",
-         "android.hardware.camera.provider-V3-ndk",
+         "android.hardware.camera.provider-V4-ndk",
 +        "vendor.mediatek.hardware.agolddaemon-V1-ndk",
          "vendor.samsung.hardware.camera.provider@3.0",
          "vendor.samsung.hardware.camera.provider@4.0",
          "vendor.samsung.hardware.camera.provider-V1-ndk",
 diff --git a/services/camera/libcameraservice/common/aidl/AidlProviderInfo.cpp b/services/camera/libcameraservice/common/aidl/AidlProviderInfo.cpp
-index 59789d4e35..0220bee77c 100644
+index c6a0b0c..702b973 100644
 --- a/services/camera/libcameraservice/common/aidl/AidlProviderInfo.cpp
 +++ b/services/camera/libcameraservice/common/aidl/AidlProviderInfo.cpp
 @@ -35,6 +35,7 @@
@@ -50,5 +50,5 @@ index 59789d4e35..0220bee77c 100644
      if (res != OK) {
          ALOGE("%s: Unable to set up vendor tags from provider '%s'",
 -- 
-2.43.0
+2.56.1
 

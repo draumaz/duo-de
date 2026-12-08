@@ -1,0 +1,47 @@
+From 9fa5104e7b36c0a8249a703597f91c5bb2e531ec Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Mon, 7 Dec 2026 20:25:31 -0800
+Subject: [PATCH 3/3] bpf/netd: fix Result<void> API usage in NetdUpdatable and
+ BpfHandler for AOSP 17
+
+Change-Id: I4bbae38b7194e65824b538914776fdc6071eb001
+---
+ bpf/netd/BpfHandler.cpp    | 4 ++--
+ bpf/netd/NetdUpdatable.cpp | 3 ++-
+ 2 files changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/bpf/netd/BpfHandler.cpp b/bpf/netd/BpfHandler.cpp
+index 7cefa4e..f8dd64f 100644
+--- a/bpf/netd/BpfHandler.cpp
++++ b/bpf/netd/BpfHandler.cpp
+@@ -138,11 +138,11 @@ static Result<void> initPrograms(const char* cg2_path) {
+     RETURN_IF_NOT_OK(checkProgramAccessible(XT_BPF_EGRESS_PROG_PATH));
+     RETURN_IF_NOT_OK(checkProgramAccessible(XT_BPF_INGRESS_PROG_PATH));
+     auto ret = attachProgramToCgroup(BPF_EGRESS_PROG_PATH, cg_fd, BPF_CGROUP_INET_EGRESS);
+-    if (!isOk(ret)) {
++    if (!ret.ok()) {
+         ALOGE("Failed loading egress program");
+     }
+     auto ret2 = attachProgramToCgroup(BPF_INGRESS_PROG_PATH, cg_fd, BPF_CGROUP_INET_INGRESS);
+-    if (!isOk(ret)) {
++    if (!ret2.ok()) {
+         ALOGE("Failed loading ingress program");
+     }
+ 
+diff --git a/bpf/netd/NetdUpdatable.cpp b/bpf/netd/NetdUpdatable.cpp
+index a13d7b1..f00b217 100644
+--- a/bpf/netd/NetdUpdatable.cpp
++++ b/bpf/netd/NetdUpdatable.cpp
+@@ -32,7 +32,8 @@ int libnetd_updatable_init(const char* cg2_path) {
+     android::base::Result<void> ret = sBpfHandler.init(cg2_path);
+     if (!ret.has_value()) {
+         LOG(ERROR) << __func__ << ": Failed: (" << ret.error().code() << ") " << ret.error().message();
+-        return -(ret.error().code() ? ret.error().code() : EPERM);
++        int err = static_cast<int>(ret.error().code());
++        return -(err ? err : EPERM);
+     }
+     return 0;
+ }
+-- 
+2.56.1
+

@@ -1,7 +1,7 @@
-From 7b9a2d416c67e8047be7593c29c606e3e0d87867 Mon Sep 17 00:00:00 2001
+From a32b12797d8a96597b955e3c23eb9559391a129e Mon Sep 17 00:00:00 2001
 From: Archfx <cybx@live.com>
 Date: Tue, 1 Apr 2025 18:02:48 -0400
-Subject: [PATCH] ARCHFX/DUO-DE posture processor integration
+Subject: [PATCH 02/17] ARCHFX/DUO-DE posture processor integration
 
 Change-Id: I3bbb47e9cd7060478bbbd84c15e6817a84a9ddaf
 ---
@@ -14,7 +14,7 @@ Change-Id: I3bbb47e9cd7060478bbbd84c15e6817a84a9ddaf
  6 files changed, 62 insertions(+), 1 deletion(-)
 
 diff --git a/core/java/android/hardware/display/DisplayManagerGlobal.java b/core/java/android/hardware/display/DisplayManagerGlobal.java
-index ffa546067eff..fc36a561ad41 100644
+index 937678b02..43e930093 100644
 --- a/core/java/android/hardware/display/DisplayManagerGlobal.java
 +++ b/core/java/android/hardware/display/DisplayManagerGlobal.java
 @@ -40,6 +40,8 @@ import android.content.res.Resources;
@@ -26,7 +26,7 @@ index ffa546067eff..fc36a561ad41 100644
  import android.hardware.display.DisplayManager.DisplayListener;
  import android.hardware.graphics.common.DisplayDecorationSupport;
  import android.media.projection.IMediaProjection;
-@@ -155,6 +157,9 @@ public final class DisplayManagerGlobal {
+@@ -163,6 +165,9 @@ public final class DisplayManagerGlobal {
      @UnsupportedAppUsage
      private static DisplayManagerGlobal sInstance;
  
@@ -36,7 +36,7 @@ index ffa546067eff..fc36a561ad41 100644
      // Guarded by mLock
      private boolean mDispatchNativeCallbacks = false;
      private float mNativeCallbackReportedRefreshRate;
-@@ -234,6 +239,18 @@ public final class DisplayManagerGlobal {
+@@ -267,6 +272,18 @@ public final class DisplayManagerGlobal {
          }
      }
  
@@ -56,10 +56,10 @@ index ffa546067eff..fc36a561ad41 100644
       * Get information about a particular logical display.
       *
 diff --git a/core/java/android/hardware/display/IDisplayManager.aidl b/core/java/android/hardware/display/IDisplayManager.aidl
-index 4fbdf7f5afc8..dc7d7f7431c9 100644
+index 7a43757c4..a39ca9386 100644
 --- a/core/java/android/hardware/display/IDisplayManager.aidl
 +++ b/core/java/android/hardware/display/IDisplayManager.aidl
-@@ -221,6 +221,10 @@ interface IDisplayManager {
+@@ -246,6 +246,10 @@ interface IDisplayManager {
      // Query for DISPLAY_DECORATION support.
      DisplayDecorationSupport getDisplayDecorationSupport(int displayId);
  
@@ -71,7 +71,7 @@ index 4fbdf7f5afc8..dc7d7f7431c9 100644
      // to set the layerStack after the display was created, which is not something we support in
      // DMS. This should be deleted in V release.
 diff --git a/libs/WindowManager/Jetpack/src/androidx/window/common/layout/CommonFoldingFeature.java b/libs/WindowManager/Jetpack/src/androidx/window/common/layout/CommonFoldingFeature.java
-index 252974dd474e..ee88b9400f7c 100644
+index 252974dd4..ee88b9400 100644
 --- a/libs/WindowManager/Jetpack/src/androidx/window/common/layout/CommonFoldingFeature.java
 +++ b/libs/WindowManager/Jetpack/src/androidx/window/common/layout/CommonFoldingFeature.java
 @@ -215,7 +215,7 @@ public final class CommonFoldingFeature {
@@ -84,12 +84,12 @@ index 252974dd474e..ee88b9400f7c 100644
          this.mState = state;
          if (rect.width() == 0 && rect.height() == 0) {
 diff --git a/services/core/java/com/android/server/display/DisplayManagerService.java b/services/core/java/com/android/server/display/DisplayManagerService.java
-index 452dc5f97d12..749016071f10 100644
+index 1e8606ad2..b466861e1 100644
 --- a/services/core/java/com/android/server/display/DisplayManagerService.java
 +++ b/services/core/java/com/android/server/display/DisplayManagerService.java
-@@ -5363,6 +5363,25 @@ public final class DisplayManagerService extends SystemService {
-                 mDisplayTopologyCoordinator.setTopology(topology);
-             }
+@@ -7222,6 +7222,25 @@ public final class DisplayManagerService extends SystemService {
+             setDisplayTopology_enforcePermission();
+             mDisplayTopologyCoordinator.setTopology(topology);
          }
 +
 +        @Override
@@ -114,10 +114,10 @@ index 452dc5f97d12..749016071f10 100644
  
      @VisibleForTesting
 diff --git a/services/core/java/com/android/server/policy/DeviceStateProviderImpl.java b/services/core/java/com/android/server/policy/DeviceStateProviderImpl.java
-index e75f852eb437..eb2c64db63eb 100644
+index a755ee1cd..860585526 100644
 --- a/services/core/java/com/android/server/policy/DeviceStateProviderImpl.java
 +++ b/services/core/java/com/android/server/policy/DeviceStateProviderImpl.java
-@@ -770,6 +770,12 @@ public final class DeviceStateProviderImpl implements DeviceStateProvider,
+@@ -822,6 +822,12 @@ public final class DeviceStateProviderImpl implements DeviceStateProvider,
              return configFileFromDataDir;
          }
  
@@ -131,10 +131,10 @@ index e75f852eb437..eb2c64db63eb 100644
                  VENDOR_CONFIG_FILE_PATH, CONFIG_FILE_NAME);
          if (configFileFromVendorDir.exists()) {
 diff --git a/services/java/com/android/server/SystemServer.java b/services/java/com/android/server/SystemServer.java
-index 92dbf63b3cf7..df6114fb4248 100644
+index 70c52b01f..b85ac94fb 100644
 --- a/services/java/com/android/server/SystemServer.java
 +++ b/services/java/com/android/server/SystemServer.java
-@@ -3076,6 +3076,14 @@ public final class SystemServer implements Dumpable {
+@@ -3338,6 +3338,14 @@ public final class SystemServer implements Dumpable {
          }
          t.traceEnd();
  
@@ -146,10 +146,10 @@ index 92dbf63b3cf7..df6114fb4248 100644
 +        }
 +        t.traceEnd();
 +
-         if (!isWatch || !android.server.Flags.removeGameManagerServiceFromWear()) {
+         if (!isWatch) {
              t.traceBegin("GameManagerService");
              mSystemServiceManager.startService(GameManagerService.Lifecycle.class);
-@@ -3598,6 +3606,13 @@ public final class SystemServer implements Dumpable {
+@@ -3885,6 +3893,13 @@ public final class SystemServer implements Dumpable {
          t.traceEnd();
      }
  
@@ -164,5 +164,5 @@ index 92dbf63b3cf7..df6114fb4248 100644
          PackageManagerInternal pm = LocalServices.getService(PackageManagerInternal.class);
          Intent intent = new Intent();
 -- 
-2.34.1
+2.56.1
 

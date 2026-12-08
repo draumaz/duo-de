@@ -1,4 +1,4 @@
-From 6ff989369abcf5372085fa35f3b1339691d778fd Mon Sep 17 00:00:00 2001
+From d245169fd2cc88d6f87a29a26298dcfb6c652710 Mon Sep 17 00:00:00 2001
 From: Pierre-Hugues Husson <phh@phh.me>
 Date: Sat, 19 Feb 2022 08:20:25 -0500
 Subject: [PATCH 2/2] Add new mechanism to fake vendor props on a per-process
@@ -6,26 +6,27 @@ Subject: [PATCH 2/2] Add new mechanism to fake vendor props on a per-process
 
 This reads debug.phh.props.<process name>. If its value is "vendor",
 then ro.product.device/ro.product.manufacturer is read from vendor
+
+Change-Id: I92afd3b4783c1d5522f7638059ae6c0fc3e8df88
 ---
- libc/system_properties/system_properties.cpp | 87 +++++++++++++++++++-
- 1 file changed, 85 insertions(+), 2 deletions(-)
+ libc/system_properties/system_properties.cpp | 86 +++++++++++++++++++-
+ 1 file changed, 84 insertions(+), 2 deletions(-)
 
 diff --git a/libc/system_properties/system_properties.cpp b/libc/system_properties/system_properties.cpp
-index e0d38a822..60974e8ae 100644
+index 7f92c64..5cf39d2 100644
 --- a/libc/system_properties/system_properties.cpp
 +++ b/libc/system_properties/system_properties.cpp
-@@ -36,6 +36,8 @@
+@@ -36,6 +36,7 @@
  #include <sys/stat.h>
  #include <sys/types.h>
  #include <unistd.h>
-+#include <string.h>
 +#include <fcntl.h>
  
  #include <new>
  
-@@ -53,6 +55,85 @@
- #define SERIAL_VALUE_LEN(serial) ((serial) >> 24)
+@@ -54,6 +55,85 @@
  #define APPCOMPAT_PREFIX "ro.appcompat_override."
+ #define APPCOMPAT_OVERRIDE_ENV_VAR "BIONIC_APPCOMPAT_OVERRIDE"
  
 +static char comm[128];
 +static bool self_ok = false;
@@ -109,7 +110,7 @@ index e0d38a822..60974e8ae 100644
  static bool is_dir(const char* pathname) {
    struct stat info;
    if (stat(pathname, &info) == -1) {
-@@ -160,17 +241,19 @@ uint32_t SystemProperties::AreaSerial() {
+@@ -170,18 +250,20 @@ static bool is_appcompat_override(const char* name) {
  }
  
  const prop_info* SystemProperties::Find(const char* name) {
@@ -126,11 +127,12 @@ index e0d38a822..60974e8ae 100644
      return nullptr;
    }
  
--  return pa->find(name);
-+  return pa->find(newName);
- }
+   // find the real property
+-  const prop_info* real_pi = pa->find(name);
++  const prop_info* real_pi = pa->find(newName);
  
- static bool is_appcompat_override(const char* name) {
+   // if the real property exists, check if the APPCOMPAT_PREFIXed prop exists and return that
+   if (use_appcompat_override_ && !is_appcompat_override(name) && real_pi != nullptr) {
 -- 
-2.43.0
+2.56.1
 

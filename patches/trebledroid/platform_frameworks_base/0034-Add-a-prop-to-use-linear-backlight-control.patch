@@ -1,0 +1,40 @@
+From 7d99d1977eaa71c622ce435979749df1864bdc00 Mon Sep 17 00:00:00 2001
+From: Pierre-Hugues Husson <phh@phh.me>
+Date: Mon, 30 Oct 2023 19:25:27 -0400
+Subject: [PATCH 34/39] Add a prop to use linear backlight control
+
+Change-Id: I3e8ae80c0629ad7abb29a61613c37c36c30dea22
+---
+ .../interactor/ScreenBrightnessInteractorImpl.kt      | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/packages/SystemUI/pods/brightness/src/main/domain/interactor/ScreenBrightnessInteractorImpl.kt b/packages/SystemUI/pods/brightness/src/main/domain/interactor/ScreenBrightnessInteractorImpl.kt
+index 1f8752296..2a4190b9f 100644
+--- a/packages/SystemUI/pods/brightness/src/main/domain/interactor/ScreenBrightnessInteractorImpl.kt
++++ b/packages/SystemUI/pods/brightness/src/main/domain/interactor/ScreenBrightnessInteractorImpl.kt
+@@ -90,13 +90,20 @@ constructor(
+ 
+     private suspend fun GammaBrightness.toLinearBrightness(): LinearBrightness {
+         val bounds = screenBrightnessRepository.getMinMaxLinearBrightness()
+-        return LinearBrightness(
++        var valFloat =
+             BrightnessUtils.convertGammaToLinearFloat(
+                 value,
+                 bounds.first.floatValue,
+                 bounds.second.floatValue,
+             )
+-        )
++        if (android.os.SystemProperties.getBoolean("persist.sys.phh.linear_brightness", false)) {
++            android.util.Log.e(
++                "PHH",
++                "Linear brightness val $value from ${bounds.first.floatValue} to ${bounds.second.floatValue} makes $valFloat",
++            )
++            valFloat = value / 65536.0f
++        }
++        return LinearBrightness(valFloat)
+     }
+ 
+     private fun GammaBrightness.clamp(): GammaBrightness {
+-- 
+2.56.1
+

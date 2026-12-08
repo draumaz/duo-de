@@ -1,7 +1,7 @@
-From 6c57e15d20bf289b9c40ff8be926eabc65167379 Mon Sep 17 00:00:00 2001
+From f5d584197912ca324ddcd8556233237cc19b0387 Mon Sep 17 00:00:00 2001
 From: Archfx <cybx@live.com>
 Date: Wed, 2 Apr 2025 13:48:16 -0400
-Subject: [PATCH] revert the bootanimate resize
+Subject: [PATCH 01/17] revert the bootanimate resize
 
 Change-Id: I4ae6848a38d2acf8da5095c427f14bbae09620e3
 ---
@@ -9,10 +9,10 @@ Change-Id: I4ae6848a38d2acf8da5095c427f14bbae09620e3
  1 file changed, 21 deletions(-)
 
 diff --git a/cmds/bootanimation/BootAnimation.cpp b/cmds/bootanimation/BootAnimation.cpp
-index 51201754d3bc..efcdf83c4da2 100644
+index 73159c3ae..9f683137d 100644
 --- a/cmds/bootanimation/BootAnimation.cpp
 +++ b/cmds/bootanimation/BootAnimation.cpp
-@@ -578,27 +578,6 @@ status_t BootAnimation::initDisplaysAndSurfaces() {
+@@ -641,27 +641,6 @@ status_t BootAnimation::initDisplaysAndSurfaces() {
          display.initHeight = display.height = h;
          mTargetInset = -1;
  
@@ -41,5 +41,5 @@ index 51201754d3bc..efcdf83c4da2 100644
          // Rotate the boot animation according to the value specified in the sysprop
          // ro.bootanim.set_orientation_<display_id>. Four values are supported: ORIENTATION_0,
 -- 
-2.34.1
+2.56.1
 

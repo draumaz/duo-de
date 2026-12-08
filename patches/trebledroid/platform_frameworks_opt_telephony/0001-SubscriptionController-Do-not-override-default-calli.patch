@@ -1,7 +1,7 @@
-From d0308bee3ef9b6508bcf9a156c4ecce69ca518c9 Mon Sep 17 00:00:00 2001
+From 15d25d00b76f88e7a1e7dd6c2bc81badb0980c7f Mon Sep 17 00:00:00 2001
 From: Peter Cai <peter@typeblog.net>
 Date: Mon, 5 Sep 2022 14:02:37 -0400
-Subject: [PATCH 01/12] SubscriptionController: Do not override default calling
+Subject: [PATCH 1/8] SubscriptionController: Do not override default calling
  account from third-party apps
 
 When the user has selected a calling account from a third-party app as
@@ -14,22 +14,14 @@ to keep re-selecting the desired calling account after every reboot.
 Test: manual
 Change-Id: Iccab64e9b3b3ab4773bd8944d47c2006f229d472
 ---
- .../SubscriptionManagerService.java            | 18 +++++++++++++++++-
- 1 file changed, 17 insertions(+), 1 deletion(-)
+ .../SubscriptionManagerService.java             | 17 ++++++++++++++++-
+ 1 file changed, 16 insertions(+), 1 deletion(-)
 
 diff --git a/src/java/com/android/internal/telephony/subscription/SubscriptionManagerService.java b/src/java/com/android/internal/telephony/subscription/SubscriptionManagerService.java
-index bedc20e9d5..8acca40a55 100644
+index abaaae7..cbafa2b 100644
 --- a/src/java/com/android/internal/telephony/subscription/SubscriptionManagerService.java
 +++ b/src/java/com/android/internal/telephony/subscription/SubscriptionManagerService.java
-@@ -88,6 +88,7 @@ import android.util.Base64;
- import android.util.EventLog;
- import android.util.IndentingPrintWriter;
- import android.util.LocalLog;
-+import android.util.Log;
- 
- import com.android.internal.R;
- import com.android.internal.annotations.VisibleForTesting;
-@@ -3291,7 +3292,22 @@ public class SubscriptionManagerService extends ISub.Stub {
+@@ -3974,7 +3974,22 @@ public class SubscriptionManagerService extends ISub.Stub {
  
                  TelecomManager telecomManager = mContext.getSystemService(TelecomManager.class);
                  if (telecomManager != null) {
@@ -54,5 +46,5 @@ index bedc20e9d5..8acca40a55 100644
  
                  updateDefaultSubId();
 -- 
-2.43.0
+2.56.1
 

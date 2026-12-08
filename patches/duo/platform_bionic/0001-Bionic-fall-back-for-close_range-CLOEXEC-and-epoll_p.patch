@@ -1,4 +1,4 @@
-From 642b0d30149c24893ac68748c749c843fcfdfa07 Mon Sep 17 00:00:00 2001
+From 8985442fec74857e3c3e5460a72379caaf29a591 Mon Sep 17 00:00:00 2001
 From: mkostersitz <spartan114@me.com>
 Date: Mon, 19 Oct 2026 20:41:27 +0000
 Subject: [PATCH] Bionic: fall back for close_range(CLOEXEC) and epoll_pwait2
@@ -11,7 +11,7 @@ Change-Id: Idb5d73401eb6e06094583d181f8b94d0d956d979
  2 files changed, 26 insertions(+), 2 deletions(-)
 
 diff --git a/libc/bionic/spawn.cpp b/libc/bionic/spawn.cpp
-index f1b8eb06d..0453b8ed4 100644
+index f1b8eb0..0453b8e 100644
 --- a/libc/bionic/spawn.cpp
 +++ b/libc/bionic/spawn.cpp
 @@ -154,7 +154,20 @@ static void ApplyAttrs(short flags, const posix_spawnattr_t* attr) {
@@ -37,7 +37,7 @@ index f1b8eb06d..0453b8ed4 100644
  }
  
 diff --git a/libc/bionic/sys_epoll.cpp b/libc/bionic/sys_epoll.cpp
-index be97818da..4380bf317 100644
+index be97818..4380bf3 100644
 --- a/libc/bionic/sys_epoll.cpp
 +++ b/libc/bionic/sys_epoll.cpp
 @@ -80,7 +80,18 @@ int epoll_pwait2_64(int fd, epoll_event* events, int max_events, const timespec*
@@ -61,5 +61,5 @@ index be97818da..4380bf317 100644
  
  int epoll_wait(int fd, struct epoll_event* events, int max_events, int timeout) {
 -- 
-2.43.0
+2.56.1
 

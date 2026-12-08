@@ -1,4 +1,4 @@
-From 001f96e953d187dc91f3f3f79bc574d14f260d02 Mon Sep 17 00:00:00 2001
+From 56c5f70d6674d0bc5802f968566ad2bf3d3957d7 Mon Sep 17 00:00:00 2001
 From: Alberto Ponces <ponces26@gmail.com>
 Date: Thu, 17 Jun 2021 15:48:53 +0100
 Subject: [PATCH 3/8] Add option to change eSCO Transport Unit Size
@@ -15,7 +15,7 @@ Change-Id: I3e5897c2ce983042b9a4bef9def6744ba4253bcb
  1 file changed, 7 insertions(+), 1 deletion(-)
 
 diff --git a/system/device/src/esco_parameters.cc b/system/device/src/esco_parameters.cc
-index 4dcd4f947a..7fdb688e4c 100644
+index d2c83bf..077795f 100644
 --- a/system/device/src/esco_parameters.cc
 +++ b/system/device/src/esco_parameters.cc
 @@ -26,7 +26,8 @@
@@ -41,5 +41,5 @@ index 4dcd4f947a..7fdb688e4c 100644
      if (codec == ESCO_CODEC_SWB_Q0 || codec == ESCO_CODEC_SWB_Q1 || codec == ESCO_CODEC_SWB_Q2 ||
          codec == ESCO_CODEC_SWB_Q3) {
 -- 
-2.43.0
+2.56.1
 

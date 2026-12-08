@@ -1,0 +1,92 @@
+From 2cef15c5970cb84f3a9cba069251aa4d7b0e7386 Mon Sep 17 00:00:00 2001
+From: Michael Kostersitz <mkostersitz@mac.com>
+Date: Tue, 27 Oct 2026 10:50:07 +0000
+Subject: [PATCH 2/3] BpfNetMaps: tolerate missing local network maps on
+ BPF-less kernels
+
+On a kernel without BPF (Duo 1 and Duo 2) the BPF loader cannot create the local_net_blocked_uid / local_net_access maps,
+so sLocalNetBlockedUidMap stays null. PermissionMonitor.onPackageRemoved -> removeUidFromLocalNetBlockMap then threw a
+NullPointerException in ConnectivityServiceThread, which is a system process crash on every package replace/removal
+(Play Store installs and updates). Guard the three local_net_blocked_uid methods and getLocalNetAccess like the other
+map users already are.
+
+Log seen on Duo 1 (Archfx/duo-de#280, #273): NullPointerException at BpfNetMaps.removeUidFromLocalNetBlockMap(BpfNetMaps.java:1074)
+from PermissionMonitor.onPackageRemoved(PermissionMonitor.java:918).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Change-Id: Id54ef21198432fe2b97c029990631d15a4f322c8
+---
+ service/src/com/android/server/BpfNetMaps.java | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/service/src/com/android/server/BpfNetMaps.java b/service/src/com/android/server/BpfNetMaps.java
+index 9fea46d..73e7e46 100644
+--- a/service/src/com/android/server/BpfNetMaps.java
++++ b/service/src/com/android/server/BpfNetMaps.java
+@@ -1571,6 +1571,7 @@ public class BpfNetMaps {
+         try {
+             Bool value;
+             synchronized (sLocalNetAccessLock) {
++                if (sLocalNetAccessMap == null) return true;   // BPF-less kernel: default is allowed
+                 value = sLocalNetAccessMap.getValue(localNetAccessKey);
+             }
+             return value == null || value.val;
+@@ -1633,6 +1634,7 @@ public class BpfNetMaps {
+ 
+         final LocalNetUidHostAllowlistKey key = new LocalNetUidHostAllowlistKey(uid, ifIndex);
+         synchronized (sLocalNetAccessLock) {
++            if (sLocalNetUidHostAllowlistMap == null) return;   // BPF-less kernel: the map does not exist
+             incrementLnpGenerationId(true);
+             updateLocalNetUidHostAllowlistMap(key, true);
+             incrementLnpGenerationId(false);
+@@ -1655,6 +1657,7 @@ public class BpfNetMaps {
+         final LocalNetUidHostAllowlistKey key = new LocalNetUidHostAllowlistKey(uid, ifIndex);
+         try {
+             synchronized (sLocalNetAccessLock) {
++                if (sLocalNetUidHostAllowlistMap == null) return;   // BPF-less kernel: the map does not exist
+                 incrementLnpGenerationId(true);
+                 sLocalNetUidHostAllowlistMap.deleteEntry(key);
+                 incrementLnpGenerationId(false);
+@@ -1675,6 +1678,7 @@ public class BpfNetMaps {
+         final LocalNetUidHostAllowlistKey key = new LocalNetUidHostAllowlistKey(
+                 uid, ifIndex, address);
+         synchronized (sLocalNetAccessLock) {
++            if (sLocalNetUidHostAllowlistMap == null) return;   // BPF-less kernel: the map does not exist
+             incrementLnpGenerationId(true);
+             updateLocalNetUidHostAllowlistMap(key, true);
+             incrementLnpGenerationId(false);
+@@ -1688,6 +1692,7 @@ public class BpfNetMaps {
+     public void removeLocalNetHostAllowlistForInterface(final int ifIndex) {
+         throwIfPre25Q2("removeLocalNetHostAllowlistForInterface is not available on pre-B devices");
+         synchronized (sLocalNetAccessLock) {
++            if (sLocalNetUidHostAllowlistMap == null) return;   // BPF-less kernel: the map does not exist
+             incrementLnpGenerationId(true);
+             try {
+                 sLocalNetUidHostAllowlistMap.forEach((key, value) -> {
+@@ -2004,6 +2009,7 @@ public class BpfNetMaps {
+ 
+     @GuardedBy("sLocalNetAccessLock")
+     private void incrementLnpGenerationId(boolean expectEven) throws IllegalStateException {
++        if (sLocalNetCacheGenerationIdMap == null) return;   // BPF-less kernel: the map does not exist
+         if (expectEven != ((sLnpGenerationID & 1) == 0)) {
+             throw new IllegalStateException(
+                     "Parity error in the local net cache generation ID. This should never happen.");
+@@ -2018,6 +2024,7 @@ public class BpfNetMaps {
+ 
+     @GuardedBy("sLocalNetAccessLock")
+     private void updateLocalNetAccessMap(final LocalNetAccessKey key, final boolean isAllowed) {
++        if (sLocalNetAccessMap == null) return;
+         int eventType =
+                 CORE_NETWORKING_CRITICAL_COUNTS_EVENT_OCCURRED__EVENT_TYPE__CRITICAL_COUNTS_EVENT_TYPE_LNP_TRIE_NET_OK;
+         try {
+@@ -2039,6 +2046,7 @@ public class BpfNetMaps {
+     @GuardedBy("sLocalNetAccessLock")
+     private void updateLocalNetUidHostAllowlistMap(final LocalNetUidHostAllowlistKey key,
+             final boolean isAllowed) {
++        if (sLocalNetUidHostAllowlistMap == null) return;
+         int eventType =
+                 CORE_NETWORKING_CRITICAL_COUNTS_EVENT_OCCURRED__EVENT_TYPE__CRITICAL_COUNTS_EVENT_TYPE_LNP_TRIE_HOST_OK;
+         try {
+-- 
+2.56.1
+

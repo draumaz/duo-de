@@ -1,0 +1,54 @@
+From 9dffdf788573df59fb5340c96cbb8b3a532e79b3 Mon Sep 17 00:00:00 2001
+From: Pierre-Hugues Husson <phh@phh.me>
+Date: Sun, 31 Mar 2024 17:18:05 -0400
+Subject: [PATCH 20/21] If AVB fails, ignore/disable AVB
+
+DO NOT INCLUDE THIS PATCH If you want to run GSIs on a locked bootloader
+
+This is needed on Honor View 10 which declares "avb" in fstab while
+being AVB1.0
+
+Change-Id: Iec28c918a0b1564899b7faa99fbfb75483d6fbbb
+---
+ init/first_stage_init.cpp          | 6 +++++-
+ init/first_stage_mount_android.cpp | 7 +++++++
+ 2 files changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/init/first_stage_init.cpp b/init/first_stage_init.cpp
+index 13bf8a7..bfcaebb 100644
+--- a/init/first_stage_init.cpp
++++ b/init/first_stage_init.cpp
+@@ -552,7 +552,11 @@ int FirstStageMain(int argc, char** argv) {
+         }
+ 
+         if (!created_devices && !fsm->DoCreateDevices()) {
+-            LOG(FATAL) << "Failed to create devices required for first stage mount";
++            LOG(ERROR) << "Failed to create devices required for first stage mount, retrying without avb";
++            fsm = CreateFirstStageMount(cmdline + " no_vbmeta");
++            if (!fsm || !fsm->DoCreateDevices()) {
++                LOG(FATAL) << "Failed to create devices required for first stage mount, retrying without avb";
++            }
+         } else if (REBOOT_BOOTLOADER_ON_PANIC && !IsUnverifiedOtaInProgress()) {
+             InstallRebootSignalHandlers();
+         }
+diff --git a/init/first_stage_mount_android.cpp b/init/first_stage_mount_android.cpp
+index 364ea89..39df8a3 100644
+--- a/init/first_stage_mount_android.cpp
++++ b/init/first_stage_mount_android.cpp
+@@ -50,6 +50,13 @@ Result<std::unique_ptr<FirstStageMount>> FirstStageMount::Create(const std::stri
+         return Error() << "failed to read default fstab for first stage mount";
+     }
+ 
++    if (cmdline.find("no_vbmeta") != std::string::npos) {
++        for (auto& part : fstab) {
++            part.avb_keys = "";
++            part.fs_mgr_flags.avb = false;
++        }
++    }
++
+     bool data_on_userdata = false;
+     if (auto entry = GetEntryForMountPoint(&fstab, "/data"); entry) {
+         data_on_userdata = entry->blk_device == "/data/block/by-name/userdata";
+-- 
+2.56.1
+
