@@ -1,0 +1,23 @@
+From d022cc62e5cd2df2bb6b3c56b976133b0f6a3a1d Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 8 Dec 2026 23:37:12 -0800
+Subject: [PATCH] Allow legacy VINTF matrices in PRODUCT_COPY_FILES
+
+---
+ board-base.mk | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/board-base.mk b/board-base.mk
+index 2cb5dbc..6f4fe5c 100644
+--- a/board-base.mk
++++ b/board-base.mk
+@@ -8,5 +8,6 @@ DEVICE_FRAMEWORK_MANIFEST_FILE := device/phh/treble/framework_manifest.xml
+ 
+ BOARD_ROOT_EXTRA_FOLDERS += bt_firmware sec_storage efs persist
+ BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
++BUILD_BROKEN_VINTF_PRODUCT_COPY_FILES := true
+ 
+ BOARD_ROOT_EXTRA_SYMLINKS := $(filter-out $(BOARD_ROOT_EXTRA_SYMLINKS),/mnt/vendor/persist:/persist)
+-- 
+2.56.1
+
