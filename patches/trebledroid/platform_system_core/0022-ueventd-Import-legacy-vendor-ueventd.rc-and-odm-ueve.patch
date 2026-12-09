@@ -1,0 +1,25 @@
+From 9738995fda3526f4822868e936197e845ec15f1e Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 8 Dec 2026 18:58:50 -0800
+Subject: [PATCH] ueventd: Import legacy /vendor/ueventd.rc and /odm/ueventd.rc
+
+Change-Id: Ie94b85611e16b1292c8baba398a4194291d04ff7
+---
+ rootdir/ueventd.rc | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/rootdir/ueventd.rc b/rootdir/ueventd.rc
+index 980a833..4092468 100644
+--- a/rootdir/ueventd.rc
++++ b/rootdir/ueventd.rc
+@@ -1,5 +1,7 @@
+ import /vendor/etc/ueventd.rc
+ import /odm/etc/ueventd.rc
++import /vendor/ueventd.rc
++import /odm/ueventd.rc
+ 
+ firmware_directories /etc/firmware/ /odm/firmware/ /vendor/firmware/ /firmware/image/ /vendor/firmware_mnt/image/
+ uevent_socket_rcvbuf_size 16M
+-- 
+2.56.1
+

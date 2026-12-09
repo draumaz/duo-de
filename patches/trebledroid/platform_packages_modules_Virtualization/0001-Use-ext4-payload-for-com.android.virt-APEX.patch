@@ -1,0 +1,29 @@
+From e4d8de2566bb8b2de077d8b43605de37d2bba90b Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 8 Dec 2026 18:58:50 -0800
+Subject: [PATCH] Use ext4 payload for com.android.virt APEX
+
+Change-Id: Idb616dd3df57bb0f4d8a06f70fd9b82f1fa9da74
+---
+ build/apex/Android.bp | 5 +----
+ 1 file changed, 1 insertion(+), 4 deletions(-)
+
+diff --git a/build/apex/Android.bp b/build/apex/Android.bp
+index a862e06..d80c507 100644
+--- a/build/apex/Android.bp
++++ b/build/apex/Android.bp
+@@ -208,10 +208,7 @@ apex_defaults {
+         default: unset,
+     }),
+ 
+-    payload_fs_type: "erofs",
+-    erofs: {
+-        pcluster_size: 32768,
+-    },
++    payload_fs_type: "ext4",
+ }
+ 
+ apex_defaults {
+-- 
+2.56.1
+

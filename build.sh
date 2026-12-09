@@ -77,9 +77,42 @@ applyPatches() {
     echo
 }
 
+unpackGmsApex() {
+    local gmsApex="vendor/gapps/common/proprietary/product/apex/com.google.android.gmssystem.prodvic.apex"
+    local gmsMk="vendor/gapps/common/common-vendor.mk"
+    local gmsOut="vendor/gapps/common/proprietary/product"
+    if [ -f "$gmsApex" ] && [ ! -f "$gmsOut/priv-app/PrebuiltGmsCoreVic/PrebuiltGmsCoreVic.apk" ]; then
+        echo "--> Unpacking EROFS com.google.android.gmssystem.prodvic.apex for non-EROFS kernels"
+        local tmpdir
+        tmpdir="$(mktemp -d)"
+        unzip -qo "$gmsApex" apex_payload.img -d "$tmpdir"
+        fsck.erofs --extract="$tmpdir/extracted" "$tmpdir/apex_payload.img"
+        mkdir -p "$gmsOut/priv-app/PrebuiltGmsCoreVic" "$gmsOut/etc/permissions" "$gmsOut/etc/sysconfig"
+        cp -f "$tmpdir/extracted/priv-app/PrebuiltGmsCoreVic/PrebuiltGmsCoreVic.apk" \
+            "$gmsOut/priv-app/PrebuiltGmsCoreVic/PrebuiltGmsCoreVic.apk"
+        cp -f "$tmpdir/extracted/etc/permissions/privapp_allowlist_com.google.android.gmssystem.xml" \
+            "$gmsOut/etc/permissions/privapp_allowlist_com.google.android.gmssystem.xml"
+        cp -f "$tmpdir/extracted/etc/sysconfig/preinstalled_packages_com.google.android.gmssystem.xml" \
+            "$gmsOut/etc/sysconfig/preinstalled_packages_com.google.android.gmssystem.xml"
+        rm -rf "$tmpdir"
+        if grep -q "com.google.android.gmssystem.prodvic" "$gmsMk"; then
+            sed -i '/com\.google\.android\.gmssystem\.prodvic/d' "$gmsMk"
+            cat << 'GMSEOF' >> "$gmsMk"
+
+# Unpacked from EROFS com.google.android.gmssystem.prodvic.apex for kernels without EROFS
+PRODUCT_COPY_FILES += \
+    vendor/gapps/common/proprietary/product/priv-app/PrebuiltGmsCoreVic/PrebuiltGmsCoreVic.apk:$(TARGET_COPY_OUT_PRODUCT)/priv-app/PrebuiltGmsCoreVic/PrebuiltGmsCoreVic.apk \
+    vendor/gapps/common/proprietary/product/etc/permissions/privapp_allowlist_com.google.android.gmssystem.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/permissions/privapp_allowlist_com.google.android.gmssystem.xml \
+    vendor/gapps/common/proprietary/product/etc/sysconfig/preinstalled_packages_com.google.android.gmssystem.xml:$(TARGET_COPY_OUT_PRODUCT)/etc/sysconfig/preinstalled_packages_com.google.android.gmssystem.xml
+GMSEOF
+        fi
+    fi
+}
+
 setupEnv() {
     echo "--> Setting up build environment"
     mkdir -p $BUILD_DIR
+    unpackGmsApex
     source build/envsetup.sh
     source build/core/build_id.mk
     echo

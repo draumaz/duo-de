@@ -1,0 +1,25 @@
+From d5acdf854acc8b3a61389600ecab49bf57bf4932 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 8 Dec 2026 18:58:50 -0800
+Subject: [PATCH] Restore /dev/ion file_contexts label for legacy kernels
+
+Change-Id: I4ec7c4c9f0bb8a5986a1a26112c0ec3b6ab0652e
+---
+ private/file_contexts | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/private/file_contexts b/private/file_contexts
+index ff06154..8553a7e 100644
+--- a/private/file_contexts
++++ b/private/file_contexts
+@@ -173,6 +173,7 @@ define(`ODM_DLKM', `/odm_dlkm$1 $2
+ /dev/hwbinder		u:object_r:hwbinder_device:s0
+ /dev/input(/.*)?	u:object_r:input_device:s0
+ /dev/iio:device[0-9]+   u:object_r:iio_device:s0
++/dev/ion                u:object_r:ion_device:s0
+ /dev/keychord   u:object_r:keychord_device:s0
+ /dev/loop-control	u:object_r:loop_control_device:s0
+ /dev/modem.*		u:object_r:radio_device:s0
+-- 
+2.56.1
+

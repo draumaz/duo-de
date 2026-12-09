@@ -1,0 +1,27 @@
+From 95b9805cb45ab832215730ac8d7cd0e07c4da389 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 8 Dec 2026 18:58:50 -0800
+Subject: [PATCH] Do not reboot on netd1shot failure on legacy kernels
+
+Change-Id: Iecee54928d52cb0a0bb2da99ffaf6ba1b2f224e7
+---
+ server/netd.rc | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/server/netd.rc b/server/netd.rc
+index 5e520fb..611a198 100644
+--- a/server/netd.rc
++++ b/server/netd.rc
+@@ -11,7 +11,8 @@ service netd1shot /system/bin/netd oneshot
+     # these only apply to 'netd1shot'
+     file /dev/kmsg w
+     oneshot
+-    reboot_on_failure reboot,netd1shot-fail
++    # Duo: do not reboot on netd1shot failure on old 4.14/5.4 kernels
++    # reboot_on_failure reboot,netd1shot-fail
+ 
+ # Keep in sync with 'netd1shot' above.
+ service netd /system/bin/netd
+-- 
+2.56.1
+
