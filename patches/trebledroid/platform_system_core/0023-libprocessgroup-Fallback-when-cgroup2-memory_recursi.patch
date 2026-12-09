@@ -1,0 +1,36 @@
+From 3add1ec69cd477c6b3be7c0215553afc15ab0e01 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 8 Dec 2026 23:19:57 -0800
+Subject: [PATCH] libprocessgroup: Fallback when cgroup2 memory_recursiveprot
+ is unsupported
+
+Kernel 4.14 rejects the cgroup2 memory_recursiveprot mount option (added in Linux 5.7) with EINVAL, causing CgroupSetup() to abort before mounting cpu (/dev/cpuctl) and cpuset (/dev/cpuset). Fall back to mounting cgroup2 without mount options on EINVAL.
+
+Change-Id: I874737d0365981ff136dc07a7e9d4f4cd9eccdcb
+---
+ libprocessgroup/setup/cgroup_map_write.cpp | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/libprocessgroup/setup/cgroup_map_write.cpp b/libprocessgroup/setup/cgroup_map_write.cpp
+index e757e01..9314a9e 100644
+--- a/libprocessgroup/setup/cgroup_map_write.cpp
++++ b/libprocessgroup/setup/cgroup_map_write.cpp
+@@ -144,8 +144,13 @@ static bool MountV2CgroupController(CgroupDescriptor& descriptor) {
+ 
+     if (mount("none", controller->path().c_str(), "cgroup2", MS_NODEV | MS_NOEXEC | MS_NOSUID,
+               "memory_recursiveprot") < 0) {
+-        PLOG(ERROR) << "Failed to mount cgroup v2";
+-        return IsOptionalController(controller);
++        if (errno != EINVAL ||
++            mount("none", controller->path().c_str(), "cgroup2", MS_NODEV | MS_NOEXEC | MS_NOSUID,
++                  nullptr) < 0) {
++            PLOG(ERROR) << "Failed to mount cgroup v2";
++            return IsOptionalController(controller);
++        }
++        LOG(WARNING) << "Mounted cgroup v2 without memory_recursiveprot (unsupported by kernel)";
+     }
+ 
+     // selinux permissions change after mounting, so it's ok to change mode and owner now
+-- 
+2.56.1
+
