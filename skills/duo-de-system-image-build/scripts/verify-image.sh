@@ -19,9 +19,12 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 warn() { echo "WARN: $*" >&2; }
 
 command -v debugfs >/dev/null 2>&1 || fail "debugfs (e2fsprogs) is required"
+case "$AOSP" in
+    *.img) fail "arg 1 must be AOSP_ROOT, not an .img path (use: verify-image.sh AOSP_ROOT [IMAGE_PATH])" ;;
+esac
 [ -f "$IMG" ] || fail "missing $IMG"
-[ -x "$AAPT2" ] || fail "missing $AAPT2; run 'm -j6 aapt2 apksigner' or a full build"
-[ -x "$APKSIGNER" ] || fail "missing $APKSIGNER; run 'm -j6 aapt2 apksigner' or a full build"
+[ -x "$AAPT2" ] || fail "missing $AAPT2; run 'm -j4 aapt2 apksigner' or a full build"
+[ -x "$APKSIGNER" ] || fail "missing $APKSIGNER; run 'm -j4 aapt2 apksigner' or a full build"
 
 SIZE="$(stat -Lc %s "$IMG")"
 echo "image: $IMG ($SIZE bytes)"
@@ -46,6 +49,14 @@ debugfs -R "dump /system/system_ext/priv-app/SystemUI/SystemUI.apk $tmp/SystemUI
 grep -q 'c8a2e9bccf597c2fb6dc66bee293fc13f2fc47ec77bc6b2b0d52c11f51192ab8' "$tmp/certs.txt" \
     || fail "SystemUI signer does not match the device (c8a2e9bc…)"
 echo "SystemUI signer: OK"
+
+# 2b. Launcher3QuickStep APK + platform signer
+debugfs -R "dump /system/system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk $tmp/Launcher3.apk" "$IMG" 2>/dev/null
+[ -s "$tmp/Launcher3.apk" ] || fail "Launcher3QuickStep.apk missing from image"
+"$APKSIGNER" verify --print-certs "$tmp/Launcher3.apk" | tee "$tmp/launcher_certs.txt" >/dev/null
+grep -q 'c8a2e9bccf597c2fb6dc66bee293fc13f2fc47ec77bc6b2b0d52c11f51192ab8' "$tmp/launcher_certs.txt" \
+    || fail "Launcher3QuickStep signer does not match platform key (c8a2e9bc…)"
+echo "Launcher3QuickStep signer: OK"
 
 # 3. Critical 4.14 kernel / API 30 vendor boot invariants
 debugfs -R "stat /system/etc/selinux/mapping/30.0.cil" "$IMG" 2>/dev/null | grep -q 'Type: regular' \

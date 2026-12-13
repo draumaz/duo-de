@@ -126,4 +126,4 @@ fi
 # no longer selected by PRODUCT_PACKAGES.
 echo
 echo "GMS configured. Next:"
-echo "  cd $AOSP && m -j6 systemimage"
+echo "  cd $AOSP && m -j4 systemimage"

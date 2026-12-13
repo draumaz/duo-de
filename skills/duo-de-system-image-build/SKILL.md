@@ -269,5 +269,5 @@ sha256sum -b "$OUTIMG.xz" > "$OUTIMG.xz.sha256"
 ## Helper Scripts
 
 - `scripts/unpack-gms.sh AOSP [DUODE]` — extract GMS APK from EROFS APEX into `DuoGmsCoreVic` (idempotent).
-- `scripts/build-image.sh AOSP [clean]` — lunch, export toolchain, optionally `installclean`, run `m systemimage`.
-- `scripts/verify-image.sh AOSP` — verify image size, `build.prop`, SystemUI signer, 4.14/API-30 boot invariants, GMS APK hash, and APEX/RRO state. Prints `IMAGE_OK`.
+- `scripts/build-image.sh AOSP [fast|clean]` — export JDK 25 + toolchain env, then run either a fast `siso ninja` incremental build (`fast`), a cleaned product rebuild (`clean`), or a full `lunch` + `m -j4 systemimage`.
+- `scripts/verify-image.sh AOSP [IMAGE_PATH]` — verify image size, `build.prop`, SystemUI & Launcher3QuickStep platform signer, 4.14/API-30 boot invariants, GMS APK hash, and APEX/RRO state. Prints `IMAGE_OK`.
