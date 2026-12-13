@@ -1,0 +1,158 @@
+From 73ddb26698e0ad9b158eff1a7e68296616a29726 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Sun, 13 Dec 2026 11:57:35 -0800
+Subject: [PATCH] Duo: handle Surface Pen tail-button shortcuts on Duo 1 and
+ Duo 2
+
+Change-Id: I00340463cc6169c1b9c11b23d2f71ffc97f51fa0
+---
+ .../android/server/policy/DuoPenInput.java    | 26 ++++++
+ .../server/policy/DuoPenShortcutPolicy.java   | 80 +++++++++++++++++++
+ .../server/policy/PhoneWindowManager.java     |  4 +
+ 3 files changed, 110 insertions(+)
+ create mode 100644 services/core/java/com/android/server/policy/DuoPenInput.java
+ create mode 100644 services/core/java/com/android/server/policy/DuoPenShortcutPolicy.java
+
+diff --git a/services/core/java/com/android/server/policy/DuoPenInput.java b/services/core/java/com/android/server/policy/DuoPenInput.java
+new file mode 100644
+index 000000000..47b92fe92
+--- /dev/null
++++ b/services/core/java/com/android/server/policy/DuoPenInput.java
+@@ -0,0 +1,26 @@
++/* SPDX-License-Identifier: Apache-2.0 */
++package com.android.server.policy;
++
++import java.util.Locale;
++
++/** Eligibility and firmware gesture decoding, kept independent of input dispatch. */
++final class DuoPenInput {
++    static String gesture(String hardware, int vendorId, String name, boolean external, int scanCode) {
++        if (!isPen(hardware, vendorId, name, external)) return null;
++        switch (scanCode) {
++            case 190: return "single";
++            case 189: return "double";
++            case 188: return "hold";
++            default: return null;
++        }
++    }
++    static boolean isDuo(String hardware) {
++        return "surfaceduo".equals(hardware) || "surfaceduo2".equals(hardware);
++    }
++    static boolean isPen(String hardware, int vendorId, String name, boolean external) {
++        return isDuo(hardware) && vendorId == 0x045e && external
++                && name != null && name.toLowerCase(Locale.ROOT).contains("pen");
++    }
++    static boolean isTailModifier(int scanCode) { return scanCode == 125 || scanCode == 126; }
++    private DuoPenInput() {}
++}
+diff --git a/services/core/java/com/android/server/policy/DuoPenShortcutPolicy.java b/services/core/java/com/android/server/policy/DuoPenShortcutPolicy.java
+new file mode 100644
+index 000000000..a02883c49
+--- /dev/null
++++ b/services/core/java/com/android/server/policy/DuoPenShortcutPolicy.java
+@@ -0,0 +1,80 @@
++/*
++ * Copyright (C) 2026 The duo-de Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.server.policy;
++
++import android.app.ActivityOptions;
++import android.app.KeyguardManager;
++import android.content.BroadcastReceiver;
++import android.content.ComponentName;
++import android.content.Context;
++import android.content.Intent;
++import android.content.IntentFilter;
++import android.os.Handler;
++import android.os.SystemProperties;
++import android.os.UserHandle;
++import android.util.Slog;
++import android.view.InputDevice;
++import android.view.KeyEvent;
++import android.view.WindowManager;
++
++import com.android.internal.util.ScreenshotHelper;
++
++/** Surface Pen firmware reports complete gestures as F20/F19/F18, not click sequences. */
++final class DuoPenShortcutPolicy {
++    private static final String TAG = "DuoPenShortcutPolicy";
++    private static final String SCREENSHOT = "com.duode.pen.SCREENSHOT";
++
++    static boolean isDuo() {
++        return DuoPenInput.isDuo(SystemProperties.get("ro.hardware"));
++    }
++
++    static void registerScreenshotReceiver(Context context, Handler handler) {
++        if (!isDuo()) return;
++        ScreenshotHelper screenshot = new ScreenshotHelper(context);
++        context.registerReceiverAsUser(new BroadcastReceiver() {
++            @Override public void onReceive(Context c, Intent intent) {
++                if (!context.getSystemService(KeyguardManager.class).isKeyguardLocked()) {
++                    screenshot.takeScreenshot(
++                            WindowManager.ScreenshotSource.SCREENSHOT_KEY_OTHER, handler, null);
++                }
++            }
++        }, UserHandle.ALL, new IntentFilter(SCREENSHOT),
++                android.Manifest.permission.STATUS_BAR_SERVICE, handler, Context.RECEIVER_EXPORTED);
++    }
++
++    static boolean intercept(Context context, Handler handler, KeyEvent event, boolean interactive,
++            boolean injected) {
++        InputDevice device = event.getDevice();
++        if (injected || device == null) return false;
++        // Surface pens can prefix their gesture with the Windows modifier. Consume it only
++        // on this pen, otherwise its key-up can invoke the launcher/assistant independently.
++        if (DuoPenInput.isPen(SystemProperties.get("ro.hardware"), device.getVendorId(),
++                device.getName(), device.isExternal()) && DuoPenInput.isTailModifier(event.getScanCode())) {
++            return true;
++        }
++        String gesture = DuoPenInput.gesture(SystemProperties.get("ro.hardware"),
++                device.getVendorId(), device.getName(), device.isExternal(), event.getScanCode());
++        if (gesture == null) return false;
++        if (interactive && event.getAction() == KeyEvent.ACTION_DOWN
++                && event.getRepeatCount() == 0 && !event.isCanceled()) {
++            handler.post(() -> {
++                if (context.getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
++                Intent intent = new Intent().setComponent(new ComponentName(
++                        "com.duode.pen", "com.duode.pen.ShortcutActivity"))
++                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
++                        .putExtra("gesture", gesture);
++                try {
++                    context.startActivityAsUser(intent, ActivityOptions.makeBasic().toBundle(),
++                            UserHandle.CURRENT);
++                } catch (android.content.ActivityNotFoundException | SecurityException e) {
++                    Slog.w(TAG, "Cannot open Surface Pen shortcut", e);
++                }
++            });
++        }
++        // Consume both edges, including repeats and events on the lock screen.
++        return true;
++    }
++
++}
+diff --git a/services/core/java/com/android/server/policy/PhoneWindowManager.java b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+index c91c5d1cf..7c59dc045 100644
+--- a/services/core/java/com/android/server/policy/PhoneWindowManager.java
++++ b/services/core/java/com/android/server/policy/PhoneWindowManager.java
+@@ -2335,6 +2335,7 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+         }
+ 
+         mHandler = new PolicyHandler(injector.getLooper());
++        DuoPenShortcutPolicy.registerScreenshotReceiver(mContext, mHandler);
+         mWakeGestureListener = new MyWakeGestureListener(mContext, mHandler);
+         mSettingsObserver = new SettingsObserver(mHandler);
+         mSettingsObserver.observe();
+@@ -4534,6 +4535,9 @@ public class PhoneWindowManager implements WindowManagerPolicy {
+                 (policyFlags & WindowManagerPolicyConstants.FLAG_INTERACTIVE) != 0;
+         final boolean canceled = event.isCanceled();
+         final boolean isInjected = (policyFlags & WindowManagerPolicyConstants.FLAG_INJECTED) != 0;
++        if (DuoPenShortcutPolicy.intercept(mContext, mHandler, event, interactive, isInjected)) {
++            return 0;
++        }
+         if (DEBUG_INPUT) {
+             // If screen is off then we treat the case where the keyguard is open but hidden
+             // the same as if it were open and in front.
+-- 
+2.56.1
+
