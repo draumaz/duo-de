@@ -1,0 +1,293 @@
+From 58d3334e70fbfbff3936de1e941680c0e5501b2c Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Sun, 13 Dec 2026 03:43:39 -0800
+Subject: [PATCH 19/19] Duo: show split handles/status bar and snap unfold to
+ the hinge
+
+The Duo has room for both the status bar and the app handles in an unfolded
+left/right split, so skip the app-handle immersive path on this device and stop
+hiding handles for Duo split tasks. Keep the divider grabber hidden only while
+the display spans both panels, and when a single-panel split unfolds, reset the
+divider to the middle target so the panes meet at the hinge.
+
+Change-Id: Ia8b2077b5ec013adba076db835412c365310c062
+---
+ .../wm/shell/common/split/SplitLayout.java    | 20 ++++++--
+ .../shell/common/split/SplitScreenUtils.java  | 47 +++++++++++--------
+ .../splitscreen/SplitDividerController.kt     | 25 +++++++---
+ .../shell/splitscreen/SplitStatusBarHider.kt  | 12 ++++-
+ .../windowdecor/DefaultWindowDecoration.kt    |  7 +--
+ .../DesktopModeWindowDecoration.java          |  6 +--
+ .../caption/apphandle/AppHandleController.kt  |  3 --
+ 7 files changed, 76 insertions(+), 44 deletions(-)
+
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitLayout.java b/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitLayout.java
+index 76b056a3b..1caa3c3a2 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitLayout.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitLayout.java
+@@ -524,6 +524,8 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
+         final int density = configuration.densityDpi;
+         final int uiMode = configuration.uiMode;
+         final boolean wasLeftRightSplit = mIsLeftRightSplit;
++        // Folding is a configuration change, not a rotation: capture the old geometry here.
++        final boolean wasDuoSinglePanel = SplitScreenUtils.isDuoSinglePanel(mRootBounds);
+         final int oldDisplayId = mContext.getDisplayId();
+ 
+         if (mOrientation == orientation
+@@ -570,7 +572,10 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
+             updateLayouts();
+             updateDividerConfig(mContext);
+         }
+-        initDividerPosition(mTempRect, wasLeftRightSplit);
++        // Unfolding must put the divider on the hinge; folded ratios are meaningless spanned.
++        final boolean snapToDuoHinge = wasDuoSinglePanel
++                && SplitScreenUtils.isDuoSpanned(mRootBounds);
++        initDividerPosition(mTempRect, wasLeftRightSplit, snapToDuoHinge);
+         updateInvisibleRect();
+         return true;
+     }
+@@ -599,14 +604,23 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
+         mStatusBarHider.onLeftRightSplitUpdated(mIsLeftRightSplit);
+ 
+         updateLayouts();
+-        initDividerPosition(mTempRect, wasLeftRightSplit);
++        initDividerPosition(mTempRect, wasLeftRightSplit, false /* snapToCenter */);
+     }
+ 
+     /**
+      * Updates the divider position to the position in the current orientation and bounds using the
+      * snap fraction calculated based on the previous orientation and bounds.
+      */
+-    private void initDividerPosition(Rect oldBounds, boolean wasLeftRightSplit) {
++    private void initDividerPosition(Rect oldBounds, boolean wasLeftRightSplit,
++            boolean snapToCenter) {
++        if (snapToCenter) {
++            // Folded split may be at any ratio; a spanned split must meet at the hinge.
++            final SnapTarget middle = mDividerSnapAlgorithm.getMiddleTarget();
++            mDividerPosition = middle.position;
++            updateBounds(mDividerPosition);
++            mSplitState.set(middle.snapPosition);
++            return;
++        }
+         final float snapRatio = (float) mDividerPosition
+                 / (float) (wasLeftRightSplit ? oldBounds.width() : oldBounds.height());
+         // Estimate position by previous ratio.
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitScreenUtils.java b/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitScreenUtils.java
+index 12dc68e9c..ec6680a69 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitScreenUtils.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitScreenUtils.java
+@@ -400,26 +400,33 @@ public class SplitScreenUtils {
+         return isLargeScreen && isTopBottomSplit;
+     }
+ 
+-    /**
+-     * Returns whether the app handle should be hidden for a split task on a Surface Duo.
+-     *
+-     * The Duo's split is pane-aligned, so the 80dp app handle ends up at the top centre of each
+-     * pane and reads as a stray navigation bar. Hide it for split tasks in any orientation;
+-     * fullscreen and desktop-mode handles are left alone.
+-     *
+-     * @param splitScreenController The split screen controller to check split status.
+-     * @param taskId The ID of the task to check.
+-     * @return {@code true} if the app handle should be hidden; {@code false} otherwise.
+-     */
+-    public static boolean shouldHideAppHandleInDuoSplit(
+-            @Nullable SplitScreenController splitScreenController, int taskId) {
+-        if (splitScreenController == null) {
+-            return false;
+-        }
+-        if (DuoPanelGeometry.forDevice(Build.DEVICE) == null) {
+-            return false;
+-        }
+-        return splitScreenController.isTaskInSplitScreen(taskId);
++    /** True if this build targets a Surface Duo. */
++    public static boolean isSurfaceDuo() {
++        return DuoPanelGeometry.forDevice(Build.DEVICE) != null;
++    }
++
++    /** True if {@code bounds} cover a single Surface Duo panel, i.e. the device is folded. */
++    public static boolean isDuoSinglePanel(@NonNull Rect bounds) {
++        final DuoPanelGeometry.Spec spec = DuoPanelGeometry.forDevice(Build.DEVICE);
++        if (spec == null) return false;
++        final int mode = DuoPanelGeometry.mode(spec, bounds.width(), bounds.height());
++        if (mode == DuoPanelGeometry.MODE_SINGLE) return true;
++        if (mode == DuoPanelGeometry.MODE_SPANNED
++                || mode == DuoPanelGeometry.MODE_GAPLESS) return false;
++        // Inset-trimmed bounds don't match the geometry exactly; two panels are always at
++        // least 2 * panel long.
++        return Math.max(bounds.width(), bounds.height()) < 2 * spec.panel;
++    }
++
++    /** True if {@code bounds} span both Surface Duo panels, with or without the hinge gap. */
++    public static boolean isDuoSpanned(@NonNull Rect bounds) {
++        final DuoPanelGeometry.Spec spec = DuoPanelGeometry.forDevice(Build.DEVICE);
++        if (spec == null) return false;
++        final int mode = DuoPanelGeometry.mode(spec, bounds.width(), bounds.height());
++        if (mode == DuoPanelGeometry.MODE_SPANNED
++                || mode == DuoPanelGeometry.MODE_GAPLESS) return true;
++        if (mode == DuoPanelGeometry.MODE_SINGLE) return false;
++        return Math.max(bounds.width(), bounds.height()) >= 2 * spec.panel;
+     }
+ }
+ 
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitDividerController.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitDividerController.kt
+index 650e41580..1e2de861c 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitDividerController.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitDividerController.kt
+@@ -57,12 +57,23 @@ class SplitDividerController(
+         )
+ 
+     /**
+-     * On a Surface Duo the left/right divider lands on the panel seam, so its grabber looks like
+-     * a stray navigation bar in the middle of the screen. Keep the divider functional (it is
+-     * still draggable) but drop the grabber.
++     * Whether the divider grabber should be drawn for the given display bounds.
++     *
++     * On a Surface Duo the left/right divider lands on the panel seam when the display spans both
++     * panels, so its grabber looks like a stray navigation bar in the middle of the screen. Keep
++     * the divider functional (it is still draggable) but drop the grabber in that case. On a
++     * single panel (device folded) the divider is an ordinary split divider, so the grabber stays.
+      */
+-    private val hideDividerHandle: Boolean =
+-        DuoPanelGeometry.forDevice(Build.DEVICE) != null
++    private fun shouldShowHandle(rootBounds: Rect): Boolean {
++        val spec = DuoPanelGeometry.forDevice(Build.DEVICE) ?: return true
++        return when (DuoPanelGeometry.mode(spec, rootBounds.width(), rootBounds.height())) {
++            DuoPanelGeometry.MODE_SINGLE -> true
++            DuoPanelGeometry.MODE_SPANNED, DuoPanelGeometry.MODE_GAPLESS -> false
++            // Inset-trimmed bounds don't match the geometry exactly; two panels are always at
++            // least 2 * panel long.
++            else -> maxOf(rootBounds.width(), rootBounds.height()) < 2 * spec.panel
++        }
++    }
+ 
+     /**
+      * The [Container] representing the target display hosting this divider controller.
+@@ -284,7 +295,7 @@ class SplitDividerController(
+         if (layout.shouldShowVerticalDivider) {
+             val divider = getOrCreateVerticalDivider(0, dividerWindowWidth, rootBounds, root)
+             divider.dividerView?.visibility = View.VISIBLE
+-            divider.dividerView?.setHandleVisible(!hideDividerHandle)
++            divider.dividerView?.setHandleVisible(shouldShowHandle(rootBounds))
+             updateDividerOverlaySurface(
+                 divider,
+                 layout.verticalDividerBounds,
+@@ -298,7 +309,7 @@ class SplitDividerController(
+         if (layout.shouldShowHorizontalDivider) {
+             val divider = getOrCreateHorizontalDivider(0, dividerWindowWidth, rootBounds, root)
+             divider.dividerView?.visibility = View.VISIBLE
+-            divider.dividerView?.setHandleVisible(!hideDividerHandle)
++            divider.dividerView?.setHandleVisible(shouldShowHandle(rootBounds))
+             updateDividerOverlaySurface(
+                 divider,
+                 layout.horizontalDividerBounds,
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitStatusBarHider.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitStatusBarHider.kt
+index 792f6876b..b47bbcb46 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitStatusBarHider.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitStatusBarHider.kt
+@@ -31,6 +31,7 @@ import android.window.WindowContainerTransaction
+ import com.android.internal.protolog.ProtoLog
+ import com.android.wm.shell.RootDisplayAreaOrganizer
+ import com.android.wm.shell.ShellTaskOrganizer
++import com.android.wm.shell.common.split.SplitScreenUtils
+ import com.android.wm.shell.common.split.SplitState
+ import com.android.wm.shell.protolog.ShellProtoLogGroup
+ import com.android.wm.shell.shared.split.SplitScreenConstants.ANIMATING_OFFSCREEN_TAP
+@@ -74,6 +75,11 @@ class SplitStatusBarHider(
+     /** True if the device is both a foldable AND currently folded. */
+     private var isDeviceFolded = false
+     private var isDeviceFoldable = false
++    /**
++     * True on a Surface Duo. The Duo keeps the status bar and the app handles visible at the same
++     * time, so it must skip the app-handle immersive path that upstream applies to foldables.
++     */
++    private val isSurfaceDuo = SplitScreenUtils.isSurfaceDuo()
+ 
+     /**
+      * Whether the current split screen state should use an "app handle immersive" mode. This mode
+@@ -84,7 +90,7 @@ class SplitStatusBarHider(
+         get() = isAppHandleImmersiveEnabled() && isLeftRightSplit
+ 
+     private fun isAppHandleImmersiveEnabled(): Boolean =
+-        isAppHandleOnFoldableEnabled && isDeviceFoldable
++        isAppHandleOnFoldableEnabled && isDeviceFoldable && !isSurfaceDuo
+ 
+     private var displayToken: WindowContainerToken
+     private val splitStateListener: SplitState.SplitStateChangeListener =
+@@ -315,6 +321,10 @@ class SplitStatusBarHider(
+         isLeftRightSplit: Boolean,
+         isSplitVisible: Boolean,
+     ): Boolean {
++        // The Duo has room for the status bar and the handles at once; never immersive-hide it.
++        if (isSurfaceDuo) {
++            return false
++        }
+         val resetStatusBarBehavior = !isSplitVisible || !isLeftRightSplit
+         if (resetStatusBarBehavior) {
+             // Device state says we don't want to hide status bar
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DefaultWindowDecoration.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DefaultWindowDecoration.kt
+index 94e37f4cd..a30dab922 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DefaultWindowDecoration.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DefaultWindowDecoration.kt
+@@ -63,7 +63,6 @@ import com.android.wm.shell.common.LockTaskChangeListener
+ import com.android.wm.shell.common.MultiInstanceHelper
+ import com.android.wm.shell.common.ShellExecutor
+ import com.android.wm.shell.common.SyncTransactionQueue
+-import com.android.wm.shell.common.split.SplitScreenUtils.shouldHideAppHandleInDuoSplit
+ import com.android.wm.shell.common.split.SplitScreenUtils.shouldHideAppHandleInSplitPortrait
+ import com.android.wm.shell.desktopmode.DesktopModeUiEventLogger
+ import com.android.wm.shell.desktopmode.DesktopTasksController
+@@ -863,11 +862,7 @@ constructor(
+                 displayController.getDisplayContext(taskInfo.displayId)?.resources?.configuration,
+                 context?.resources,
+             )
+-        val inDuoSplit = shouldHideAppHandleInDuoSplit(
+-            splitScreenController,
+-            taskInfo.taskId,
+-        )
+-        return inImmersiveSplit || inSplitPortrait || inDuoSplit
++        return inImmersiveSplit || inSplitPortrait
+     }
+ 
+     private fun shouldShowCaption(captionType: CaptionController.CaptionType) =
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecoration.java b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecoration.java
+index b2fb3f17b..bc255dd81 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecoration.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecoration.java
+@@ -29,7 +29,6 @@ import static android.view.MotionEvent.ACTION_DOWN;
+ import static android.view.MotionEvent.ACTION_UP;
+ 
+ import static com.android.internal.policy.SystemBarUtils.getDesktopViewAppHeaderHeightId;
+-import static com.android.wm.shell.common.split.SplitScreenUtils.shouldHideAppHandleInDuoSplit;
+ import static com.android.wm.shell.common.split.SplitScreenUtils.shouldHideAppHandleInSplitPortrait;
+ import static com.android.wm.shell.protolog.ShellProtoLogGroup.WM_SHELL_DESKTOP_MODE;
+ import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT;
+@@ -1162,9 +1161,8 @@ public class DesktopModeWindowDecoration extends WindowDecoration<WindowDecorLin
+                 showCaption = showCaption && !isTaskLocked;
+             }
+         }
+-        if (isAppHandle && (shouldHideAppHandleInSplitPortrait(
+-                splitScreenController, taskInfo.taskId, null, context.getResources())
+-                || shouldHideAppHandleInDuoSplit(splitScreenController, taskInfo.taskId))) {
++        if (isAppHandle && shouldHideAppHandleInSplitPortrait(
++                splitScreenController, taskInfo.taskId, null, context.getResources())) {
+             ProtoLog.d(WM_SHELL_DESKTOP_MODE, "Hiding app handle for "
+                     + "taskId=%d (split)", taskInfo.taskId);
+             showCaption = false;
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/caption/apphandle/AppHandleController.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/caption/apphandle/AppHandleController.kt
+index c314ad507..e97ed058c 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/caption/apphandle/AppHandleController.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/caption/apphandle/AppHandleController.kt
+@@ -430,9 +430,6 @@ class AppHandleController(
+             taskInfo.taskId,
+             displayConfig,
+             userContext.resources,
+-        ) || SplitScreenUtils.shouldHideAppHandleInDuoSplit(
+-            splitScreenController,
+-            taskInfo.taskId,
+         )
+     }
+ 
+-- 
+2.56.1
+
