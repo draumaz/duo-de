@@ -1,0 +1,31 @@
+From 3f31ccf3b65aa74c467df24644418ecbd40aa5e0 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Sun, 13 Dec 2026 14:10:31 -0800
+Subject: [PATCH] Duo: bind-mount /system/lib/modules/<uname -r> over
+ /vendor/lib/modules when present
+
+---
+ rw-system.sh | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/rw-system.sh b/rw-system.sh
+index eb6c5e5..c07b8b7 100644
+--- a/rw-system.sh
++++ b/rw-system.sh
+@@ -10,6 +10,13 @@ else
+     chmod 0644 /cache/phh/logs
+ fi
+ 
++# Custom kernel module overlay: if /system/lib/modules/<uname -r> exists,
++# bind-mount it over /vendor/lib/modules before vendor insmod/modprobe runs.
++duo_kver="$(uname -r)"
++if [ -d "/system/lib/modules/$duo_kver" ] && [ -d /vendor/lib/modules ]; then
++    mount -o bind "/system/lib/modules/$duo_kver" /vendor/lib/modules
++fi
++
+ if [ -f /cache/phh-adb ];then
+     setprop ctl.stop adbd
+     setprop ctl.stop adbd_apex
+-- 
+2.56.1
+
