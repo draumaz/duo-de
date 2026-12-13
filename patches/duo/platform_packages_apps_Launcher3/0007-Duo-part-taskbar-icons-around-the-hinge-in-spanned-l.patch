@@ -1,0 +1,200 @@
+From 10f2808dafbf316fc02f6952de117e3453d44b9a Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Sun, 13 Dec 2026 09:43:05 -0800
+Subject: [PATCH] Duo: part taskbar icons around the hinge in spanned landscape
+
+Change-Id: I111a3d1e1655c6994600c59cfeac02b6cb9b8d9b
+---
+ .../launcher3/taskbar/TaskbarView.java        | 162 ++++++++++++++++++
+ 1 file changed, 162 insertions(+)
+
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarView.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarView.java
+index 1376cb0..f288535 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarView.java
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarView.java
+@@ -99,6 +99,7 @@ import com.android.launcher3.taskbar.customization.viewfactory.TaskbarPinnedApps
+ import com.android.launcher3.taskbar.handoff.HandoffSuggestion;
+ import com.android.launcher3.taskbar.remoteapps.TaskbarRemoteAppsButtonContainer;
+ import com.android.launcher3.touch.CustomTouchDelegate;
++import com.android.launcher3.util.DuoPanels;
+ import com.android.launcher3.util.LauncherBindableItemsContainer.ItemOperator;
+ import com.android.launcher3.util.Themes;
+ import com.android.launcher3.views.ActivityContext;
+@@ -476,6 +477,165 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+         }
+     }
+ 
++    /**
++     * On a Surface Duo unfolded horizontally (spanned landscape), parts the taskbar icons around
++     * the physical hinge band so no icon or divider is cut off beneath the hinge.
++     */
++    private void applyDuoHingeGap(int viewLeft, int viewRight) {
++        DeviceProfile dp = mActivityContext.getDeviceProfile();
++        int displayW = dp.getDeviceProperties().getWidthPx();
++        int displayH = dp.getDeviceProperties().getHeightPx();
++        int[][] halves = DuoPanels.halves(displayW, displayH);
++        if (halves == null) {
++            return;
++        }
++        int hingeLeft = halves[0][2];
++        int hingeRight = halves[1][0];
++        if (hingeRight <= hingeLeft) {
++            return;
++        }
++        // Only apply when the taskbar actually overlaps the hinge band.
++        if (mIconLayoutBounds.right <= hingeLeft || mIconLayoutBounds.left >= hingeRight) {
++            return;
++        }
++
++        float hingeCenter = (hingeLeft + hingeRight) / 2f;
++        int hingeMarginPx = Math.max(0, mItemMarginLeftRight);
++        int leftLimit = hingeLeft - hingeMarginPx;
++        int rightLimit = hingeRight + hingeMarginPx;
++
++        // Collect all visible leaf slots sorted left-to-right.
++        final class Slot {
++            final View parentChild;
++            final View leaf; // null if parentChild itself is the leaf
++            final int screenLeft;
++            final int screenRight;
++
++            Slot(View parentChild, View leaf, int screenLeft, int screenRight) {
++                this.parentChild = parentChild;
++                this.leaf = leaf;
++                this.screenLeft = screenLeft;
++                this.screenRight = screenRight;
++            }
++        }
++
++        List<Slot> slots = new ArrayList<>();
++        for (int i = 0; i < getChildCount(); i++) {
++            View child = getChildAt(i);
++            if (child.getVisibility() == View.GONE || child == mQsb) {
++                continue;
++            }
++            if (child instanceof TaskbarContainer tc && tc.isGroupIconContainer()
++                    && child instanceof ViewGroup vg) {
++                int containerLeft = child.getLeft();
++                for (int j = 0; j < vg.getChildCount(); j++) {
++                    View sub = vg.getChildAt(j);
++                    if (sub.getVisibility() == View.GONE) {
++                        continue;
++                    }
++                    int sL = containerLeft + sub.getLeft();
++                    int sR = containerLeft + sub.getRight();
++                    if (sR > sL) {
++                        slots.add(new Slot(child, sub, sL, sR));
++                    }
++                }
++            } else {
++                int sL = child.getLeft();
++                int sR = child.getRight();
++                if (sR > sL) {
++                    slots.add(new Slot(child, null, sL, sR));
++                }
++            }
++        }
++        if (slots.isEmpty()) {
++            return;
++        }
++        slots.sort((a, b) -> Integer.compare(a.screenLeft, b.screenLeft));
++
++        int splitIdx = slots.size();
++        for (int i = 0; i < slots.size(); i++) {
++            float center = (slots.get(i).screenLeft + slots.get(i).screenRight) / 2f;
++            if (center >= hingeCenter) {
++                splitIdx = i;
++                break;
++            }
++        }
++
++        int shiftLeft = 0;
++        if (splitIdx > 0) {
++            int leftMaxRight = slots.get(splitIdx - 1).screenRight;
++            if (leftMaxRight > leftLimit) {
++                shiftLeft = leftMaxRight - leftLimit;
++            }
++        }
++        int shiftRight = 0;
++        if (splitIdx < slots.size()) {
++            int rightMinLeft = slots.get(splitIdx).screenLeft;
++            if (rightMinLeft < rightLimit) {
++                shiftRight = rightLimit - rightMinLeft;
++            }
++        }
++        if (shiftLeft == 0 && shiftRight == 0) {
++            return;
++        }
++
++        // Clamp shifts so the taskbar stays within the view bounds.
++        int maxLeftShift = Math.max(0, mIconLayoutBounds.left - viewLeft);
++        int maxRightShift = Math.max(0, viewRight - mIconLayoutBounds.right);
++        shiftLeft = Math.min(shiftLeft, maxLeftShift);
++        shiftRight = Math.min(shiftRight, maxRightShift);
++        if (shiftLeft == 0 && shiftRight == 0) {
++            return;
++        }
++
++        // Track which direct children have slots on the left, right, or both (straddling).
++        for (int i = 0; i < getChildCount(); i++) {
++            View child = getChildAt(i);
++            if (child.getVisibility() == View.GONE || child == mQsb) {
++                continue;
++            }
++            boolean hasLeft = false;
++            boolean hasRight = false;
++            for (int k = 0; k < slots.size(); k++) {
++                if (slots.get(k).parentChild == child) {
++                    if (k < splitIdx) {
++                        hasLeft = true;
++                    } else {
++                        hasRight = true;
++                    }
++                }
++            }
++            if (hasLeft && !hasRight) {
++                if (shiftLeft > 0) {
++                    child.offsetLeftAndRight(-shiftLeft);
++                }
++            } else if (hasRight && !hasLeft) {
++                if (shiftRight > 0) {
++                    child.offsetLeftAndRight(shiftRight);
++                }
++            } else if (hasLeft && hasRight && child instanceof ViewGroup) {
++                // Straddling LinearLayout container: expand bounds first, then shift right-side
++                // sub-children by (shiftLeft + shiftRight) so left-side stays at -shiftLeft and
++                // right-side lands at +shiftRight relative to screen coordinates.
++                child.layout(
++                        child.getLeft() - shiftLeft,
++                        child.getTop(),
++                        child.getRight() + shiftRight,
++                        child.getBottom());
++                int gapDelta = shiftLeft + shiftRight;
++                for (int k = splitIdx; k < slots.size(); k++) {
++                    Slot s = slots.get(k);
++                    if (s.parentChild == child && s.leaf != null) {
++                        s.leaf.offsetLeftAndRight(gapDelta);
++                    }
++                }
++            }
++        }
++
++        mIconLayoutBounds.left -= shiftLeft;
++        mIconLayoutBounds.right += shiftRight;
++    }
++
+     /**
+      * Whether the taskbar in the state context supports transition to a transient taskbar (e.g.
+      * using a popup menu).
+@@ -1966,6 +2126,8 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+             mIconLayoutBounds.left = center - distanceFromCenter;
+         }
+ 
++        applyDuoHingeGap(left, right);
++
+         mControllerCallbacks.onPostLayoutChildren();
+ 
+         if (!sTmpRect.equals(mIconLayoutBounds)) {
+-- 
+2.56.1
+
