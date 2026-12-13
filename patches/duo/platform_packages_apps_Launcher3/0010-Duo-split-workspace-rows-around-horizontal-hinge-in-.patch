@@ -1,0 +1,244 @@
+From b37772b4b9567d21e4fd802b2697bab72d38f2ae Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Sun, 13 Dec 2026 11:18:20 -0800
+Subject: [PATCH] Duo: split workspace rows around horizontal hinge in
+ two-panel portrait
+
+Change-Id: Ib9f85b57adbd75a1051e14f6bc5d1ec07b2499d8
+---
+ src/com/android/launcher3/CellLayout.java     | 65 ++++++++++++++++++-
+ .../launcher3/ShortcutAndWidgetContainer.java | 47 +++++++++-----
+ src/com/android/launcher3/util/DuoPanels.java | 14 ++++
+ 3 files changed, 108 insertions(+), 18 deletions(-)
+
+diff --git a/src/com/android/launcher3/CellLayout.java b/src/com/android/launcher3/CellLayout.java
+index 00934a3..b7bfaf2 100644
+--- a/src/com/android/launcher3/CellLayout.java
++++ b/src/com/android/launcher3/CellLayout.java
+@@ -114,6 +114,8 @@ public class CellLayout extends ViewGroup {
+     protected int mCountY;
+ 
+     private int mDuoCenterGapPx = 0;
++    private int mDuoCenterGapYPx = 0;
++    private int mDuoSplitRow = 0;
+ 
+     private boolean mDropPending = false;
+ 
+@@ -902,7 +904,17 @@ public class CellLayout extends ViewGroup {
+             }
+         }
+         result[0] = adjX / (mCellWidth + mBorderSpace.x);
+-        result[1] = (y - vStartPadding) / (mCellHeight + mBorderSpace.y);
++        int adjY = y - vStartPadding;
++        if (mDuoCenterGapYPx > 0 && mDuoSplitRow > 0) {
++            int topHalfEnd = mDuoSplitRow * mCellHeight + (mDuoSplitRow - 1) * mBorderSpace.y;
++            int gapMidY = topHalfEnd + (mBorderSpace.y + mDuoCenterGapYPx) / 2;
++            if (adjY >= gapMidY) {
++                adjY = Math.max(topHalfEnd + mBorderSpace.y, adjY - mDuoCenterGapYPx);
++            } else if (adjY > topHalfEnd) {
++                adjY = topHalfEnd;
++            }
++        }
++        result[1] = adjY / (mCellHeight + mBorderSpace.y);
+ 
+         final int xAxis = mCountX;
+         final int yAxis = mCountY;
+@@ -1060,13 +1072,52 @@ public class CellLayout extends ViewGroup {
+                     mCountX);
+             int ch = DeviceProfile.calculateCellHeight(childHeightSize, mBorderSpace.y,
+                     mCountY);
+-            if (cw != mCellWidth || ch != mCellHeight || duoCenterGap != mDuoCenterGapPx) {
++            int duoCenterGapY = 0;
++            int duoSplitRow = 0;
++            if (mContainerType == WORKSPACE && mCountY >= 2) {
++                DeviceProfile dp = mActivity.getDeviceProfile();
++                int[][] vHalves = DuoPanels.verticalHalves(
++                        dp.getDeviceProperties().getWidthPx(),
++                        dp.getDeviceProperties().getHeightPx());
++                if (vHalves != null) {
++                    int topRows = (mCountY + 1) / 2;
++                    int bottomRows = mCountY - topRows;
++                    int topY = dp.getWorkspaceProfile().getWorkspacePadding().top + getPaddingTop();
++                    int hingeTop = vHalves[0][3];
++                    int hingeBottom = vHalves[1][1];
++                    int hingePad = Math.max(mBorderSpace.y,
++                            Math.round(24f * getResources().getDisplayMetrics().density));
++                    int topAvail = Math.max(0, (hingeTop - hingePad) - topY);
++                    int bottomEnd = topY + childHeightSize;
++                    int bottomAvail = Math.max(0, bottomEnd - (hingeBottom + hingePad));
++                    int maxTopCh = DeviceProfile.calculateCellHeight(
++                            topAvail, mBorderSpace.y, topRows);
++                    int maxBottomCh = DeviceProfile.calculateCellHeight(
++                            bottomAvail, mBorderSpace.y, bottomRows);
++                    int constrainedCh = Math.min(ch, Math.min(maxTopCh, maxBottomCh));
++                    if (constrainedCh > 0) {
++                        ch = constrainedCh;
++                        int topBlockEnd = topY + topRows * ch + (topRows - 1) * mBorderSpace.y;
++                        int bottomBlockHeight = bottomRows * ch + (bottomRows - 1) * mBorderSpace.y;
++                        int bottomCenterPad = Math.max(
++                                hingePad, (bottomEnd - hingeBottom - bottomBlockHeight) / 2);
++                        int bottomBlockStart = hingeBottom + bottomCenterPad;
++                        duoCenterGapY = Math.max(0, (bottomBlockStart - topBlockEnd) - mBorderSpace.y);
++                        duoSplitRow = topRows;
++                    }
++                }
++            }
++            if (cw != mCellWidth || ch != mCellHeight || duoCenterGap != mDuoCenterGapPx
++                    || duoCenterGapY != mDuoCenterGapYPx || duoSplitRow != mDuoSplitRow) {
+                 mCellWidth = cw;
+                 mCellHeight = ch;
+                 mDuoCenterGapPx = duoCenterGap;
++                mDuoCenterGapYPx = duoCenterGapY;
++                mDuoSplitRow = duoSplitRow;
+                 mShortcutsAndWidgets.setCellDimensions(mCellWidth, mCellHeight, mCountX, mCountY,
+                         mBorderSpace);
+                 mShortcutsAndWidgets.setDuoCenterGap(mDuoCenterGapPx);
++                mShortcutsAndWidgets.setDuoCenterGapY(mDuoCenterGapYPx, mDuoSplitRow);
+             }
+         }
+ 
+@@ -1957,6 +2008,14 @@ public class CellLayout extends ViewGroup {
+             }
+         }
+ 
++        if (mDuoCenterGapYPx > 0 && mDuoSplitRow > 0) {
++            if (cellY >= mDuoSplitRow) {
++                y += mDuoCenterGapYPx;
++            } else if (cellY + cellVSpan > mDuoSplitRow) {
++                height += mDuoCenterGapYPx;
++            }
++        }
++
+         resultRect.set(x, y, x + width, y + height);
+     }
+ 
+@@ -2000,7 +2059,7 @@ public class CellLayout extends ViewGroup {
+ 
+     public int getDesiredHeight()  {
+         return getPaddingTop() + getPaddingBottom() + (mCountY * mCellHeight)
+-                + ((mCountY - 1) * mBorderSpace.y);
++                + ((mCountY - 1) * mBorderSpace.y) + mDuoCenterGapYPx;
+     }
+ 
+     public boolean isOccupied(int x, int y) {
+diff --git a/src/com/android/launcher3/ShortcutAndWidgetContainer.java b/src/com/android/launcher3/ShortcutAndWidgetContainer.java
+index 86962a7..86acad3 100644
+--- a/src/com/android/launcher3/ShortcutAndWidgetContainer.java
++++ b/src/com/android/launcher3/ShortcutAndWidgetContainer.java
+@@ -66,6 +66,8 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
+     private int mCountX;
+     private int mCountY;
+     private int mDuoCenterGapPx = 0;
++    private int mDuoCenterGapYPx = 0;
++    private int mDuoSplitRow = 0;
+ 
+     private final ActivityContext mActivity;
+     private boolean mInvertIfRtl = false;
+@@ -96,19 +98,34 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
+         mDuoCenterGapPx = gapPx;
+     }
+ 
+-    private void applyDuoCenterGap(CellLayoutLayoutParams lp, float scaleX) {
+-        if (mDuoCenterGapPx <= 0 || !lp.isLockedToGrid || mCountX < 2 || (mCountX % 2) != 0) {
++    public void setDuoCenterGapY(int gapPx, int splitRow) {
++        mDuoCenterGapYPx = gapPx;
++        mDuoSplitRow = splitRow;
++    }
++
++    private void applyDuoCenterGap(CellLayoutLayoutParams lp, float scaleX, float scaleY) {
++        if (!lp.isLockedToGrid) {
+             return;
+         }
+-        int myCellX = lp.useTmpCoords ? lp.getTmpCellX() : lp.getCellX();
+-        if (invertLayoutHorizontally()) {
+-            myCellX = mCountX - myCellX - lp.cellHSpan;
++        if (mDuoCenterGapPx > 0 && mCountX >= 2 && (mCountX % 2) == 0) {
++            int myCellX = lp.useTmpCoords ? lp.getTmpCellX() : lp.getCellX();
++            if (invertLayoutHorizontally()) {
++                myCellX = mCountX - myCellX - lp.cellHSpan;
++            }
++            int half = mCountX / 2;
++            if (myCellX >= half) {
++                lp.x += mDuoCenterGapPx;
++            } else if (myCellX + lp.cellHSpan > half) {
++                lp.width += Math.round(mDuoCenterGapPx / scaleX);
++            }
+         }
+-        int half = mCountX / 2;
+-        if (myCellX >= half) {
+-            lp.x += mDuoCenterGapPx;
+-        } else if (myCellX + lp.cellHSpan > half) {
+-            lp.width += Math.round(mDuoCenterGapPx / scaleX);
++        if (mDuoCenterGapYPx > 0 && mDuoSplitRow > 0) {
++            int myCellY = lp.useTmpCoords ? lp.getTmpCellY() : lp.getCellY();
++            if (myCellY >= mDuoSplitRow) {
++                lp.y += mDuoCenterGapYPx;
++            } else if (myCellY + lp.cellVSpan > mDuoSplitRow) {
++                lp.height += Math.round(mDuoCenterGapYPx / scaleY);
++            }
+         }
+     }
+ 
+@@ -162,11 +179,11 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
+             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                     appWidgetScale.x, appWidgetScale.y, mBorderSpace,
+                     profile.getWorkspaceProfile().getWidgetPadding());
+-            applyDuoCenterGap(lp, appWidgetScale.x);
++            applyDuoCenterGap(lp, appWidgetScale.x, appWidgetScale.y);
+         } else {
+             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                     mBorderSpace);
+-            applyDuoCenterGap(lp, 1.0f);
++            applyDuoCenterGap(lp, 1.0f, 1.0f);
+         }
+     }
+ 
+@@ -189,17 +206,17 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
+             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                     appWidgetScale.x, appWidgetScale.y, mBorderSpace,
+                     dp.getWorkspaceProfile().getWidgetPadding());
+-            applyDuoCenterGap(lp, appWidgetScale.x);
++            applyDuoCenterGap(lp, appWidgetScale.x, appWidgetScale.y);
+         } else if (isChildQsb(child)) {
+             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                     mBorderSpace);
+-            applyDuoCenterGap(lp, 1.0f);
++            applyDuoCenterGap(lp, 1.0f, 1.0f);
+             // No need to add padding for Qsb, which is either Smartspace (actual or preview), or
+             // QsbContainerView.
+         } else {
+             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                     mBorderSpace);
+-            applyDuoCenterGap(lp, 1.0f);
++            applyDuoCenterGap(lp, 1.0f, 1.0f);
+             // Center the icon/folder
+             int cHeight = getCellContentHeight();
+             int cellPaddingY =
+diff --git a/src/com/android/launcher3/util/DuoPanels.java b/src/com/android/launcher3/util/DuoPanels.java
+index f2679b6..4ba42e4 100644
+--- a/src/com/android/launcher3/util/DuoPanels.java
++++ b/src/com/android/launcher3/util/DuoPanels.java
+@@ -41,6 +41,20 @@ public final class DuoPanels {
+         return new int[][] {layout[DuoPanelGeometry.PANEL_0], layout[DuoPanelGeometry.PANEL_1]};
+     }
+ 
++    /**
++     * The {top, bottom} panel rects {l, t, r, b} of a Duo whose display is spanned or gapless
++     * and taller than wide (two-panel portrait), or null on any other device or posture.
++     */
++    public static int[][] verticalHalves(int widthPx, int heightPx) {
++        if (heightPx <= widthPx) return null;
++        DuoPanelGeometry.Spec spec = DuoPanelGeometry.forDevice(Build.DEVICE);
++        int mode = DuoPanelGeometry.mode(spec, widthPx, heightPx);
++        if (mode != DuoPanelGeometry.MODE_SPANNED && mode != DuoPanelGeometry.MODE_GAPLESS) return null;
++        // Rotation 3 puts panel 0 at the top and panel 1 at the bottom.
++        int[][] layout = DuoPanelGeometry.layout(spec, widthPx, heightPx, 3);
++        return new int[][] {layout[DuoPanelGeometry.PANEL_0], layout[DuoPanelGeometry.PANEL_1]};
++    }
++
+     public static boolean isSpannedLandscape(int widthPx, int heightPx) {
+         return halves(widthPx, heightPx) != null;
+     }
+-- 
+2.56.1
+
