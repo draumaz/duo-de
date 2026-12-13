@@ -1,0 +1,98 @@
+From 2e2954ece9548cad2311a080793698e43127b207 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Sun, 13 Dec 2026 10:40:20 -0800
+Subject: [PATCH] Duo: align Hotseat dock and QSB to dual-panel workspace
+ padding
+
+Change-Id: I33b3760ffb0300ca64dfef470751db2e4f2b5040
+---
+ src/com/android/launcher3/CellLayout.java        | 16 +++++++++++++---
+ src/com/android/launcher3/DeviceProfile.kt       |  7 +++++++
+ .../launcher3/deviceprofile/WorkspaceProfile.kt  |  5 ++++-
+ 3 files changed, 24 insertions(+), 4 deletions(-)
+
+diff --git a/src/com/android/launcher3/CellLayout.java b/src/com/android/launcher3/CellLayout.java
+index b79dd50..00934a3 100644
+--- a/src/com/android/launcher3/CellLayout.java
++++ b/src/com/android/launcher3/CellLayout.java
+@@ -416,8 +416,17 @@ public class CellLayout extends ViewGroup {
+                         deviceProfile.getFolderProfile().getCellLayoutBorderSpacePx());
+                 break;
+             case HOTSEAT:
+-                mBorderSpace = new Point(deviceProfile.getHotseatProfile().getBorderSpace(),
+-                        deviceProfile.getHotseatProfile().getBorderSpace());
++                if (!deviceProfile.isVerticalBarLayout()
++                        && deviceProfile.getWorkspaceProfile().getDuoCenterGapPx() > 0
++                        && deviceProfile.getHotseatProfile().getNumShownIcons() >= 2
++                        && (deviceProfile.getHotseatProfile().getNumShownIcons() % 2) == 0) {
++                    mBorderSpace = new Point(
++                            deviceProfile.getWorkspaceProfile().getCellLayoutBorderSpacePx().x,
++                            deviceProfile.getHotseatProfile().getBorderSpace());
++                } else {
++                    mBorderSpace = new Point(deviceProfile.getHotseatProfile().getBorderSpace(),
++                            deviceProfile.getHotseatProfile().getBorderSpace());
++                }
+                 break;
+             case WORKSPACE:
+             default:
+@@ -1019,7 +1028,8 @@ public class CellLayout extends ViewGroup {
+     }
+ 
+     private int computeDuoCenterGap(int childWidthSize) {
+-        if (mContainerType != WORKSPACE || mCountX < 2 || (mCountX % 2) != 0) {
++        if ((mContainerType != WORKSPACE && mContainerType != HOTSEAT)
++                || mCountX < 2 || (mCountX % 2) != 0) {
+             return 0;
+         }
+         DeviceProfile dp = mActivity.getDeviceProfile();
+diff --git a/src/com/android/launcher3/DeviceProfile.kt b/src/com/android/launcher3/DeviceProfile.kt
+index bccc8aa..ed645c3 100644
+--- a/src/com/android/launcher3/DeviceProfile.kt
++++ b/src/com/android/launcher3/DeviceProfile.kt
+@@ -332,6 +332,13 @@ data class DeviceProfile(
+                 endSpacing =
+                     (deviceProperties.availableWidthPx - hotseatWidth - startSpacing +
+                         hotseatProfile.borderSpace)
++            } else if (
++                workspaceProfile.duoCenterGapPx > 0 &&
++                    hotseatProfile.numShownIcons >= 2 &&
++                    hotseatProfile.numShownIcons % 2 == 0
++            ) {
++                startSpacing = workspaceProfile.desiredWorkspaceHorizontalMarginPx
++                endSpacing = startSpacing
+             } else {
+                 startSpacing = (deviceProperties.availableWidthPx - hotseatWidth) / 2
+                 endSpacing = startSpacing
+diff --git a/src/com/android/launcher3/deviceprofile/WorkspaceProfile.kt b/src/com/android/launcher3/deviceprofile/WorkspaceProfile.kt
+index 9efaa43..a391ab1 100644
+--- a/src/com/android/launcher3/deviceprofile/WorkspaceProfile.kt
++++ b/src/com/android/launcher3/deviceprofile/WorkspaceProfile.kt
+@@ -86,6 +86,7 @@ data class WorkspaceProfile(
+     // Additional padding added to the widget inside its cellSpace. It is applied outside
+     // the widgetView, such that the actual view size is same as the widget size.
+     val widgetPadding: Rect = Rect(),
++    val duoCenterGapPx: Int = 0,
+ ) {
+ 
+     /**
+@@ -93,7 +94,8 @@ data class WorkspaceProfile(
+      * the given amount of columns.
+      */
+     fun getIconToIconWidthForColumns(columns: Int): Int =
+-        (columns * cellSize.x + (columns - 1) * cellLayoutBorderSpacePx.x -
++        (columns * cellSize.x + (columns - 1) * cellLayoutBorderSpacePx.x +
++            (if (columns >= 2 && columns % 2 == 0) duoCenterGapPx else 0) -
+             getCellHorizontalSpace())
+ 
+     /** Returns the left and right space on the cell, which is the cell width - icon size */
+@@ -493,6 +495,7 @@ data class WorkspaceProfile(
+                 flingToDeleteThresholdVelocity =
+                     res.getDimensionPixelSize(R.dimen.drag_flingToDeleteMinVelocity),
+                 widgetPadding = widgetPadding,
++                duoCenterGapPx = duoCenterGapPx,
+             )
+         }
+ 
+-- 
+2.56.1
+
