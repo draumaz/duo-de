@@ -1,0 +1,89 @@
+From e9c1e9e4a97ec550ead83130a91813a24339fc95 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Sun, 13 Dec 2026 12:38:17 -0800
+Subject: [PATCH] Duo: add GPU Touch Boost toggle (default on) in DUO-DE
+ Features
+
+---
+ app/src/main/java/me/phh/treble/app/Duo.kt         | 12 ++++++++++++
+ app/src/main/java/me/phh/treble/app/DuoSettings.kt |  8 ++++++++
+ app/src/main/res/xml/pref_duo.xml                  |  9 +++++++++
+ 3 files changed, 29 insertions(+)
+
+diff --git a/app/src/main/java/me/phh/treble/app/Duo.kt b/app/src/main/java/me/phh/treble/app/Duo.kt
+index 48e6129..750e331 100644
+--- a/app/src/main/java/me/phh/treble/app/Duo.kt
++++ b/app/src/main/java/me/phh/treble/app/Duo.kt
+@@ -136,6 +136,12 @@ object Duo: EntryStartup {
+                 val value = if(b) "1" else "0"
+                 Misc.safeSetprop("persist.sys.phh.duo.peek_mode_enabled", value)
+             }
++
++            DuoSettings.touchBoostEnabled -> {
++                val b = sp.getBoolean(key, true)
++                val value = if(b) "1" else "0"
++                Misc.safeSetprop("persist.sys.phh.duo.touch_boost", value)
++            }
+         }
+     }
+ 
+@@ -187,6 +193,12 @@ object Duo: EntryStartup {
+         val hardware = SystemProperties.get("ro.hardware", "N/A")
+         if (hardware == "surfaceduo2") {
+             isDuo2 = true
++        } else if (hardware == "surfaceduo") {
++            val touchBoostProp = SystemProperties.get("persist.sys.phh.duo.touch_boost", "")
++            if (touchBoostProp.isEmpty()) {
++                val enabled = sp.getBoolean(DuoSettings.touchBoostEnabled, true)
++                Misc.safeSetprop("persist.sys.phh.duo.touch_boost", if (enabled) "1" else "0")
++            }
+         }
+ 
+         this.ctxt = ctxt.applicationContext
+diff --git a/app/src/main/java/me/phh/treble/app/DuoSettings.kt b/app/src/main/java/me/phh/treble/app/DuoSettings.kt
+index d0a8cca..eb2e8c0 100644
+--- a/app/src/main/java/me/phh/treble/app/DuoSettings.kt
++++ b/app/src/main/java/me/phh/treble/app/DuoSettings.kt
+@@ -16,6 +16,8 @@ object DuoSettings : Settings {
+     val chargePenOnlyWhenDeviceIsCharging = "charge_pen_while_device_is_charging"
+     val peekModeEnabled = "key_duo_show_peek_overlay"
+     val peekModeHingeClockPosition = "key_duo_hinge_clock_peek_location"
++    val performanceCategory = "key_duo_performance_category"
++    val touchBoostEnabled = "key_duo_touch_boost"
+ 
+     override fun enabled() = (SystemProperties.get("ro.hardware", "N/A") == "surfaceduo" || SystemProperties.get("ro.hardware", "N/A") == "surfaceduo2")
+ }
+@@ -47,6 +49,12 @@ class DuoSettingsFragment : SettingsFragment() {
+                 preferenceScreen.removePreference(it)
+                 Log.d("PHH", "Removed Pen Charging category for hardware: $hardware")
+             }
++        } else {
++            val perfCategory: PreferenceCategory? = findPreference(DuoSettings.performanceCategory)
++            perfCategory?.let {
++                preferenceScreen.removePreference(it)
++                Log.d("PHH", "Removed Performance category for hardware: $hardware")
++            }
+         }
+     }
+ 
+diff --git a/app/src/main/res/xml/pref_duo.xml b/app/src/main/res/xml/pref_duo.xml
+index 8462989..15f0163 100644
+--- a/app/src/main/res/xml/pref_duo.xml
++++ b/app/src/main/res/xml/pref_duo.xml
+@@ -42,4 +42,13 @@
+         />
+     </PreferenceCategory>
+ 
++    <PreferenceCategory android:title="Performance" android:key="key_duo_performance_category">
++        <SwitchPreference
++            android:defaultValue="true"
++            android:key="key_duo_touch_boost"
++            android:title="GPU Touch Boost"
++            android:summary="Raises Adreno 640 GPU clock and bus floor while touching the screen to reduce frame drops."
++        />
++    </PreferenceCategory>
++
+ </PreferenceScreen>
+-- 
+2.56.1
+

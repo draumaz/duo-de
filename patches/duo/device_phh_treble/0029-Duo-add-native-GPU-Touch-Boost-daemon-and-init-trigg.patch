@@ -1,0 +1,133 @@
+From cbde7021b4c43cf0fbf5dcc7a2ce70da2c578e1b Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Sun, 13 Dec 2026 12:38:17 -0800
+Subject: [PATCH] Duo: add native GPU Touch Boost daemon and init triggers
+
+---
+ base.mk                |  1 +
+ duo-touch-boost.sh     | 63 ++++++++++++++++++++++++++++++++++++++++++
+ sepolicy/file_contexts |  1 +
+ vndk.rc                | 16 +++++++++++
+ 4 files changed, 81 insertions(+)
+ create mode 100755 duo-touch-boost.sh
+
+diff --git a/base.mk b/base.mk
+index 52d95cd..b731dd9 100644
+--- a/base.mk
++++ b/base.mk
+@@ -69,6 +69,7 @@ PRODUCT_COPY_FILES += \
+ PRODUCT_COPY_FILES += \
+     device/phh/treble/rw-system.sh:system/bin/rw-system.sh \
+     device/phh/treble/phh-on-boot.sh:system/bin/phh-on-boot.sh \
++    device/phh/treble/duo-touch-boost.sh:system/bin/duo-touch-boost.sh \
+     device/phh/treble/phh-on-data.sh:system/bin/phh-on-data.sh \
+     device/phh/treble/phh-prop-handler.sh:system/bin/phh-prop-handler.sh \
+     device/phh/treble/fixSPL/getSPL.arm:system/bin/getSPL
+diff --git a/duo-touch-boost.sh b/duo-touch-boost.sh
+new file mode 100755
+index 0000000..6a15d32
+--- /dev/null
++++ b/duo-touch-boost.sh
+@@ -0,0 +1,63 @@
++#!/system/bin/sh
++# Duo GSI touch boost: raise Adreno 640 GPU min clock and GPU bus floor while
++# fingers/pen are down, release HOLD seconds after the last contact lifts.
++
++export PATH=/system/bin:/system/xbin:$PATH
++
++TOUCH_NAME=surface_touchscreen
++HOLD=2
++BOOST_GPU_MIN=585000000
++BOOST_GPUBW_MIN=5161
++IDLE_GPU_MIN=257000000
++IDLE_GPUBW_MIN=0
++
++GPU=/sys/class/kgsl/kgsl-3d0/devfreq/min_freq
++GPUBW=/sys/class/devfreq/soc:qcom,gpubw/min_freq
++
++[ -w "$GPU" ] && [ -w "$GPUBW" ] || exit 0
++
++boost()   { echo "$BOOST_GPU_MIN" > "$GPU"; echo "$BOOST_GPUBW_MIN" > "$GPUBW"; }
++unboost() { echo "$IDLE_GPU_MIN" > "$GPU";  echo "$IDLE_GPUBW_MIN" > "$GPUBW"; }
++
++trap 'unboost; exit 0' TERM INT EXIT
++
++find_touch() {
++    for d in /sys/class/input/event*; do
++        [ "$(cat "$d/device/name" 2>/dev/null)" = "$TOUCH_NAME" ] && { echo "/dev/input/${d##*/}"; return; }
++    done
++}
++
++while :; do
++    dev=$(find_touch)
++    if [ -z "$dev" ]; then
++        sleep 5
++        continue
++    fi
++    down=0
++    boosted=0
++    # Only ABS_MT_TRACKING_ID lines (contact down = id, contact up = ffffffff).
++    /system/bin/getevent -q "$dev" | /system/bin/grep --line-buffered ' 0039 ' | while :; do
++        if [ "$boosted" = 1 ] && [ "$down" -le 0 ]; then
++            if ! read -t "$HOLD" line; then
++                unboost
++                boosted=0
++                down=0
++                continue
++            fi
++        else
++            read line || break
++        fi
++        case "$line" in
++            *ffffffff) down=$((down - 1)) ;;
++            *)
++                down=$((down + 1))
++                if [ "$boosted" = 0 ]; then
++                    boost
++                    boosted=1
++                fi
++                ;;
++        esac
++    done
++    unboost
++    sleep 5
++done
+diff --git a/sepolicy/file_contexts b/sepolicy/file_contexts
+index 5619663..1b35345 100644
+--- a/sepolicy/file_contexts
++++ b/sepolicy/file_contexts
+@@ -3,6 +3,7 @@
+ /system/etc/usb_audio_policy_configuration.xml	u:object_r:vendor_configs_file:s0
+ /system/bin/rw-system.sh u:object_r:phhsu_exec:s0
+ /system/bin/phh-on-boot.sh u:object_r:phhsu_exec:s0
++/system/bin/duo-touch-boost.sh u:object_r:phhsu_exec:s0
+ /system/bin/phh-on-data.sh u:object_r:phhsu_exec:s0
+ /system/bin/asus-motor u:object_r:phhsu_exec:s0
+ /system/bin/xiaomi-touch u:object_r:phhsu_exec:s0
+diff --git a/vndk.rc b/vndk.rc
+index e71ae46..6169336 100644
+--- a/vndk.rc
++++ b/vndk.rc
+@@ -117,3 +117,19 @@ service watchdogd-gsi /system/bin/watchdogd 10 20
+ on property:persist.sys.phh.adb_secure=1
+     exec u:r:phhsu_daemon:s0 root -- /system/bin/resetprop_phh ro.adb.secure 1
+     restart adbd
++
++service duo_touch_boost /system/bin/duo-touch-boost.sh
++    user root
++    disabled
++    seclabel u:r:phhsu_daemon:s0
++
++on property:sys.boot_completed=1 && property:ro.hardware=surfaceduo && property:persist.sys.phh.duo.touch_boost=
++    start duo_touch_boost
++
++on property:sys.boot_completed=1 && property:ro.hardware=surfaceduo && property:persist.sys.phh.duo.touch_boost=1
++    start duo_touch_boost
++
++on property:persist.sys.phh.duo.touch_boost=0
++    stop duo_touch_boost
++    write /sys/class/kgsl/kgsl-3d0/devfreq/min_freq 257000000
++    write /sys/class/devfreq/soc:qcom,gpubw/min_freq 0
+-- 
+2.56.1
+
