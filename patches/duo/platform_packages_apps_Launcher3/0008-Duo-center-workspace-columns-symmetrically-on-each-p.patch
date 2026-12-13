@@ -1,0 +1,273 @@
+From 0d67535957a565df1b1282923fbe7f2c6bed1c05 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Sun, 13 Dec 2026 10:15:41 -0800
+Subject: [PATCH] Duo: center workspace columns symmetrically on each panel in
+ spanned landscape
+
+Change-Id: Iac54c0e17e9b352431d1b92bf729ac5ec1a9413d
+---
+ src/com/android/launcher3/CellLayout.java     | 53 +++++++++++++++++--
+ .../launcher3/ShortcutAndWidgetContainer.java | 26 +++++++++
+ .../deviceprofile/WorkspaceProfile.kt         | 36 ++++++++++++-
+ 3 files changed, 108 insertions(+), 7 deletions(-)
+
+diff --git a/src/com/android/launcher3/CellLayout.java b/src/com/android/launcher3/CellLayout.java
+index 51d3243..b79dd50 100644
+--- a/src/com/android/launcher3/CellLayout.java
++++ b/src/com/android/launcher3/CellLayout.java
+@@ -72,6 +72,7 @@ import com.android.launcher3.folder.PreviewBackground;
+ import com.android.launcher3.model.data.ItemInfo;
+ import com.android.launcher3.model.data.LauncherAppWidgetInfo;
+ import com.android.launcher3.util.CellAndSpan;
++import com.android.launcher3.util.DuoPanels;
+ import com.android.launcher3.util.GridOccupancy;
+ import com.android.launcher3.util.LauncherBindableItemsContainer.ItemOperator;
+ import com.android.launcher3.util.MSDLPlayerWrapper;
+@@ -112,6 +113,8 @@ public class CellLayout extends ViewGroup {
+     @ViewDebug.ExportedProperty(category = "launcher")
+     protected int mCountY;
+ 
++    private int mDuoCenterGapPx = 0;
++
+     private boolean mDropPending = false;
+ 
+     // These are temporary variables to prevent having to allocate a new object just to
+@@ -878,7 +881,18 @@ public class CellLayout extends ViewGroup {
+         final int hStartPadding = getPaddingLeft();
+         final int vStartPadding = getPaddingTop();
+ 
+-        result[0] = (x - hStartPadding) / (mCellWidth + mBorderSpace.x);
++        int adjX = x - hStartPadding;
++        if (mDuoCenterGapPx > 0 && mCountX >= 2 && (mCountX % 2) == 0) {
++            int half = mCountX / 2;
++            int leftHalfEnd = half * mCellWidth + (half - 1) * mBorderSpace.x;
++            int gapMid = leftHalfEnd + (mBorderSpace.x + mDuoCenterGapPx) / 2;
++            if (adjX >= gapMid) {
++                adjX = Math.max(leftHalfEnd + mBorderSpace.x, adjX - mDuoCenterGapPx);
++            } else if (adjX > leftHalfEnd) {
++                adjX = leftHalfEnd;
++            }
++        }
++        result[0] = adjX / (mCellWidth + mBorderSpace.x);
+         result[1] = (y - vStartPadding) / (mCellHeight + mBorderSpace.y);
+ 
+         final int xAxis = mCountX;
+@@ -1004,6 +1018,23 @@ public class CellLayout extends ViewGroup {
+         mFixedHeight = height;
+     }
+ 
++    private int computeDuoCenterGap(int childWidthSize) {
++        if (mContainerType != WORKSPACE || mCountX < 2 || (mCountX % 2) != 0) {
++            return 0;
++        }
++        DeviceProfile dp = mActivity.getDeviceProfile();
++        int displayWidth = dp.getDeviceProperties().getWidthPx();
++        int displayHeight = dp.getDeviceProperties().getHeightPx();
++        int[][] halves = DuoPanels.halves(displayWidth, displayHeight);
++        if (halves == null) {
++            return 0;
++        }
++        int hingeWidth = halves[1][0] - halves[0][2];
++        int outerPad = Math.max(0, (displayWidth - childWidthSize) / 2);
++        int desiredGap = hingeWidth + 2 * outerPad;
++        return Math.max(0, desiredGap - mBorderSpace.x);
++    }
++
+     @Override
+     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+         int widthSpecMode = MeasureSpec.getMode(widthMeasureSpec);
+@@ -1014,15 +1045,18 @@ public class CellLayout extends ViewGroup {
+         int childHeightSize = heightSize - (getPaddingTop() + getPaddingBottom());
+ 
+         if (mFixedCellWidth < 0 || mFixedCellHeight < 0) {
+-            int cw = DeviceProfile.calculateCellWidth(childWidthSize, mBorderSpace.x,
++            int duoCenterGap = computeDuoCenterGap(childWidthSize);
++            int cw = DeviceProfile.calculateCellWidth(childWidthSize - duoCenterGap, mBorderSpace.x,
+                     mCountX);
+             int ch = DeviceProfile.calculateCellHeight(childHeightSize, mBorderSpace.y,
+                     mCountY);
+-            if (cw != mCellWidth || ch != mCellHeight) {
++            if (cw != mCellWidth || ch != mCellHeight || duoCenterGap != mDuoCenterGapPx) {
+                 mCellWidth = cw;
+                 mCellHeight = ch;
++                mDuoCenterGapPx = duoCenterGap;
+                 mShortcutsAndWidgets.setCellDimensions(mCellWidth, mCellHeight, mCountX, mCountY,
+                         mBorderSpace);
++                mShortcutsAndWidgets.setDuoCenterGap(mDuoCenterGapPx);
+             }
+         }
+ 
+@@ -1077,7 +1111,7 @@ public class CellLayout extends ViewGroup {
+      */
+     public int getUnusedHorizontalSpace() {
+         return getMeasuredWidth() - getPaddingLeft() - getPaddingRight() - (mCountX * mCellWidth)
+-                - ((mCountX - 1) * mBorderSpace.x);
++                - ((mCountX - 1) * mBorderSpace.x) - mDuoCenterGapPx;
+     }
+ 
+     @Override
+@@ -1904,6 +1938,15 @@ public class CellLayout extends ViewGroup {
+         int width = cellHSpan * cellWidth + ((cellHSpan - 1) * mBorderSpace.x);
+         int height = cellVSpan * cellHeight + ((cellVSpan - 1) * mBorderSpace.y);
+ 
++        if (mDuoCenterGapPx > 0 && mCountX >= 2 && (mCountX % 2) == 0) {
++            int half = mCountX / 2;
++            if (cellX >= half) {
++                x += mDuoCenterGapPx;
++            } else if (cellX + cellHSpan > half) {
++                width += mDuoCenterGapPx;
++            }
++        }
++
+         resultRect.set(x, y, x + width, y + height);
+     }
+ 
+@@ -1942,7 +1985,7 @@ public class CellLayout extends ViewGroup {
+ 
+     public int getDesiredWidth() {
+         return getPaddingLeft() + getPaddingRight() + (mCountX * mCellWidth)
+-                + ((mCountX - 1) * mBorderSpace.x);
++                + ((mCountX - 1) * mBorderSpace.x) + mDuoCenterGapPx;
+     }
+ 
+     public int getDesiredHeight()  {
+diff --git a/src/com/android/launcher3/ShortcutAndWidgetContainer.java b/src/com/android/launcher3/ShortcutAndWidgetContainer.java
+index e895533..86962a7 100644
+--- a/src/com/android/launcher3/ShortcutAndWidgetContainer.java
++++ b/src/com/android/launcher3/ShortcutAndWidgetContainer.java
+@@ -65,6 +65,7 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
+ 
+     private int mCountX;
+     private int mCountY;
++    private int mDuoCenterGapPx = 0;
+ 
+     private final ActivityContext mActivity;
+     private boolean mInvertIfRtl = false;
+@@ -91,6 +92,26 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
+         mBorderSpace = borderSpace;
+     }
+ 
++    public void setDuoCenterGap(int gapPx) {
++        mDuoCenterGapPx = gapPx;
++    }
++
++    private void applyDuoCenterGap(CellLayoutLayoutParams lp, float scaleX) {
++        if (mDuoCenterGapPx <= 0 || !lp.isLockedToGrid || mCountX < 2 || (mCountX % 2) != 0) {
++            return;
++        }
++        int myCellX = lp.useTmpCoords ? lp.getTmpCellX() : lp.getCellX();
++        if (invertLayoutHorizontally()) {
++            myCellX = mCountX - myCellX - lp.cellHSpan;
++        }
++        int half = mCountX / 2;
++        if (myCellX >= half) {
++            lp.x += mDuoCenterGapPx;
++        } else if (myCellX + lp.cellHSpan > half) {
++            lp.width += Math.round(mDuoCenterGapPx / scaleX);
++        }
++    }
++
+     public View getChildAt(int cellX, int cellY) {
+         final int count = getChildCount();
+         for (int i = 0; i < count; i++) {
+@@ -141,9 +162,11 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
+             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                     appWidgetScale.x, appWidgetScale.y, mBorderSpace,
+                     profile.getWorkspaceProfile().getWidgetPadding());
++            applyDuoCenterGap(lp, appWidgetScale.x);
+         } else {
+             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                     mBorderSpace);
++            applyDuoCenterGap(lp, 1.0f);
+         }
+     }
+ 
+@@ -166,14 +189,17 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
+             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                     appWidgetScale.x, appWidgetScale.y, mBorderSpace,
+                     dp.getWorkspaceProfile().getWidgetPadding());
++            applyDuoCenterGap(lp, appWidgetScale.x);
+         } else if (isChildQsb(child)) {
+             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                     mBorderSpace);
++            applyDuoCenterGap(lp, 1.0f);
+             // No need to add padding for Qsb, which is either Smartspace (actual or preview), or
+             // QsbContainerView.
+         } else {
+             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                     mBorderSpace);
++            applyDuoCenterGap(lp, 1.0f);
+             // Center the icon/folder
+             int cHeight = getCellContentHeight();
+             int cellPaddingY =
+diff --git a/src/com/android/launcher3/deviceprofile/WorkspaceProfile.kt b/src/com/android/launcher3/deviceprofile/WorkspaceProfile.kt
+index 627889b..9efaa43 100644
+--- a/src/com/android/launcher3/deviceprofile/WorkspaceProfile.kt
++++ b/src/com/android/launcher3/deviceprofile/WorkspaceProfile.kt
+@@ -29,6 +29,7 @@ import com.android.launcher3.responsive.CalculatedCellSpec
+ import com.android.launcher3.responsive.CalculatedResponsiveSpec
+ import com.android.launcher3.testing.shared.ResourceUtils
+ import com.android.launcher3.util.CellContentDimensions
++import com.android.launcher3.util.DuoPanels
+ import com.android.launcher3.util.IconSizeSteps
+ import kotlin.math.max
+ import kotlin.math.min
+@@ -347,7 +348,37 @@ data class WorkspaceProfile(
+ 
+             val workspaceTopPadding = responsiveWorkspaceHeightSpec.startPaddingPx
+             val workspaceBottomPadding = responsiveWorkspaceHeightSpec.endPaddingPx
+-            val desiredWorkspaceHorizontalMarginPx = responsiveWorkspaceWidthSpec.startPaddingPx
++            val duoHalves =
++                if (
++                    !isVerticalLayout &&
++                        panelCount == 1 &&
++                        inv.numColumns >= 2 &&
++                        inv.numColumns % 2 == 0
++                ) {
++                    DuoPanels.halves(deviceProperties.widthPx, deviceProperties.heightPx)
++                } else {
++                    null
++                }
++            val desiredWorkspaceHorizontalMarginPx =
++                if (duoHalves != null) {
++                    min(
++                        responsiveWorkspaceWidthSpec.startPaddingPx,
++                        ResourceUtils.pxFromDp(40f, metrics),
++                    )
++                } else {
++                    responsiveWorkspaceWidthSpec.startPaddingPx
++                }
++            val duoCenterGapPx =
++                if (duoHalves != null) {
++                    val hingeWidth = duoHalves[1][0] - duoHalves[0][2]
++                    max(
++                        0,
++                        hingeWidth + 2 * desiredWorkspaceHorizontalMarginPx -
++                            cellLayoutBorderSpacePx.x,
++                    )
++                } else {
++                    0
++                }
+             val noInsetWorkspacePadding =
+                 createWorkspacePadding(
+                     isVerticalLayout = isVerticalLayout,
+@@ -387,7 +418,7 @@ data class WorkspaceProfile(
+                     cellLayoutPadding = cellLayoutPaddingPx,
+                     totalWorkspacePadding =
+                         Point(
+-                            workspacePadding.left + workspacePadding.right,
++                            workspacePadding.left + workspacePadding.right + duoCenterGapPx,
+                             workspacePadding.bottom + workspacePadding.top,
+                         ),
+                 )
+@@ -451,6 +482,7 @@ data class WorkspaceProfile(
+                 cellLayoutWidthSpecification =
+                     ((cellWidthPx * numColumns) +
+                         (cellLayoutBorderSpacePx.x * (numColumns - 1)) +
++                        duoCenterGapPx +
+                         cellLayoutPaddingPx.left +
+                         cellLayoutPaddingPx.right),
+                 panelCount = panelCount,
+-- 
+2.56.1
+
