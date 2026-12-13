@@ -26,9 +26,10 @@ command -v debugfs >/dev/null 2>&1 || fail "debugfs (e2fsprogs) is required"
 SIZE="$(stat -Lc %s "$IMG")"
 echo "image: $IMG ($SIZE bytes)"
 if [ "$SIZE" -gt "$PART" ]; then
-    fail "image exceeds system partition ($PART); resize the logical partition or trim the build"
+    warn "image exceeds previous system_a size ($PART) by $((SIZE - PART)) bytes; fastbootd will resize system_a in super"
+else
+    echo "slack: $((PART - SIZE)) bytes"
 fi
-echo "slack: $((PART - SIZE)) bytes"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

@@ -1,0 +1,214 @@
+From e3dd2612f17674a92ac9d38e084f15ff92bfd07f Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Sun, 13 Dec 2026 09:13:47 -0800
+Subject: [PATCH] Duo: native taskbar-all-icons scaling and Circle to Search
+ support
+
+Change-Id: Iee8dbe7821cb77bafdba5f10fe70010a93e3df5f
+---
+ AndroidManifest-common.xml                    |   2 +
+ .../launcher3/taskbar/TaskbarView.java        | 122 ++++++++++++++----
+ .../util/ContextualSearchStateManager.java    |   4 +-
+ 3 files changed, 102 insertions(+), 26 deletions(-)
+
+diff --git a/AndroidManifest-common.xml b/AndroidManifest-common.xml
+index 21a05f8..77945f4 100644
+--- a/AndroidManifest-common.xml
++++ b/AndroidManifest-common.xml
+@@ -63,6 +63,8 @@
+ 
+     <!-- App prediction (GApps builds) needs usage stats -->
+     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
++    <!-- Circle to Search (Contextual Search) -->
++    <uses-permission android:name="android.permission.ACCESS_CONTEXTUAL_SEARCH"/>
+     <uses-permission android:name="android.permission.BROADCAST_CLOSE_SYSTEM_DIALOGS" />
+     <uses-permission android:name="android.permission.CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS"/>
+     <uses-permission android:name="android.permission.VIBRATE"/>
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarView.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarView.java
+index 85960f3..1376cb0 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarView.java
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarView.java
+@@ -383,10 +383,99 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+         int effectiveIconSize = iconSize - iconSpacingOffset;
+ 
+         int maxIcons = Math.floorDiv(availableWidth, effectiveIconSize) + additionalIcons;
++        maxIcons = Math.max(maxIcons, DUO_MIN_MAX_NUM_ICONS);
+         return Math.min(maxIcons,
+                 mMaxNumIconsLimitForTest > 0 ? mMaxNumIconsLimitForTest : maxIcons);
+     }
+ 
++    // Duo-DE: keep all pinned taskbar icons visible and scale uniformly when narrow.
++    private static final int DUO_MIN_MAX_NUM_ICONS = 24;
++    private static final int DUO_EDGE_PADDING_DP = 12;
++    private static final float DUO_MIN_ICON_SCALE = 0.25f;
++    private float mDuoIconScale = 1f;
++    private int mDuoScaledContentWidth = -1;
++
++    private int getScaledSpaceNeeded(TaskbarContainer container) {
++        int raw = container.getSpaceNeeded();
++        return mDuoIconScale < 1f ? Math.round(raw * mDuoIconScale) : raw;
++    }
++
++    private void updateDuoTaskbarScale(int width) {
++        if (width <= 0) {
++            mDuoIconScale = 1f;
++            mDuoScaledContentWidth = -1;
++            return;
++        }
++        List<TaskbarContainer> groupContainers = getGroupIconContainers();
++        if (groupContainers.isEmpty()) {
++            mDuoIconScale = 1f;
++            mDuoScaledContentWidth = -1;
++            return;
++        }
++        float density = getResources().getDisplayMetrics().density;
++        int edgePaddingPx = Math.round(DUO_EDGE_PADDING_DP * density);
++        int availableWidth = width - (2 * edgePaddingPx);
++        if (availableWidth <= 0) {
++            mDuoIconScale = 1f;
++            mDuoScaledContentWidth = -1;
++            return;
++        }
++
++        long fixedWidth = 0;
++        long scalableWidth = 0;
++        List<View> scalableViews = new ArrayList<>();
++        List<Integer> scalableRawSpaces = new ArrayList<>();
++        List<Boolean> scalableIsGroup = new ArrayList<>();
++
++        for (int i = 0; i < getChildCount(); i++) {
++            View child = getChildAt(i);
++            if (child.getVisibility() == View.GONE) {
++                continue;
++            }
++            boolean isGroup = child instanceof TaskbarContainer tc && tc.isGroupIconContainer();
++            boolean isDivider = child instanceof TaskbarDividerContainer;
++            if (child instanceof TaskbarContainer tc) {
++                int rawSpace = tc.getSpaceNeeded();
++                if (rawSpace == 0 && isGroup) {
++                    continue;
++                }
++                if (isGroup || isDivider) {
++                    fixedWidth += isDivider ? -2L * mItemMarginLeftRight : 2L * mItemMarginLeftRight;
++                    scalableWidth += rawSpace;
++                    scalableViews.add(child);
++                    scalableRawSpaces.add(rawSpace);
++                    scalableIsGroup.add(isGroup);
++                } else {
++                    fixedWidth += rawSpace + 2L * mItemMarginLeftRight;
++                }
++            } else {
++                fixedWidth += (long) mIconTouchSize + 2L * mItemMarginLeftRight;
++            }
++        }
++
++        float scale = 1f;
++        if (fixedWidth + scalableWidth - mAllAppsButtonTranslationOffset > availableWidth
++                && scalableWidth > 0) {
++            scale = (float) (availableWidth + (long) mAllAppsButtonTranslationOffset - fixedWidth)
++                    / scalableWidth;
++        }
++        scale = Math.max(DUO_MIN_ICON_SCALE, Math.min(1f, scale));
++
++        mDuoIconScale = scale;
++        mDuoScaledContentWidth = (int) Math.round(
++                fixedWidth + (double) scalableWidth * scale - mAllAppsButtonTranslationOffset);
++
++        float pivotY = mIconTouchSize / 2f;
++        for (int i = 0; i < scalableViews.size(); i++) {
++            View v = scalableViews.get(i);
++            int slotWidth = Math.round(scalableRawSpaces.get(i) * scale);
++            v.setPivotX(scalableIsGroup.get(i) ? 0f : slotWidth / 2f);
++            v.setPivotY(pivotY);
++            v.setScaleX(scale);
++            v.setScaleY(scale);
++        }
++    }
++
+     /**
+      * Whether the taskbar in the state context supports transition to a transient taskbar (e.g.
+      * using a popup menu).
+@@ -1018,29 +1107,8 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+     /** Calculate how many icon we need to not show in Taskbar that are present in hotseat. */
+     private int getIgnoreCountForTaskbarIcons(
+             int recentsIcons, int hotseatIcons, int handoffSuggestionsIcons) {
+-        if (TaskbarPopupController.canPinAppsOverflow()) {
+-            return 0;
+-        }
+-
+-        // Add icon for all apps and divider line.
+-        int icons = 2;
+-
+-        if (mShowRemoteAppsButton) {
+-            icons += 1;
+-        }
+-
+-        int effectiveRecentIconsCount =
+-                ENABLE_TASKBAR_OVERFLOW.isTrue() && mActivityContext.isTaskbarShowingDesktopTasks()
+-                        ? Math.min(recentsIcons, 1)
+-                        : recentsIcons;
+-
+-        int effectiveIconsCount =
+-                icons + effectiveRecentIconsCount + hotseatIcons + handoffSuggestionsIcons;
+-
+-        return Math.min(
+-                // Ensure at least one hotseat icon is left.
+-                Math.max(hotseatIcons, 1) - 1,
+-                Math.max(0, effectiveIconsCount - mMaxNumIcons));
++        // Duo-DE: never drop pinned dock icons; onLayout scales them uniformly to fit.
++        return 0;
+     }
+ 
+     private void updateHotseatItems(ItemInfo[] hotseatItemInfos, boolean forceUpdate) {
+@@ -1755,6 +1823,7 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+ 
+     @Override
+     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
++        updateDuoTaskbarScale(right - left);
+         int spaceNeeded = getIconLayoutWidth();
+         boolean layoutRtl = isLayoutRtl();
+         DeviceProfile deviceProfile = mActivityContext.getDeviceProfile();
+@@ -1858,13 +1927,13 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+                 iconEnd = iconStart - mItemMarginLeftRight;
+             } else if (child instanceof TaskbarDividerContainer tdc) {
+                 iconEnd += mItemMarginLeftRight;
+-                int iconStart = iconEnd - tdc.getSpaceNeeded();
++                int iconStart = iconEnd - getScaledSpaceNeeded(tdc);
+                 child.layout(iconStart, mIconLayoutBounds.top, iconEnd, mIconLayoutBounds.bottom);
+                 iconEnd = iconStart + mItemMarginLeftRight;
+             } else if (child instanceof TaskbarContainer tic && tic.isGroupIconContainer()) {
+                 if (tic.getShownItemCount() > 0) {
+                     iconEnd -= mItemMarginLeftRight;
+-                    int iconStart = iconEnd - tic.getSpaceNeeded();
++                    int iconStart = iconEnd - getScaledSpaceNeeded(tic);
+                     child.layout(
+                             iconStart, mIconLayoutBounds.top, iconEnd, mIconLayoutBounds.bottom);
+                     iconEnd = iconStart - mItemMarginLeftRight;
+@@ -1988,6 +2057,9 @@ public class TaskbarView extends FrameLayout implements FolderIcon.FolderIconPar
+      * Returns the space used by the icons.
+      */
+     private int getIconLayoutWidth() {
++        if (mDuoScaledContentWidth >= 0) {
++            return mDuoScaledContentWidth;
++        }
+         // Determine total taskbar content width by summing the width and margins of all
+         // visible icons. getNumberOfVisibleIcons() is guaranteed to return 0 or greater.
+         final int visibleIconCount = getNumberOfVisibleIcons();
+diff --git a/quickstep/src/com/android/quickstep/util/ContextualSearchStateManager.java b/quickstep/src/com/android/quickstep/util/ContextualSearchStateManager.java
+index 97bc92a..1633ac6 100644
+--- a/quickstep/src/com/android/quickstep/util/ContextualSearchStateManager.java
++++ b/quickstep/src/com/android/quickstep/util/ContextualSearchStateManager.java
+@@ -122,7 +122,9 @@ public class ContextualSearchStateManager  {
+                 Intent.ACTION_PACKAGE_REMOVED));
+         lifeCycle.addCloseable(settingsCache.getListenableRef(SEARCH_ALL_ENTRYPOINTS_ENABLED_URI)
+                 .forEach(MAIN_EXECUTOR, (v) -> {
+-                    mIsContextualSearchSettingEnabled = v;
++                    mIsContextualSearchSettingEnabled = Settings.Secure.getInt(
++                            mContext.getContentResolver(),
++                            Settings.Secure.SEARCH_ALL_ENTRYPOINTS_ENABLED, 1) == 1;
+                     return null;
+                 }));
+ 
+-- 
+2.56.1
+

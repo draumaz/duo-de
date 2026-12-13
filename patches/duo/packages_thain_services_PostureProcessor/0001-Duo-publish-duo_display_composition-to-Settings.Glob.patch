@@ -1,0 +1,45 @@
+From e8db56a0622367d5ff55b82400d18a956b8a1ed4 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Sun, 13 Dec 2026 09:13:46 -0800
+Subject: [PATCH] Duo: publish duo_display_composition to Settings.Global
+
+---
+ .../kotlin/com/thain/duo/PostureProcessorService.kt    | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/src/main/kotlin/com/thain/duo/PostureProcessorService.kt b/src/main/kotlin/com/thain/duo/PostureProcessorService.kt
+index f3a49dc..331356c 100644
+--- a/src/main/kotlin/com/thain/duo/PostureProcessorService.kt
++++ b/src/main/kotlin/com/thain/duo/PostureProcessorService.kt
+@@ -347,6 +347,7 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+                 touchHalCompSet(composition)
+             }
+             currentDisplayComposition = composition
++            publishDisplayComposition(composition)
+ 
+         } catch (e: Throwable) {
+             Log.e(TAG, "Cannot set composition", e)
+@@ -367,11 +368,20 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+                 touchHalCompSet(composition)
+             }
+             currentDisplayComposition = composition
++            publishDisplayComposition(composition)
+         } catch (e: Throwable) {
+             Log.e(TAG, "Cannot set display composition", e)
+         }
+     }
+ 
++    private fun publishDisplayComposition(composition: Int) {
++        try {
++            Settings.Global.putInt(contentResolver, "duo_display_composition", composition)
++        } catch (e: Throwable) {
++            Log.w(TAG, "Cannot publish duo_display_composition=$composition", e)
++        }
++    }
++
+     private fun setHingeAngle(angle: Int) {
+         try {
+             connectHalIfNeeded()
+-- 
+2.56.1
+
