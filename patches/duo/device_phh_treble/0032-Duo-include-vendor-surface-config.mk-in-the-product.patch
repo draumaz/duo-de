@@ -1,0 +1,25 @@
+From a3bce8f07d7a771d612db9752f24fedb8340b893 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Mon, 14 Dec 2026 22:16:44 -0800
+Subject: [PATCH] Duo: include vendor/surface/config.mk in the product
+
+The 5.4 qcacld module copy patch edited vendor/surface/config.mk, but that file was never inherited by the GSI product, so system_dlkm/lib/modules stayed empty and init kept trying the 4.14 module. Include it next to the bootanimation makefile; config.mk also carries the PostureProcessor package (duplicates are harmless).
+---
+ base.mk | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/base.mk b/base.mk
+index b731dd9..60ba3e2 100644
+--- a/base.mk
++++ b/base.mk
+@@ -305,6 +305,7 @@ PRODUCT_COPY_FILES += \
+ 	vendor/surface/privapp-permissions-duo.xml:system/system_ext/etc/permissions/privapp-permissions-com.thain.duo.xml
+ 
+ $(call inherit-product-if-exists, vendor/surface/prebuilts/bootanimation/bootanimation.mk)
++$(call inherit-product-if-exists, vendor/surface/config.mk)
+ 
+ PRODUCT_PACKAGES += default-permissions-surfacecamera.xml
+ 
+-- 
+2.56.1
+
