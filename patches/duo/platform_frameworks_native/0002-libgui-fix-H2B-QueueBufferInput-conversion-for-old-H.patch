@@ -1,0 +1,87 @@
+From 6549c27c2d2dd5badb30b168d94b8b959da7db7c Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 15 Dec 2026 07:34:56 -0800
+Subject: [PATCH] libgui: fix H2B QueueBufferInput conversion for old HIDL 1.0
+
+IGraphicBufferProducer: :QueueBufferInput gained fields (isDroppable, pictureProfileHandle, hdrMetadata, slot), so flattening the new struct and unflattening it with the HIDL 1.0 layout shifted the fence/damage parsing and made every H2B queueBuffer fail with BAD_VALUE (-22). Convert the 1.0 fields explicitly instead, restoring BufferQueue compatibility for the stock 4.14 HWC/camera/MediaRecorder surfaces.
+Change-Id: Ie723042a439edc7d705d06e9fc547b6816cae7a8
+---
+ .../1.0/H2BGraphicBufferProducer.cpp          | 58 ++++++++++---------
+ 1 file changed, 30 insertions(+), 28 deletions(-)
+
+diff --git a/libs/gui/bufferqueue/1.0/H2BGraphicBufferProducer.cpp b/libs/gui/bufferqueue/1.0/H2BGraphicBufferProducer.cpp
+index b1a23b3..fc7cc99 100644
+--- a/libs/gui/bufferqueue/1.0/H2BGraphicBufferProducer.cpp
++++ b/libs/gui/bufferqueue/1.0/H2BGraphicBufferProducer.cpp
+@@ -536,38 +536,40 @@ inline bool wrapAs(
+         HGraphicBufferProducer::QueueBufferInput* t,
+         native_handle_t** nh,
+         BGraphicBufferProducer::QueueBufferInput const& l) {
++    // Do not rely on flatten()/unflatten() matching the HIDL 1.0 layout:
++    // IGraphicBufferProducer::QueueBufferInput has grown fields
++    // (isDroppable, pictureProfileHandle, hdrMetadata, slot) that the 1.0
++    // struct does not have. Convert the 1.0 fields explicitly.
++    *nh = nullptr;
++    t->timestamp = l.timestamp;
++    t->isAutoTimestamp = static_cast<int32_t>(l.isAutoTimestamp);
++    t->dataSpace = static_cast<Dataspace>(l.dataSpace);
++    t->crop = HRect{
++            static_cast<int32_t>(l.crop.left),
++            static_cast<int32_t>(l.crop.top),
++            static_cast<int32_t>(l.crop.right),
++            static_cast<int32_t>(l.crop.bottom)};
++    t->scalingMode = static_cast<int32_t>(l.scalingMode);
++    t->transform = l.transform;
++    t->stickyTransform = l.stickyTransform;
++    t->getFrameTimestamps = l.getFrameTimestamps;
+ 
+-    size_t const baseSize = l.getFlattenedSize();
+-    std::unique_ptr<uint8_t[]> baseBuffer(
+-            new (std::nothrow) uint8_t[baseSize]);
+-    if (!baseBuffer) {
+-        return false;
++    size_t damageCount = 0;
++    ::android::Rect const* damage = l.surfaceDamage.getArray(&damageCount);
++    t->surfaceDamage.resize(damageCount);
++    for (size_t i = 0; i < damageCount; ++i) {
++        t->surfaceDamage[i] = HRect{
++                static_cast<int32_t>(damage[i].left),
++                static_cast<int32_t>(damage[i].top),
++                static_cast<int32_t>(damage[i].right),
++                static_cast<int32_t>(damage[i].bottom)};
+     }
+ 
+-    size_t const baseNumFds = l.getFdCount();
+-    std::unique_ptr<int[]> baseFds(
+-            new (std::nothrow) int[baseNumFds]);
+-    if (!baseFds) {
+-        return false;
++    if (l.fence == nullptr) {
++        t->fence = hidl_handle();
++        return true;
+     }
+-
+-    void* buffer = static_cast<void*>(baseBuffer.get());
+-    size_t size = baseSize;
+-    int* fds = baseFds.get();
+-    size_t numFds = baseNumFds;
+-    if (l.flatten(buffer, size, fds, numFds) != NO_ERROR) {
+-        return false;
+-    }
+-
+-    void const* constBuffer = static_cast<void const*>(baseBuffer.get());
+-    size = baseSize;
+-    int const* constFds = static_cast<int const*>(baseFds.get());
+-    numFds = baseNumFds;
+-    if (unflatten(t, nh, constBuffer, size, constFds, numFds) != NO_ERROR) {
+-        return false;
+-    }
+-
+-    return true;
++    return wrapAs(&t->fence, nh, *l.fence);
+ }
+ 
+ // Ref: frameworks/native/libs/ui/FenceTime.cpp: FenceTime::Snapshot
+-- 
+2.56.1
+
