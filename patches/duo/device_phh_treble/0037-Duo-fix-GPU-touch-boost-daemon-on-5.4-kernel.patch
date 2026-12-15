@@ -1,0 +1,53 @@
+From e94d78d5c533befd4cc553db45203f0519d80d28 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 15 Dec 2026 13:32:26 -0800
+Subject: [PATCH] Duo: fix GPU touch boost daemon on 5.4 kernel
+
+The daemon exited immediately because /sys/class/devfreq/soc:qcom,gpubw does not exist on the 5.4 KGSL ICC stack, and getevent -q suppressed all event lines. Make the legacy gpubw floor optional and drop -q so touch episodes actually raise the Adreno min frequency to 585 MHz.
+---
+ duo-touch-boost.sh | 19 +++++++++++++++----
+ 1 file changed, 15 insertions(+), 4 deletions(-)
+
+diff --git a/duo-touch-boost.sh b/duo-touch-boost.sh
+index 6a15d32..d5642d8 100755
+--- a/duo-touch-boost.sh
++++ b/duo-touch-boost.sh
+@@ -12,12 +12,21 @@ IDLE_GPU_MIN=257000000
+ IDLE_GPUBW_MIN=0
+ 
+ GPU=/sys/class/kgsl/kgsl-3d0/devfreq/min_freq
++# 4.14 kernels expose a separate gpubw devfreq floor; 5.4 uses KGSL's ICC
++# vote via the GPU power level (driven by GPU min_freq), so this is optional.
+ GPUBW=/sys/class/devfreq/soc:qcom,gpubw/min_freq
+ 
+-[ -w "$GPU" ] && [ -w "$GPUBW" ] || exit 0
++[ -w "$GPU" ] || exit 0
++[ -w "$GPUBW" ] || GPUBW=
+ 
+-boost()   { echo "$BOOST_GPU_MIN" > "$GPU"; echo "$BOOST_GPUBW_MIN" > "$GPUBW"; }
+-unboost() { echo "$IDLE_GPU_MIN" > "$GPU";  echo "$IDLE_GPUBW_MIN" > "$GPUBW"; }
++boost()   {
++    echo "$BOOST_GPU_MIN" > "$GPU"
++    if [ -n "$GPUBW" ]; then echo "$BOOST_GPUBW_MIN" > "$GPUBW"; fi
++}
++unboost() {
++    echo "$IDLE_GPU_MIN" > "$GPU"
++    if [ -n "$GPUBW" ]; then echo "$IDLE_GPUBW_MIN" > "$GPUBW"; fi
++}
+ 
+ trap 'unboost; exit 0' TERM INT EXIT
+ 
+@@ -36,7 +45,9 @@ while :; do
+     down=0
+     boosted=0
+     # Only ABS_MT_TRACKING_ID lines (contact down = id, contact up = ffffffff).
+-    /system/bin/getevent -q "$dev" | /system/bin/grep --line-buffered ' 0039 ' | while :; do
++    # Do not use -q: this getevent build suppresses event lines entirely when
++    # its verbosity mask is cleared.
++    /system/bin/getevent "$dev" | /system/bin/grep --line-buffered ' 0039 ' | while :; do
+         if [ "$boosted" = 1 ] && [ "$down" -le 0 ]; then
+             if ! read -t "$HOLD" line; then
+                 unboost
+-- 
+2.56.1
+
