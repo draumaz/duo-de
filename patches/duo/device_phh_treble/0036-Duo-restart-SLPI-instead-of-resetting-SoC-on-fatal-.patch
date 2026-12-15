@@ -1,0 +1,33 @@
+From 3b50d6b3e6b2c29c3d294c12a37ab5cc09ebb3e1 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 15 Dec 2026 07:43:05 -0800
+Subject: [PATCH] Duo: restart SLPI instead of resetting SoC on fatal error
+
+The stock PIL default restart_level for SLPI is SYSTEM, which makes subsys-restart panic the SoC on any SLPI fatal/NOC interrupt. Set the SLPI subsystem to RELATED early at boot so a transient SLPI firmware fault restarts SLPI alone and lets the system keep running.
+---
+ phh-on-data.sh | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/phh-on-data.sh b/phh-on-data.sh
+index 9c22a37..797cd3d 100644
+--- a/phh-on-data.sh
++++ b/phh-on-data.sh
+@@ -25,6 +25,15 @@ if [ -d /data/media/0 ]; then
+     find /data/media/0 -xdev -group media_rw -type f ! -perm -0060 -exec chmod g+rw {} + 2>/dev/null
+ fi
+ 
++# The default PIL restart level for SLPI is SYSTEM, so a fatal SLPI
++# firmware/NOC error panics and resets the whole SoC. Keep SLPI recoverable
++# by restarting just that subsystem instead of taking down the phone.
++for subsys in /sys/bus/msm_subsys/devices/*; do
++    if [ "$(cat "$subsys/name" 2>/dev/null)" = "slpi" ]; then
++        echo RELATED > "$subsys/restart_level" 2>/dev/null
++    fi
++done
++
+ minijailSrc=/system/system_ext/apex/com.android.vndk.v28/lib/libminijail.so
+ minijailSrc64=/system/system_ext/apex/com.android.vndk.v28/lib64/libminijail.so
+ if [ "$vndk" = 27 ];then
+-- 
+2.56.1
+
