@@ -1,0 +1,23 @@
+From 2e543dc321d3f3c16c1aa148fc8865a6f4bb489d Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Mon, 14 Dec 2026 22:59:30 -0800
+Subject: [PATCH] Duo: install 5.4 qcacld module under system/etc/modules
+
+The GSI has no usable system_dlkm mount: the module copied into the system_dlkm staging directory never appeared at runtime, so init kept loading the stock 4.14 module. Put it in the system image at /system/etc/modules/<uname>/ instead; rw-system.sh bind-mounts that directory over /vendor/lib/modules.
+---
+ config.mk | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/config.mk b/config.mk
+index 1a55d46..f8def29 100644
+--- a/config.mk
++++ b/config.mk
+@@ -3,4 +3,4 @@ PRODUCT_PACKAGES += \
+     PostureProcessor
+ 
+ PRODUCT_COPY_FILES += \
+-    vendor/surface/prebuilts/modules/5.4.302-duo-de-5.4+/qca_cld3_wlan.ko:$(TARGET_COPY_OUT_SYSTEM_DLKM)/lib/modules/5.4.302-duo-de-5.4+/qca_cld3_wlan.ko
++    vendor/surface/prebuilts/modules/5.4.302-duo-de-5.4+/qca_cld3_wlan.ko:$(TARGET_COPY_OUT_SYSTEM)/etc/modules/5.4.302-duo-de-5.4+/qca_cld3_wlan.ko
+-- 
+2.56.1
+
