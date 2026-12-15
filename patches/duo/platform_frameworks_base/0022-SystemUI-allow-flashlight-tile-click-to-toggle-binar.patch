@@ -1,0 +1,50 @@
+From 7ed18f6e10ab7b3cc03ff06dbb4cd0403e327f03 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 15 Dec 2026 09:59:52 -0800
+Subject: [PATCH] SystemUI: allow flashlight tile click to toggle binary torch
+ state
+
+When the flashlight strength feature flag is enabled, FlashlightTileUserActionInteractor only handled Click for FlashlightModel.Available.Level (adjustable torch strength). On devices whose camera reports maximum torch strength <= base (e.g. Surface Duo 1, max=1/default=1), FlashlightRepository exposes Available.Binary and the mapper only advertises CLICK for that state, so tapping the Quick Settings flashlight tile was ignored while ToggleClick was never sent. Handle Click for Binary by toggling setEnabled(!enabled), restoring the tile on non-adjustable hardware.
+
+Change-Id: I53cc0567ffb19688cc87beaf4a1d7ce9aa1f4908
+---
+ .../FlashlightTileUserActionInteractor.kt     | 23 ++++++++++++-------
+ 1 file changed, 15 insertions(+), 8 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/tiles/impl/flashlight/domain/interactor/FlashlightTileUserActionInteractor.kt b/packages/SystemUI/src/com/android/systemui/qs/tiles/impl/flashlight/domain/interactor/FlashlightTileUserActionInteractor.kt
+index 9ad7bc01b..963910bdb 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/tiles/impl/flashlight/domain/interactor/FlashlightTileUserActionInteractor.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/tiles/impl/flashlight/domain/interactor/FlashlightTileUserActionInteractor.kt
+@@ -44,14 +44,21 @@ constructor(
+             when (action) {
+                 is QSTileUserAction.Click -> {
+                     if (FlashlightStrength.isEnabled) {
+-                        if (
+-                            !ActivityManager.isUserAMonkey() &&
+-                                input.data is FlashlightModel.Available.Level
+-                        ) {
+-                            // Note: no Click response for Binary state. See ToggleClick.
+-                            flashlightInteractor.get().setEnabled(true)
+-                            // the ui code runs on the main thread
+-                            flashlightDialogDelegate.get().showDialog(input.action.expandable)
++                        if (!ActivityManager.isUserAMonkey()) {
++                            when (val flashlight = input.data) {
++                                is FlashlightModel.Available.Level -> {
++                                    flashlightInteractor.get().setEnabled(true)
++                                    // the ui code runs on the main thread
++                                    flashlightDialogDelegate.get().showDialog(input.action.expandable)
++                                }
++                                is FlashlightModel.Available.Binary -> {
++                                    // Devices without adjustable torch strength levels
++                                    // expose a Binary state; a normal tile click must
++                                    // toggle it instead of being ignored.
++                                    flashlightInteractor.get().setEnabled(!flashlight.enabled)
++                                }
++                                else -> {}
++                            }
+                         }
+                     } else { // preserve old behavior at the cost of some redundancy
+                         if (
+-- 
+2.56.1
+
