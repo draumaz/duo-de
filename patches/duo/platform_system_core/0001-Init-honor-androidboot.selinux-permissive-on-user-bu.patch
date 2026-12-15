@@ -1,0 +1,29 @@
+From ef9306853105f3498d0ae43aae437492b9fd8120 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 15 Dec 2026 08:48:31 -0800
+Subject: [PATCH] init: honor androidboot.selinux=permissive on user builds
+
+AOSP user builds compile with ALLOW_PERMISSIVE_SELINUX=0 so IsEnforcing() ignores androidboot.selinux=permissive and forces SELinux enforcing, which breaks bring-up of older vendor systems that explicitly request permissive mode via the boot cmdline. Honor the explicit permissive flag while keeping the default enforcing behavior unchanged.
+
+Change-Id: Id6d169420ed671f4e4f0602dff42fedde103fc92
+---
+ init/selinux.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/init/selinux.cpp b/init/selinux.cpp
+index d71f0f9..9bfec25 100644
+--- a/init/selinux.cpp
++++ b/init/selinux.cpp
+@@ -120,7 +120,8 @@ bool IsEnforcing() {
+     if (ALLOW_PERMISSIVE_SELINUX) {
+         return StatusFromProperty() == SELINUX_ENFORCING;
+     }
+-    return true;
++    // Honor an explicit androidboot.selinux=permissive even on user builds.
++    return StatusFromProperty() != SELINUX_PERMISSIVE;
+ }
+ 
+ bool ReadFirstLine(const char* file, std::string* line) {
+-- 
+2.56.1
+
