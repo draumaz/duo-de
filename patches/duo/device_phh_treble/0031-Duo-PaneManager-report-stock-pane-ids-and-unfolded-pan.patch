@@ -1,0 +1,58 @@
+From 0110e39e7cf3a234b41197956a32d977b53bd411 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Mon, 14 Dec 2026 21:39:35 -0800
+Subject: [PATCH] Duo: PaneManager: report stock pane ids and unfolded panes
+ for Surface Camera
+
+Surface Camera's PaneManagerUtil indexes paneStates[2] when the device is unfolded and compares pane ids with the stock Microsoft LayoutManager ids (10001 left, 10002 right, 10003 spanned). The clean-room PaneManager returned two states with ids 0/1, so the camera threw ArrayIndexOutOfBoundsException before calling onPaneManagerCallBack(true), which left StateMachine with isPaneManagerValidParameter=false and never called openCamera (black preview). Return the stock 3-pane array when unfolded and a single PANE_ID_LEFT state when folded.
+---
+ .../device/layoutmanager/PaneManager.java     | 26 ++++++++++++++-----
+ 1 file changed, 20 insertions(+), 6 deletions(-)
+
+diff --git a/surface-sdk/java/com/microsoft/device/layoutmanager/PaneManager.java b/surface-sdk/java/com/microsoft/device/layoutmanager/PaneManager.java
+index e2aa9eb..a47c3c0 100644
+--- a/surface-sdk/java/com/microsoft/device/layoutmanager/PaneManager.java
++++ b/surface-sdk/java/com/microsoft/device/layoutmanager/PaneManager.java
+@@ -133,9 +133,16 @@ public final class PaneManager {
+         }
+     }
+ 
++    // Stock Microsoft LayoutManager pane ids. Surface Camera compares against them and expects 1 pane state
++    // when the device is folded and 3 pane states (left, right, spanned) when unfolded.
++    private static final int PANE_ID_LEFT = 10001;
++    private static final int PANE_ID_RIGHT = 10002;
++    private static final int PANE_ID_SPANNED = 10003;
++
+     /**
+-     * Pane 0 is the left screen, pane 1 the right one, in the natural (wide) orientation. A display as wide as both screens
+-     * means the content spans both panes; a display one screen wide means a single pane, the left one.
++     * In the natural (wide) orientation the display is either a single panel (folded) or both panels spanning
++     * the hinge (unfolded). Unfolded reports left/right/spanned like the stock LayoutManager; folded reports the
++     * single active pane.
+      */
+     private PaneState[] currentPaneStates() {
+         final String device = Build.DEVICE == null ? "" : Build.DEVICE.toLowerCase();
+@@ -154,9 +161,16 @@ public final class PaneManager {
+             }
+         } catch (RuntimeException ignored) {
+         }
+-        final boolean spanned = longSide > panel;
+-        final PaneState left = new PaneState(0, new Rect(0, 0, panel, height), true, true);
+-        final PaneState right = new PaneState(1, new Rect(panel + hinge, 0, 2 * panel + hinge, height), false, spanned);
+-        return new PaneState[] {left, right};
++        final int fullWidth = 2 * panel + hinge;
++        final Rect leftRect = new Rect(0, 0, panel, height);
++        final Rect rightRect = new Rect(panel + hinge, 0, fullWidth, height);
++        if (longSide <= panel) {
++            final PaneState active = new PaneState(PANE_ID_LEFT, leftRect, true, true);
++            return new PaneState[] {active};
++        }
++        final PaneState left = new PaneState(PANE_ID_LEFT, leftRect, false, true);
++        final PaneState right = new PaneState(PANE_ID_RIGHT, rightRect, false, true);
++        final PaneState spanned = new PaneState(PANE_ID_SPANNED, new Rect(0, 0, fullWidth, height), true, true);
++        return new PaneState[] {left, right, spanned};
+     }
+ }
+-- 
+2.56.1
+
