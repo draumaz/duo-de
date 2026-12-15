@@ -1,0 +1,35 @@
+From 7e2718199d182cc6ebcf480d4f55362358739633 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 15 Dec 2026 07:34:51 -0800
+Subject: [PATCH] Duo: fix legacy shared-storage directory permissions
+
+Directories left behind by legacy native storage/sdcardfs (e.g. DCIM/Camera mode 02700, owner media_rw) are not traversable by MediaProvider's FUSE daemon, which only has group media_rw access. This makes camera photo/video saves fail with EACCES/ENOENT and leaves MediaRecorder's surface unconfigured. Add a root early-boot pass in phh-on-data.sh to add group access to such media_rw entries before the framework starts.
+---
+ phh-on-data.sh | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/phh-on-data.sh b/phh-on-data.sh
+index 708d050..9c22a37 100644
+--- a/phh-on-data.sh
++++ b/phh-on-data.sh
+@@ -14,6 +14,17 @@ if getprop persist.sys.phh.caf.media_profile |grep -q true;then
+ fi
+ 
+ 
++# Public media directories created by older native-storage/sdcardfs stacks can
++# be owned by media_rw with the group bits unset (e.g. DCIM/Camera mode 02700).
++# MediaProvider's FUSE daemon only has group media_rw access to the lower
++# filesystem, so it cannot create files there when /data is shared across
++# Android versions. Fix those entries while we are root before the framework
++# starts and MediaProvider opens the volume.
++if [ -d /data/media/0 ]; then
++    find /data/media/0 -xdev -group media_rw -type d ! -perm -0070 -exec chmod g+rwx {} + 2>/dev/null
++    find /data/media/0 -xdev -group media_rw -type f ! -perm -0060 -exec chmod g+rw {} + 2>/dev/null
++fi
++
+ minijailSrc=/system/system_ext/apex/com.android.vndk.v28/lib/libminijail.so
+ minijailSrc64=/system/system_ext/apex/com.android.vndk.v28/lib64/libminijail.so
+ if [ "$vndk" = 27 ];then
+-- 
+2.56.1
+
