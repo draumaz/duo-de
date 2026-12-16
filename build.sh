@@ -89,6 +89,17 @@ stageWifiModule() {
     fi
 }
 
+stageBootImage() {
+    local src="$SCRIPT_DIR/prebuilts/boot/5.4/boot.img"
+    local dst_dir="$PWD/vendor/surface/prebuilts/boot/5.4"
+    if [ -f "$src" ] && [ -d "$PWD/vendor/surface" ]; then
+        mkdir -p "$dst_dir"
+        cp -f "$src" "$dst_dir/boot.img"
+        (cd "$dst_dir" && sha256sum -b boot.img > boot.img.sha256)
+        echo "--> Staged 5.4 boot image: $(sha256sum "$dst_dir/boot.img" | awk '{print $1}')"
+    fi
+}
+
 unpackGmsApex() {
     local gmsApex="vendor/gapps/common/proprietary/product/apex/com.google.android.gmssystem.prodvic.apex"
     local gmsOut="vendor/gapps/common/proprietary/product"
@@ -108,6 +119,7 @@ setupEnv() {
     echo "--> Setting up build environment"
     mkdir -p $BUILD_DIR
     stageWifiModule
+    stageBootImage
     unpackGmsApex
     source build/envsetup.sh
     source build/core/build_id.mk

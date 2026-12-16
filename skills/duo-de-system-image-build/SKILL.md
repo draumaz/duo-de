@@ -85,11 +85,15 @@ bash "$DUODE/patch.sh" "$DUODE" duo
 
 If any patch fails, stop and report the exact project and patch; never `git am --skip` silently.
 
-Stage the matched 5.4 qcacld WLAN module from the tracked `duo-de` prebuilt (a fresh
-sync/`git clean` removes the untracked AOSP copy):
+Stage the matched 5.4 qcacld WLAN module and the 5.4 boot image from the tracked
+`duo-de` prebuilts (a fresh sync/`git clean` removes the untracked AOSP copies).
+The boot image is embedded in the system image and installed to the active
+`boot` partition on first boot, so flashing the system image alone switches the
+Surface Duo 1 to the 5.4 kernel:
 
 ```bash
 bash "$DUODE/skills/duo-de-system-image-build/scripts/stage-wifi-module.sh" "$AOSP" "$DUODE"
+bash "$DUODE/skills/duo-de-system-image-build/scripts/stage-boot-image.sh" "$AOSP" "$DUODE"
 ```
 
 ## Step 3 — Unpack GMS APEX for 4.14 Kernel (GApps builds only)
@@ -198,6 +202,14 @@ fastboot -s "$S" flash system "$OUTIMG"   # ~2 min (17 sparse chunks); auto-resi
 fastboot -s "$S" reboot
 ```
 
+On Surface Duo 1 (`ro.hardware=surfaceduo`) the system image contains the matched 5.4
+boot image at `/system/etc/duo/boot.img`. On first boot after flashing, `rw-system.sh`
+writes it to the active `boot<slot>` partition when needed, records the installed
+SHA-256 in `/metadata/duo_boot_sha256`, and triggers one automatic reboot into the
+5.4 kernel. No separate `fastboot flash boot_a` step is required. Once installed,
+the marker is preserved so a manually flashed stock 4.14 boot image is not
+overwritten.
+
 - `Invalid sparse file format at header magic` is normal for raw ext4 `system.img`.
 - On A/B devices, `getvar partition-size:system_a` requires the slot suffix (`_a`/`_b`) and only works in `fastbootd`.
 - Clean flash (only with explicit double confirmation): `fastboot -s "$S" -w` in bootloader, then `reboot fastboot`, `flash system`, `reboot`.
@@ -277,5 +289,6 @@ sha256sum -b "$OUTIMG.xz" > "$OUTIMG.xz.sha256"
 
 - `scripts/unpack-gms.sh AOSP [DUODE]` — extract GMS APK from EROFS APEX into `DuoGmsCoreVic` (idempotent).
 - `scripts/stage-wifi-module.sh AOSP [DUODE]` — stage the tracked matched 5.4 `qca_cld3_wlan.ko` into `vendor/surface/prebuilts/modules/` (SHA-256 verified).
+- `scripts/stage-boot-image.sh AOSP [DUODE]` — stage the tracked 5.4 boot image into `vendor/surface/prebuilts/boot/5.4/` (SHA-256 verified); it is packed into `/system/etc/duo/boot.img` and installed to `boot<slot>` by `rw-system.sh` on first boot.
 - `scripts/build-image.sh AOSP [fast|clean]` — export JDK 25 + toolchain env, then run either a fast `siso ninja` incremental build (`fast`), a cleaned product rebuild (`clean`), or a full `lunch` + `m -j4 systemimage`.
 - `scripts/verify-image.sh AOSP [IMAGE_PATH]` — verify image size, `build.prop`, SystemUI & Launcher3QuickStep platform signer, 4.14/API-30 boot invariants, GMS APK hash, and APEX/RRO state. Prints `IMAGE_OK`.

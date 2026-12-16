@@ -1,0 +1,89 @@
+From 69a54048304ea492778582a758572ed415ce293a Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 15 Dec 2026 19:48:05 -0800
+Subject: [PATCH] Duo: install 5.4 boot image from system image on first boot
+
+---
+ rw-system.sh | 66 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 66 insertions(+)
+
+diff --git a/rw-system.sh b/rw-system.sh
+index 328850b..d13b27f 100644
+--- a/rw-system.sh
++++ b/rw-system.sh
+@@ -17,6 +17,72 @@ if [ -d "/system/etc/modules/$duo_kver" ] && [ -d /vendor/lib/modules ]; then
+     mount -o bind "/system/etc/modules/$duo_kver" /vendor/lib/modules
+ fi
+ 
++# Surface Duo 1: install the matched 5.4 kernel from the system image into the
++# active boot partition on first boot. Once the target boot image is applied,
++# record its hash so a manually flashed boot image (e.g. stock 4.14 fallback or
++# a custom kernel) is not overwritten on subsequent boots.
++duo_boot_img="/system/etc/duo/boot.img"
++if [ "$(getprop ro.hardware)" = "surfaceduo" ] && [ -f "$duo_boot_img" ]; then
++    duo_boot_sha="$(awk '{print $1}' /system/etc/duo/boot.sha256 2>/dev/null)"
++    [ -n "$duo_boot_sha" ] || duo_boot_sha="$(sha256sum "$duo_boot_img" 2>/dev/null | awk '{print $1}')"
++    duo_boot_state=""
++    for duo_dir in /metadata /data/misc; do
++        if [ -d "$duo_dir" ] && (touch "$duo_dir/.duo_boot_probe" && rm -f "$duo_dir/.duo_boot_probe") 2>/dev/null; then
++            duo_boot_state="$duo_dir/duo_boot_sha256"
++            break
++        fi
++    done
++    if [ -n "$duo_boot_sha" ] && { [ -z "$duo_boot_state" ] || [ ! -f "$duo_boot_state" ] || [ "$(cat "$duo_boot_state" 2>/dev/null)" != "$duo_boot_sha" ]; }; then
++        duo_slot="$(getprop ro.boot.slot_suffix)"
++        duo_boot_part=""
++        if [ -n "$duo_slot" ]; then
++            for duo_base in /dev/block/by-name /dev/block/bootdevice/by-name; do
++                if [ -e "$duo_base/boot${duo_slot}" ]; then
++                    duo_boot_part="$duo_base/boot${duo_slot}"
++                    break
++                elif [ -e "$duo_base/kernel${duo_slot}" ]; then
++                    duo_boot_part="$duo_base/kernel${duo_slot}"
++                    break
++                fi
++            done
++            if [ -z "$duo_boot_part" ]; then
++                duo_boot_part="$(find /dev/block -type l -iname "boot${duo_slot}" 2>/dev/null | grep by-name | head -n 1)"
++                [ -z "$duo_boot_part" ] && duo_boot_part="$(find /dev/block -type l -iname "kernel${duo_slot}" 2>/dev/null | grep by-name | head -n 1)"
++            fi
++        fi
++        if [ -n "$duo_boot_part" ] && [ -e "$duo_boot_part" ]; then
++            duo_boot_size="$(wc -c < "$duo_boot_img" 2>/dev/null | tr -d ' ')"
++            case "$duo_boot_size" in
++                ''|*[!0-9]*) duo_boot_size=0 ;;
++            esac
++            if [ "$duo_boot_size" -gt 0 ]; then
++                duo_boot_blocks=$(( (duo_boot_size + 4095) / 4096 ))
++                duo_part_sha="$(dd if="$duo_boot_part" bs=4096 count="$duo_boot_blocks" 2>/dev/null | head -c "$duo_boot_size" | sha256sum | awk '{print $1}')"
++                if [ "$duo_part_sha" != "$duo_boot_sha" ]; then
++                    if dd if="$duo_boot_img" of="$duo_boot_part" bs=4096 2>/dev/null; then
++                        sync
++                        duo_part_sha="$(dd if="$duo_boot_part" bs=4096 count="$duo_boot_blocks" 2>/dev/null | head -c "$duo_boot_size" | sha256sum | awk '{print $1}')"
++                        if [ "$duo_part_sha" = "$duo_boot_sha" ]; then
++                            [ -n "$duo_boot_state" ] && echo "$duo_boot_sha" > "$duo_boot_state"
++                            sync
++                            echo "duo_boot: installed 5.4 boot image to $duo_boot_part; rebooting" > /dev/kmsg 2>/dev/null
++                            setprop sys.powerctl reboot
++                            exit 0
++                        else
++                            echo "duo_boot: boot image verification failed on $duo_boot_part" > /dev/kmsg 2>/dev/null
++                        fi
++                    else
++                        echo "duo_boot: failed to write $duo_boot_part" > /dev/kmsg 2>/dev/null
++                    fi
++                elif [ -n "$duo_boot_state" ]; then
++                    echo "$duo_boot_sha" > "$duo_boot_state"
++                    sync
++                fi
++            fi
++        fi
++    fi
++fi
++
+ if [ -f /cache/phh-adb ];then
+     setprop ctl.stop adbd
+     setprop ctl.stop adbd_apex
+-- 
+2.56.1
+

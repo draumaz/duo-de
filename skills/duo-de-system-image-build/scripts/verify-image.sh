@@ -107,6 +107,16 @@ else
     echo "DuoNavHandles RRO: absent"
 fi
 
+# 6. Embedded 5.4 boot image (auto-installed to boot<slot> on first boot)
+EXPECTED_BOOT=5ee04c04a28011f180c172b18c141a21754a1ec282f2b4e17b9baf825b06f56b
+debugfs -R "dump /system/etc/duo/boot.img $tmp/duo_boot.img" "$IMG" 2>/dev/null || true
+[ -s "$tmp/duo_boot.img" ] || fail "embedded 5.4 boot image missing at /system/etc/duo/boot.img"
+BOOT_SHA="$(sha256sum "$tmp/duo_boot.img" | awk '{print $1}')"
+echo "Embedded 5.4 boot image: $BOOT_SHA"
+[ "$BOOT_SHA" = "$EXPECTED_BOOT" ] || fail "embedded boot image hash mismatch"
+debugfs -R "cat /system/etc/duo/boot.sha256" "$IMG" 2>/dev/null | grep -q "$EXPECTED_BOOT" \
+    || fail "embedded boot.sha256 missing or mismatched"
+
 # Informational: stock app handle size in the SystemUI resources.
 "$AAPT2" dump resources "$tmp/SystemUI.apk" 2>/dev/null \
     | grep -A1 -E 'dimen/app_handle_(width|height)' | head -4 || true

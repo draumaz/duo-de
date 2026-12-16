@@ -1,0 +1,24 @@
+From 702314918a55e746561f826922255e442cde06d5 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 15 Dec 2026 19:48:12 -0800
+Subject: [PATCH] Duo: package 5.4 boot image in system image
+
+---
+ config.mk | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/config.mk b/config.mk
+index f8def29..cbffffa 100644
+--- a/config.mk
++++ b/config.mk
+@@ -4,3 +4,7 @@ PRODUCT_PACKAGES += \
+ 
+ PRODUCT_COPY_FILES += \
+     vendor/surface/prebuilts/modules/5.4.302-duo-de-5.4+/qca_cld3_wlan.ko:$(TARGET_COPY_OUT_SYSTEM)/etc/modules/5.4.302-duo-de-5.4+/qca_cld3_wlan.ko
++
++PRODUCT_COPY_FILES += \
++    vendor/surface/prebuilts/boot/5.4/boot.img:$(TARGET_COPY_OUT_SYSTEM)/etc/duo/boot.img \
++    vendor/surface/prebuilts/boot/5.4/boot.img.sha256:$(TARGET_COPY_OUT_SYSTEM)/etc/duo/boot.sha256
+-- 
+2.56.1
+
