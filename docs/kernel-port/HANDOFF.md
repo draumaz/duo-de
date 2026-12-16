@@ -51,7 +51,10 @@ packaging, root causes, and remaining work. **Read this first.**
   (FOLDED) as `PROPERTY_FOLDABLE_DISPLAY_CONFIGURATION_OUTER_PRIMARY` so
   WindowManager creates its FoldController under device_state_property_migration.
   `platform_packages_apps_Settings/0005` sends Settings -> System -> System
-  updates directly to `me.phh.treble.app/.UpdaterActivity`.
+  updates directly to `me.phh.treble.app/.UpdaterActivity`. Hardware-verified on
+  the flashed `ad9360ab...` image (2026-12-16): Settings opens UpdaterActivity
+  directly, rotation stays locked while folding shut, and side-of-finger touch
+  works.
 - Kernel build must use the exact clang toolchain, `nice -n 10`, `-j4`,
   `HOSTCFLAGS="-DOPENSSL_IS_BORINGSSL"`.
 - Kernel working tree is **clean** (no remaining debug hacks). The old
