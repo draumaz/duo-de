@@ -85,6 +85,13 @@ bash "$DUODE/patch.sh" "$DUODE" duo
 
 If any patch fails, stop and report the exact project and patch; never `git am --skip` silently.
 
+Stage the matched 5.4 qcacld WLAN module from the tracked `duo-de` prebuilt (a fresh
+sync/`git clean` removes the untracked AOSP copy):
+
+```bash
+bash "$DUODE/skills/duo-de-system-image-build/scripts/stage-wifi-module.sh" "$AOSP" "$DUODE"
+```
+
 ## Step 3 — Unpack GMS APEX for 4.14 Kernel (GApps builds only)
 
 Surface Duo's 4.14 kernel has **no EROFS support**, so `com.google.android.gmssystem.prodvic.apex` fails to mount in `apexd` (`No such device`), leaving GMS unprivileged and crashing with `INTERACT_ACROSS_USERS`.
@@ -269,5 +276,6 @@ sha256sum -b "$OUTIMG.xz" > "$OUTIMG.xz.sha256"
 ## Helper Scripts
 
 - `scripts/unpack-gms.sh AOSP [DUODE]` — extract GMS APK from EROFS APEX into `DuoGmsCoreVic` (idempotent).
+- `scripts/stage-wifi-module.sh AOSP [DUODE]` — stage the tracked matched 5.4 `qca_cld3_wlan.ko` into `vendor/surface/prebuilts/modules/` (SHA-256 verified).
 - `scripts/build-image.sh AOSP [fast|clean]` — export JDK 25 + toolchain env, then run either a fast `siso ninja` incremental build (`fast`), a cleaned product rebuild (`clean`), or a full `lunch` + `m -j4 systemimage`.
 - `scripts/verify-image.sh AOSP [IMAGE_PATH]` — verify image size, `build.prop`, SystemUI & Launcher3QuickStep platform signer, 4.14/API-30 boot invariants, GMS APK hash, and APEX/RRO state. Prints `IMAGE_OK`.

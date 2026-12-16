@@ -1,0 +1,52 @@
+From ed49db5a59e24ed2998e3e1edb4e0de506d82724 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Sun, 13 Dec 2026 06:09:45 -0800
+Subject: [PATCH] Reapply "GApps: install standalone GMS for the 4.14 Duo
+ kernel"
+
+This reverts commit 485b972c8598bd33d08b0b3d40975f020f0256df.
+---
+ common/common-vendor.mk                        |  2 +-
+ common/proprietary/product/priv-app/Android.bp | 16 ++++++++++++++++
+ 2 files changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/common/common-vendor.mk b/common/common-vendor.mk
+index 8493421..ecc2f87 100644
+--- a/common/common-vendor.mk
++++ b/common/common-vendor.mk
+@@ -83,7 +83,7 @@ PRODUCT_PACKAGES += \
+     privapp_permissions_google_se
+ 
+ PRODUCT_PACKAGES += \
+-    com.google.android.gmssystem.prodvic \
++    DuoGmsCoreVic \
+     allowed_apex_com.google.android.gmssystem.xml
+ 
+ include vendor/gapps/common/gapps.mk
+diff --git a/common/proprietary/product/priv-app/Android.bp b/common/proprietary/product/priv-app/Android.bp
+index 6d302e2..3ce968f 100644
+--- a/common/proprietary/product/priv-app/Android.bp
++++ b/common/proprietary/product/priv-app/Android.bp
+@@ -201,3 +201,19 @@ android_app_import {
+     privileged: true,
+     product_specific: true,
+ }
++
++// Standalone GMS for the 4.14 Duo kernel. The gmssystem APEX payload is EROFS, which the
++// Duo kernel cannot mount, so install the bundled GMS APK as a conventional privileged
++// product app. Package name remains com.google.android.gms.
++android_app_import {
++    name: "DuoGmsCoreVic",
++    owner: "google",
++    apk: "DuoGmsCoreVic/PrebuiltGmsCoreVic.apk",
++    presigned: true,
++    preprocessed: true,
++    dex_preopt: {
++        enabled: false,
++    },
++    privileged: true,
++    product_specific: true,
++}
+-- 
+2.56.1
+
