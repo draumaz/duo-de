@@ -505,3 +505,28 @@ module install; `34c5b95` density 320; `ba29d72` module bind-mount.
   reporting real temperatures, brightness slider user-confirmed reaching
   100%, full-res screenrecord fix verified 28/28 attempts with 0 firmware
   errors.
+
+### Folded-left Surface Camera viewfinder fix (2026-12-15)
+- Clean-room `PaneManager.currentPaneStates()` detected folded mode with
+  `Math.max(widthPixels, heightPixels) <= panel`; folded displays are forced to
+  `1350x1800`, so max `1800 > 1350` returned 3 unfolded pane states. Surface
+  Camera `PaneManagerUtil` then set `isSwitchFront=true` and opened camera id 1
+  with mirrored preview semantics on the folded-left panel even though saved
+  photos were oriented correctly.
+- AOSP `device/phh/treble` commit `cc92a2f` / exported patch
+  `duo-de/patches/duo/device_phh_treble/0039-Duo-fix-PaneManager-folded-detection-and-active-panel.patch`
+  switches folded detection to the short side (`min(width,height) <= panel`),
+  reports one folded pane with stock id/rect selected from
+  `Settings.Global duo_display_composition` (`0`=left `10001`, `1`=right
+  `10002`), and observes `duo_display_composition` so live panel changes notify
+  Surface Camera. Unfolded still returns the 3-pane stock array.
+- Rebuilt `system.img` sha256 `c6066d10efd992498a135eb414b4880a6f56b77e60f86a324f900b6ab1e91056`, `.img.xz` sha256 `9ed25c9fd235721039fd24e818b5f7cec0a1ada1a83247b44206ceb027d4e08f`;
+  `verify-image.sh` `IMAGE_OK`; dirty-flashed `system_a` via fastbootd with
+  `/data` preserved. Live folded-left check (`duo_display_composition=0`,
+  override `1350x1800`): `PaneManagerUtil init paneStates size: 1`,
+  `PaneState{id=10001, taskPane=Rect(0, 0 - 1350, 1800), inFocus=true,
+  occupied=true}`, `StateMachine setIsSwitchFront isSwitchFront = false`,
+  `CameraController openCamera cameraId : 0`. Device
+  `com.microsoft.device-private.jar` sha256
+  `d31abb42b8544c14935d5a5ecdaf473ec85fca7207a7ca906969ce97ed6954f1` matches
+  the built image. Folded-right/unfolded not physically retested in this pass.

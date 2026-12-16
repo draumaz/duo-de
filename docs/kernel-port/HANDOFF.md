@@ -1,6 +1,6 @@
 # Surface Duo 1 (surfaceduo, DV_B) Linux 5.4.302 Port — Distilled Handoff
 
-_Last updated: 2026-12-15 ~18:55 PST_
+_Last updated: 2026-12-15 ~21:30 PST_
 
 This file is the quick-reference distillation of the whole port session. Deeper
 history is in `PORT_HISTORY.md` (chronological porting log); this file is the
@@ -18,12 +18,12 @@ packaging, root causes, and remaining work. **Read this first.**
   via **fastbootd** (`adb reboot fastboot` -> `fastboot flash ...`); direct
   bootloader-mode `fastboot flash boot_a` fails (`Device Error`) and wedges
   fastboot. NEVER flash `dtbo_a` or run `fastboot -w`.
-- **Release state:** `dev-17` and `main-17` are both at `405103d` plus the tracked
-  `docs/` commit (5.4 kernel bundled in system image + auto-installed on first
-  boot, hardware-verified), tagged `v2026.12.15`,
-  pushed to `origin` only; GitHub release `v2026.12.15` updated with the
-  rebuilt `.img.xz` + `.img.xz.sha256`. Never push to `upstream`
-  (`Archfx/duo-de`). `dev-17-kernel` was merged and deleted.
+- **Release state:** `dev-17` and `main-17` are at the same release HEAD
+  (5.4 kernel bundled in system image + auto-installed on first boot, plus the
+  folded-left Surface Camera PaneManager fix; `device_phh_treble` `cc92a2f`,
+  patch `0039`), tagged `v2026.12.15`, pushed to `origin` only; GitHub release
+  `v2026.12.15` re-rolled with the new `.img.xz` + `.img.xz.sha256`. Never
+  push to `upstream` (`Archfx/duo-de`). `dev-17-kernel` was merged and deleted.
 - Kernel build must use the exact clang toolchain, `nice -n 10`, `-j4`,
   `HOSTCFLAGS="-DOPENSSL_IS_BORINGSSL"`.
 - Kernel working tree is **clean** (no remaining debug hacks). The old
@@ -52,9 +52,11 @@ packaging, root causes, and remaining work. **Read this first.**
   - **current HEAD: `2f72bb9ce`** (pushed to `duo/duo-5.4`, clean tree)
 - Stock 4.14 reference tree: `<workspace>/kernel_microsoft_surfaceduo`
 - ROM build system: `<workspace>/duo-de` (`dev-17`/`main-17` at
-  HEAD **`5b8a9b3`**, tag `v2026.12.15`, pushed to `origin`; release published).
+  release HEAD, tag `v2026.12.15`, pushed to `origin`; release re-rolled).
   Linked AOSP source repo `aosp/device/phh/treble` also has local commits
-  `8051056` (remove 320dpi default) and `e94d78d` (fix touch boost script).
+  `8051056` (remove 320dpi default), `e94d78d` (fix touch boost script),
+  `69a5404` (bundle 5.4 boot image + auto-install), and `cc92a2f`
+  (PaneManager folded-left camera fix, patch `0039`).
   `vendor/gapps` reconciled to base + patches 0001–0005 (`32a1832`, APK from
   APEX extraction); `vendor/surface` config matches patches 0001/0002.
 - AOSP tree: `<workspace>/aosp`
@@ -68,13 +70,14 @@ packaging, root causes, and remaining work. **Read this first.**
   `.pre_mic.img`, etc.)
 - `/tmp/live_54_rd.cpio.gz` ramdisk still present on host for repacks.
 - Current system image: `<workspace>/duo-de/builds/aosp-arm64-ab-gapps-17.0-20261215.img`
-  sha256 `6641e7e1104011472a547952f8e6c64ce4284ba0d75fb412ec16b1134687e50d`
-  (rebuilt 2026-12-15 20:09, `verify-image.sh` `IMAGE_OK`; embeds the 5.4 boot
-  image at `/system/etc/duo/boot.img`; `.img.xz` sha256
-  `65540205e564db2247fb47f9662ba53981dbaf56573049a5455e1d699dd2739a`,
-  uploaded to release `v2026.12.15`; flashed persistently to `system_a` via
-  fastbootd; dirty-flash stock-4.14 -> auto-install -> 5.4 hardware test
-  passed with `/data` preserved). Previous system backups:
+  sha256 `c6066d10efd992498a135eb414b4880a6f56b77e60f86a324f900b6ab1e91056`
+  (rebuilt 2026-12-15 21:16 with the PaneManager folded-left camera fix,
+  `verify-image.sh` `IMAGE_OK`; embeds the 5.4 boot image at
+  `/system/etc/duo/boot.img`; `.img.xz` sha256
+  `9ed25c9fd235721039fd24e818b5f7cec0a1ada1a83247b44206ceb027d4e08f`, uploaded to release `v2026.12.15`; dirty-flashed to `system_a` via
+  fastbootd with `/data` preserved). The earlier auto-install test (`6641e7e1...`
+  + temporary stock boot -> 5.4, `/data` preserved) also passed. Previous
+  system backups:
   `system_54_pre_flashlight.img` (`7bdc7eae...`),
   `system_54_pre_selinux.img` (`c46cfe2d...`).
 - Ramdisk for repack: `/tmp/live_54_rd.cpio.gz`
@@ -221,7 +224,7 @@ boot.
 
 ---
 
-## 2. Current Verified State (final live boot: clean `2f72bb9ce` + system `6641e7e1`, 5.4 auto-install verified)
+## 2. Current Verified State (final live boot: clean `2f72bb9ce` + system `c6066d10`, 5.4 auto-install + folded-left camera fix verified)
 
 - **Volume Up button fixed (verified live)**: `spmi-gpio` `volume_up` IRQ
   (`spmi-gpio` hwirq 5, apid 262/ppid 0xc5) now fires reliably. Root cause:
@@ -342,7 +345,24 @@ boot.
   `HFI_EVENT_SYS_ERROR`; camera HEVC video and H.264 playback sanity passed.
   See `PORT_HISTORY.md` §13.
 - **5.4 kernel auto-install from system image (verified on hardware):** the ROM now embeds the 5.4 boot image at `/system/etc/duo/boot.img` (+ `.sha256`) via `vendor_surface` patch 0003 and `rw-system.sh` (device_phh patch 0038). On first boot after flashing the system image, `rw-system.sh` checks `/metadata/duo_boot_sha256` vs the embedded boot image; if `boot<slot>` differs, it writes the boot image (SHA-verified), records the marker, and triggers one reboot (`setprop sys.powerctl reboot`). Flashing only the system image therefore installs the 5.4 kernel by default; once the marker matches, a manually flashed stock 4.14/custom boot is preserved. Prebuilt at `duo-de/prebuilts/boot/5.4/boot.img` (sha256 `5ee04c04...`) staged by `stage-boot-image.sh` and `build.sh`.
-  **Hardware test passed (2026-12-15 ~20:34 PST, data preserved):** dirty-flashed new `system.img` + temporary `stock_boot_a.img` via fastbootd (no wipe) and rebooted; stock 4.14 ran `rw-system.sh`, wrote the embedded 5.4 boot to `boot_a`, created root-owned 65-byte `/metadata/duo_boot_sha256`, rebooted automatically, and ADB came up on `5.4.302-duo-de-5.4+ #132` in ~74s (`sys.boot_completed=1`, build date `Wed Dec 16 03:49:48 UTC 2026`, new boot_id). `/data` intact before/after: identical `/sdcard` layout, `34` third-party packages + same package-list sha256, same `android_id`, `142M`/5 files in `DCIM/Camera`, same GMS codePath. Current device state: `boot_a` 5.4 final + `system_a` `6641e7e1...`.
+  **Hardware test passed (2026-12-15 ~20:34 PST, data preserved):** dirty-flashed new `system.img` + temporary `stock_boot_a.img` via fastbootd (no wipe) and rebooted; stock 4.14 ran `rw-system.sh`, wrote the embedded 5.4 boot to `boot_a`, created root-owned 65-byte `/metadata/duo_boot_sha256`, rebooted automatically, and ADB came up on `5.4.302-duo-de-5.4+ #132` in ~74s (`sys.boot_completed=1`, build date `Wed Dec 16 03:49:48 UTC 2026`, new boot_id). `/data` intact before/after: identical `/sdcard` layout, `34` third-party packages + same package-list sha256, same `android_id`, `142M`/5 files in `DCIM/Camera`, same GMS codePath. Current device state: `boot_a` 5.4 final + `system_a` `c6066d10...` (folded-left camera PaneManager fix).
+- **Folded-left Surface Camera viewfinder fixed (verified live):** the clean-room
+  `PaneManager` previously tested `max(widthPixels, heightPixels) <= panel`;
+  folded displays are forced to `1350x1800`, so max `1800 > 1350` made it
+  report 3 unfolded panes and Surface Camera opened front/mirrored preview
+  semantics. AOSP `device/phh/treble` commit `cc92a2f` / patch `0039` uses the
+  short side (`min(widthPixels, heightPixels) <= panel`), returns a single
+  folded pane `10001`/`10002` chosen from `Settings.Global duo_display_composition`
+  (`0`=left, `1`=right), and adds a `ContentObserver` on that setting so live
+  folded panel changes trigger pane callbacks. Unfolded behavior keeps the
+  stock 3-pane array. Built `system.img` `c6066d10...` was dirty-flashed to
+  `system_a` via fastbootd with `/data` preserved; live folded-left check
+  (`duo_display_composition=0`, override `1350x1800`): `paneStates size: 1`,
+  `PaneState{id=10001, taskPane=Rect(0, 0 - 1350, 1800), inFocus=true,
+  occupied=true}`, `isSwitchFront = false`, `openCamera cameraId : 0`; device
+  `com.microsoft.device-private.jar` sha256
+  `d31abb42b8544c14935d5a5ecdaf473ec85fca7207a7ca906969ce97ed6954f1` matches
+  the image. Folded-right/unfolded were not physically retested this pass.
 - **Final live boot verified**: `uname -r=5.4.302-duo-de-5.4+`,
   `sys.boot_completed=1`, `getenforce=Permissive`, `ro.sf.lcd_density=400`,
   `wm density` physical 400/no override, `wm size` 2784x1800 physical with
@@ -830,13 +850,17 @@ drop bogus `wsa-codec.1..4` entries, and set
    current is ~-200 mA.
 4. **Cleanup state:** kernel fixes pushed to `duo duo-5.4` (HEAD `2f72bb9ce`),
    ROM `dev-17`/`main-17` pushed to `origin` (HEAD `405103d` + tracked
-   `docs/` commit; tag `v2026.12.15`), clean kernel tree, release `v2026.12.15` updated with
-   `aosp-arm64-ab-gapps-17.0-20261215.img.xz` (sha256 `65540205...`) and
-   `.img.xz.sha256`; final system image `6641e7e1...` (embeds 5.4 boot image
-   and auto-installs it on first boot via `rw-system.sh`) and boot image
-   `5ee04c04...` flashed persistently via fastbootd; dirty-flash
-   stock-4.14 -> auto-install -> 5.4 hardware test passed with `/data`
-   preserved; wlan module hash `8e9de1bf...` unchanged and verified loaded.
+   `docs/` + camera fix commits; tag `v2026.12.15`), clean kernel tree,
+   release `v2026.12.15` re-rolled with
+   `aosp-arm64-ab-gapps-17.0-20261215.img.xz` (sha256 `__XZ_SHA...`) and
+   `.img.xz.sha256`; final system image `c6066d10...` (embeds 5.4 boot image
+   and auto-installs it on first boot via `rw-system.sh`; PaneManager
+   folded-left fix `0039`/`cc92a2f`) and boot image `5ee04c04...` flashed
+   persistently via fastbootd; dirty-flash stock-4.14 -> auto-install -> 5.4
+   hardware test passed with `/data` preserved, then the updated system image
+   was dirty-flashed preserving `/data` and folded-left Surface Camera logs
+   verified pane `10001`, `isSwitchFront=false`, `openCamera cameraId:0`;
+   wlan module hash `8e9de1bf...` unchanged and verified loaded.
    Temporary extra 16G swapfile `/mnt/external/swapfile-duo2` may remain
    active on host. Tracked docs live in `duo-de/docs/` (sanitized handoff,
    port history, release notes).

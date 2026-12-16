@@ -267,6 +267,7 @@ sha256sum -b "$OUTIMG.xz" > "$OUTIMG.xz.sha256"
   - `isLargeScreen` (`sw600dp`) cannot distinguish folded from unfolded (half panel is `900×675 dp`). Use `DuoPanelGeometry.mode(spec, w, h)` in framework/SystemUI and `DuoPanels.halves(w, h)` in Launcher3.
   - Duo 1 unfolded (`2784×1800`): left panel `[0..1350]`, hinge `[1350..1434]` (`84 px`), right panel `[1434..2784]`.
   - `Settings.Global["duo_display_composition"]` (`0`=Left, `1`=Right, `2`=Both) is published by `PostureProcessorService` for single-panel sensor handling (ALS pause & accelerometer Z-inversion).
+  - **Folded PaneManager detection:** `surface-sdk` `PaneManager` must use the short side (`min(width,height) <= panel`) to detect folded mode and choose folded left/right pane ids `10001`/`10002` from `duo_display_composition`; using `max(width,height)` treats folded `1350x1800` as unfolded and makes Surface Camera mirror the folded-left rear-camera preview.
 - **Avoid stale Xposed/Magisk modules**: If a feature has been ported natively into the ROM (e.g., `duo-de-taskbarallicons`, `cts-enabler`), disable the old module on-device or its hooks will double-apply.
 - **`wm size` override**: Reset any `display_size_forced` (`wm size reset`) before testing fold/span layouts.
 

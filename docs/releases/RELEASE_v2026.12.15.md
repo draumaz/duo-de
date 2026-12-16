@@ -12,6 +12,7 @@
   - **Quick Settings Flashlight tile:** Click now toggles the binary rear torch state (previously ignored when torch strength was binary).
   - **GPU Touch Boost on 5.4:** init service no longer exits on the missing KGSL `gpubw` sysfs node and no longer uses `getevent -q`; swipes/fingers raise GPU min/cur frequency on 5.4.
   - **Surface Camera PaneManager fix:** reports stock pane IDs and unfolded pane geometry so the Surface Camera app opens correctly.
+  - **Folded-left camera viewfinder fixed:** folded single-panel detection now uses the short display side (forced `1350x1800` / `1800x1350`) and selects the active left/right pane from `duo_display_composition`. Folded-left rear-camera preview is no longer mirrored while the folded-right selfie preview stays mirrored; visible preview orientation now matches the saved photo.
   - **Legacy media directory permissions:** fixed shared-storage directory permissions at boot for camera/photo/video saves.
 - **Stability / platform:**
   - **SLPI restart level:** set to `RELATED` instead of resetting the SoC on a fatal SLPI error.
@@ -46,5 +47,5 @@ This release embeds the 5.4 kernel boot image directly in the system image at `/
 3. **Clean flash (optional, wipes `/data`):** run `fastboot -w` in **bootloader** only when a clean flash is explicitly intended.
 
 ## Build Artifact Checksums
-- `aosp-arm64-ab-gapps-17.0-20261215.img`: `6641e7e1104011472a547952f8e6c64ce4284ba0d75fb412ec16b1134687e50d`
-- `aosp-arm64-ab-gapps-17.0-20261215.img.xz`: `65540205e564db2247fb47f9662ba53981dbaf56573049a5455e1d699dd2739a`
+- `aosp-arm64-ab-gapps-17.0-20261215.img`: `c6066d10efd992498a135eb414b4880a6f56b77e60f86a324f900b6ab1e91056`
+- `aosp-arm64-ab-gapps-17.0-20261215.img.xz`: `9ed25c9fd235721039fd24e818b5f7cec0a1ada1a83247b44206ceb027d4e08f`

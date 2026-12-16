@@ -1,0 +1,149 @@
+From cc92a2f31ef7ee31282f2c0766bcb672e81d0c1c Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 15 Dec 2026 20:59:56 -0800
+Subject: [PATCH] Duo: fix PaneManager folded detection and active panel for
+ Surface Camera
+
+---
+ .../device/layoutmanager/PaneManager.java     | 66 ++++++++++++++++---
+ 1 file changed, 57 insertions(+), 9 deletions(-)
+
+diff --git a/surface-sdk/java/com/microsoft/device/layoutmanager/PaneManager.java b/surface-sdk/java/com/microsoft/device/layoutmanager/PaneManager.java
+index a47c3c0..6f73e73 100644
+--- a/surface-sdk/java/com/microsoft/device/layoutmanager/PaneManager.java
++++ b/surface-sdk/java/com/microsoft/device/layoutmanager/PaneManager.java
+@@ -1,11 +1,14 @@
+ package com.microsoft.device.layoutmanager;
+ 
+ import android.content.Context;
++import android.database.ContentObserver;
+ import android.graphics.Rect;
+ import android.hardware.display.DisplayManager;
++import android.net.Uri;
+ import android.os.Build;
+ import android.os.Handler;
+ import android.os.Looper;
++import android.provider.Settings;
+ import android.view.Display;
+ import android.os.Parcel;
+ import android.os.Parcelable;
+@@ -78,10 +81,15 @@ public final class PaneManager {
+ 
+     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+ 
++    private static final String DUO_DISPLAY_COMPOSITION_SETTING = "duo_display_composition";
++    private static final int COMPOSITION_LEFT = 0;
++    private static final int COMPOSITION_RIGHT = 1;
++
+     private PaneStateChangeListener mListener;
+     private Context mContext;
+     private boolean mConnected;
+     private DisplayManager.DisplayListener mDisplayListener;
++    private ContentObserver mCompositionObserver;
+ 
+     public PaneManager() {
+     }
+@@ -109,6 +117,11 @@ public final class PaneManager {
+         return getPaneStates();
+     }
+ 
++    private void notifyPaneStateChange() {
++        final PaneStateChangeListener l = mListener;
++        if (l != null) MAIN.post(l::onPaneStateChange);
++    }
++
+     public void setOnPaneStateChangeListener(PaneStateChangeListener listener) {
+         mListener = listener;
+         if (mContext != null && mDisplayListener != null) {
+@@ -116,6 +129,13 @@ public final class PaneManager {
+             if (dm != null) dm.unregisterDisplayListener(mDisplayListener);
+             mDisplayListener = null;
+         }
++        if (mContext != null && mCompositionObserver != null) {
++            try {
++                mContext.getContentResolver().unregisterContentObserver(mCompositionObserver);
++            } catch (RuntimeException ignored) {
++            }
++            mCompositionObserver = null;
++        }
+         if (listener != null && mConnected && mContext != null) {
+             DisplayManager dm = mContext.getSystemService(DisplayManager.class);
+             if (dm == null) return;
+@@ -123,13 +143,28 @@ public final class PaneManager {
+                 @Override public void onDisplayAdded(int displayId) { }
+                 @Override public void onDisplayRemoved(int displayId) { }
+                 @Override public void onDisplayChanged(int displayId) {
+-                    if (displayId == Display.DEFAULT_DISPLAY) {
+-                        final PaneStateChangeListener l = mListener;
+-                        if (l != null) MAIN.post(l::onPaneStateChange);
+-                    }
++                    if (displayId == Display.DEFAULT_DISPLAY) notifyPaneStateChange();
+                 }
+             };
+             dm.registerDisplayListener(mDisplayListener, MAIN);
++            // Folded left/right panel changes keep the forced display size at
++            // 1350x1800 (Duo 1) / 1344x1892 (Duo 2); they do not always emit a
++            // display change, so also watch PostureProcessor's composition key.
++            mCompositionObserver = new ContentObserver(MAIN) {
++                @Override public void onChange(boolean selfChange) {
++                    notifyPaneStateChange();
++                }
++                @Override public void onChange(boolean selfChange, Uri uri) {
++                    notifyPaneStateChange();
++                }
++            };
++            try {
++                mContext.getContentResolver().registerContentObserver(
++                        Settings.Global.getUriFor(DUO_DISPLAY_COMPOSITION_SETTING),
++                        false, mCompositionObserver);
++            } catch (RuntimeException ignored) {
++                mCompositionObserver = null;
++            }
+         }
+     }
+ 
+@@ -150,23 +185,36 @@ public final class PaneManager {
+         if (device.equals("duo2")) { panel = 1344; hinge = 66; height = 1892; }
+         else if (device.equals("duo")) { panel = 1350; hinge = 84; height = 1800; }
+         else return new PaneState[0];
+-        int longSide = panel;
++        // In folded single-screen postures PostureProcessor forces the display
++        // size to panel x height (e.g. 1350x1800 or 1800x1350 on Duo 1), so the
++        // short side equals the panel width. The old max(width,height) check
++        // saw 1800 > 1350 and treated folded portrait/landscape as unfolded,
++        // making Surface Camera use front-camera mirroring for the left panel.
++        int shortSide = panel;
+         try {
+             DisplayManager dm = mContext.getSystemService(DisplayManager.class);
+             Display d = dm == null ? null : dm.getDisplay(Display.DEFAULT_DISPLAY);
+             if (d != null) {
+                 android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+                 d.getRealMetrics(m);
+-                longSide = Math.max(m.widthPixels, m.heightPixels);
++                shortSide = Math.min(m.widthPixels, m.heightPixels);
+             }
+         } catch (RuntimeException ignored) {
+         }
+         final int fullWidth = 2 * panel + hinge;
+         final Rect leftRect = new Rect(0, 0, panel, height);
+         final Rect rightRect = new Rect(panel + hinge, 0, fullWidth, height);
+-        if (longSide <= panel) {
+-            final PaneState active = new PaneState(PANE_ID_LEFT, leftRect, true, true);
+-            return new PaneState[] {active};
++        if (shortSide <= panel) {
++            int composition = 2;
++            try {
++                composition = Settings.Global.getInt(mContext.getContentResolver(),
++                        DUO_DISPLAY_COMPOSITION_SETTING, 2);
++            } catch (RuntimeException ignored) {
++            }
++            if (composition == COMPOSITION_RIGHT) {
++                return new PaneState[] {new PaneState(PANE_ID_RIGHT, rightRect, true, true)};
++            }
++            return new PaneState[] {new PaneState(PANE_ID_LEFT, leftRect, true, true)};
+         }
+         final PaneState left = new PaneState(PANE_ID_LEFT, leftRect, false, true);
+         final PaneState right = new PaneState(PANE_ID_RIGHT, rightRect, false, true);
+-- 
+2.56.1
+
