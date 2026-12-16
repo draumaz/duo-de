@@ -24,10 +24,9 @@ packaging, root causes, and remaining work. **Read this first.**
   patch `0039`), tagged `v2026.12.15`, pushed to `origin` only; GitHub release
   `v2026.12.15` re-rolled with the new `.img.xz` + `.img.xz.sha256`. Never
   push to `upstream` (`Archfx/duo-de`). `dev-17-kernel` was merged and deleted.
-- **Kuu rebrand branch (`dev-17-rebrand`, pushed to `origin`):** rebrands
+- **Kuu rebrand (merged into `dev-17` and kernel `duo-5.4`; `-rebrand` branches deleted):** rebrands
   Duo-DE to **Kuu** without touching `main-17` or the released tag. Kernel
-  branch **`duo-5.4-rebrand`** (HEAD `6ec367ee5`, pushed to
-  `duo/duo-5.4-rebrand`) changes `CONFIG_LOCALVERSION` to `-kuu-5.4`
+  branch **`duo-5.4`** (HEAD `6ec367ee5`, pushed to `duo/duo-5.4`) changes `CONFIG_LOCALVERSION` to `-kuu-5.4`
   (`uname -r` = `5.4.302-kuu-5.4+`). Prebuilts: boot image sha256
   `4dca3e3827dfb4942ba19329be10f7310934d88fe060332ec7d57bde3767c62c`;
   WLAN module `prebuilts/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko` sha256
@@ -63,13 +62,12 @@ packaging, root causes, and remaining work. **Read this first.**
 
 ### Key paths
 - Kernel source: `<workspace>/kernel_sm8150_54`
-  - branch `duo-5.4-rebrand`, remote `duo` = `https://github.com/draumaz/kernel_microsoft_surfaceduo.git`
-  - **current HEAD: `6ec367ee5`** (pushed to `duo/duo-5.4-rebrand`, clean tree;
+  - branch `duo-5.4`, remote `duo` = `https://github.com/draumaz/kernel_microsoft_surfaceduo.git`
+  - **current HEAD: `6ec367ee5`** (pushed to `duo/duo-5.4`, clean tree;
     previous `duo-5.4` HEAD `2f72bb9ce`)
 - Stock 4.14 reference tree: `<workspace>/kernel_microsoft_surfaceduo`
-- ROM build system: `<workspace>/duo-de` (working branch `dev-17-rebrand`,
-  pushed to `origin`; `main-17` remains at release HEAD `876bf67`,
-  tag `v2026.12.15`).
+- ROM build system: `<workspace>/duo-de` (working branch `dev-17`, Kuu rebrand merged and
+  pushed to `origin`; `main-17` remains at release HEAD `876bf67`, tag `v2026.12.15`).
   Linked AOSP source repo `aosp/device/phh/treble` also has local commits
   `8051056` (remove 320dpi default), `e94d78d` (fix touch boost script),
   `69a5404` (bundle 5.4 boot image + auto-install), and `cc92a2f`
@@ -99,7 +97,7 @@ packaging, root causes, and remaining work. **Read this first.**
   system backups:
   `system_54_pre_flashlight.img` (`7bdc7eae...`),
   `system_54_pre_selinux.img` (`c46cfe2d...`).
-- Kuu rebrand system image (`dev-17-rebrand`): `<workspace>/duo-de/builds/aosp-arm64-ab-gapps-17.0-20261215-kuu.img`
+- Kuu rebrand system image (merged into `dev-17`): `<workspace>/duo-de/builds/aosp-arm64-ab-gapps-17.0-20261215-kuu.img`
   sha256 `dd6c739402221ffebbde73cc6f535c22c9e642c7541ecf0f0f3eca35b3bd43ad`
   (built 2026-12-15 23:57 PST; `verify-image.sh` `IMAGE_OK`; embeds
   `5.4.302-kuu-5.4+` boot image `4dca3e38...`, matching WLAN module
@@ -254,7 +252,7 @@ boot.
 
 ## 2. Current Verified State (final live boot: clean `2f72bb9ce` + system `c6066d10`, 5.4 auto-install + folded-left camera fix verified)
 
-- **Kuu rebrand build ready (`dev-17-rebrand`, 2026-12-15 23:57 PST):**
+- **Kuu rebrand build ready (merged into `dev-17`, 2026-12-15 23:57 PST):**
   `aosp-arm64-ab-gapps-17.0-20261215-kuu.img`
   (sha256 `dd6c739402221ffebbde73cc6f535c22c9e642c7541ecf0f0f3eca35b3bd43ad`)
   built and verified `IMAGE_OK`; kernel/boot `5.4.302-kuu-5.4+`
@@ -889,8 +887,8 @@ drop bogus `wsa-codec.1..4` entries, and set
 4. **Cleanup state:** kernel fixes pushed to `duo duo-5.4` (HEAD `2f72bb9ce`),
    ROM `dev-17`/`main-17` pushed to `origin` (HEAD `405103d` + tracked
    `docs/` + camera fix commits; tag `v2026.12.15`), clean kernel tree;
-   rebrand branch `dev-17-rebrand` pushed to `origin` and kernel branch
-   `duo-5.4-rebrand` at `6ec367ee5` pushed to `duo`; release `v2026.12.15` re-rolled with
+   rebrand merged into `dev-17` (pushed to `origin`) and kernel `duo-5.4`
+   at `6ec367ee5` (pushed to `duo`), rebrand branches deleted; release `v2026.12.15` re-rolled with
    `aosp-arm64-ab-gapps-17.0-20261215.img.xz` (sha256 `9ed25c9f...`) and
    `.img.xz.sha256`; final system image `c6066d10...` (embeds 5.4 boot image
    and auto-installs it on first boot via `rw-system.sh`; PaneManager
