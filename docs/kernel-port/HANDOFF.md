@@ -123,6 +123,21 @@ packaging, root causes, and remaining work. **Read this first.**
   bootanimation `936f1d33...`, TrebleApp `Kuu Treble Settings` + V07-inspired
   icon, Settings `Kuu, based on Android 17`, and the default 400/320 density
   override).
+- Kuu multi-split system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-multisplit.img`
+  sha256 `f432afb285359cb526304af16eb3100ae6566b4c364a9c5c483085714f635575`
+  (`IMAGE_OK`; embeds boot image `c618051f...`; flashed via fastbootd to
+  `system_a` with `/data` preserved). Patch `platform_frameworks_base/0023`
+  implements Duo nested multi-split (up to 4 panes: 3 panes = one full panel +
+  the other split perpendicular, 4 panes = 2x2) gated by
+  `persist.sys.phh.duo.multisplit` (default off; device currently set to `1`).
+  Triggers: drag onto a pane or app-handle split button -> split-select nests
+  the chosen app into that pane; debug command
+  `wm shell splitscreen moveToDuoPane <taskId> <basePosition> [extraFirst]`.
+  Hardware-verified: 3/4-pane shell creation, portrait/landscape 2x2 bounds and
+  rotation, app-handle split-select nested launch, closing an extra pane
+  collapses to 3 panes, exiting split evicts extra tasks, portrait app handles
+  visible. Pending physical checks: launcher/taskbar drag nested drop and fold
+  collapse.
 - Kuu dogfood system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu.img`
   sha256 `ad9360ab365142be2655a2fbf6a75164a533e7792780fc08ec44ca2e4b4eea08` (built 2026-12-16 05:00 PST; `verify-image.sh`
   `IMAGE_OK`; embeds boot image `c618051f...`, rotation-pause overlay,

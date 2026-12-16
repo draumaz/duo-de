@@ -1,0 +1,1540 @@
+From edb44c55980615604d980f873c6dcc83e7438ef3 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Wed, 16 Dec 2026 11:44:23 -0800
+Subject: [PATCH] Duo: add nested multi-split for three and four panes
+
+Change-Id: Ic629147de89d43aa6dc87a166595a194a1aff3b5
+---
+ .../shell/common/split/SplitScreenUtils.java  |   4 +
+ .../desktopmode/DesktopTasksController.kt     |   9 +
+ .../wm/shell/draganddrop/SplitDragPolicy.java |  67 ++
+ .../splitscreen/SplitScreenController.java    | 143 ++++
+ .../SplitScreenShellCommandHandler.java       |  16 +
+ .../splitscreen/SplitScreenTransitions.java   |  49 ++
+ .../shell/splitscreen/StageCoordinator.java   | 714 +++++++++++++++++-
+ .../shell/splitscreen/StageTaskListener.java  |  39 +-
+ .../wm/shell/windowdecor/HandleMenu.kt        |   4 +-
+ .../wm/shell/windowdecor/LayoutMenu.kt        |   4 +-
+ .../wm/shell/windowdecor/WindowingPillView.kt |  11 +-
+ 11 files changed, 1041 insertions(+), 19 deletions(-)
+
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitScreenUtils.java b/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitScreenUtils.java
+index ec6680a69..3a77ca082 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitScreenUtils.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitScreenUtils.java
+@@ -379,6 +379,10 @@ public class SplitScreenUtils {
+             int taskId,
+             @Nullable Configuration displayConfig,
+             @Nullable Resources fallbackResources) {
++        if (isSurfaceDuo()) {
++            // The Duo has room for the status bar and one app handle per pane.
++            return false;
++        }
+         if (!Flags.hideAppHandleInSplitPortrait()) {
+             return false;
+         }
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/DesktopTasksController.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/DesktopTasksController.kt
+index 8a22175d3..621c1ddaf 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/DesktopTasksController.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/DesktopTasksController.kt
+@@ -7517,6 +7517,15 @@ class DesktopTasksController(
+         // If a drag to desktop is in progress, we want to enter split select
+         // even if the requesting task is already in split.
+         val isDragging = dragToDesktopTransitionHandler.inProgress
++        if (
++            !isDragging &&
++                splitScreenController.requestEnterDuoNestedSplitSelect(
++                    taskInfo,
++                    taskInfo.configuration.windowConfiguration.bounds,
++                )
++        ) {
++            return
++        }
+         val shouldRequestSplit = taskInfo.isFullscreen || taskInfo.isFreeform || isDragging
+         if (shouldRequestSplit) {
+             if (isDragging) {
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/SplitDragPolicy.java b/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/SplitDragPolicy.java
+index 2ecab1396..beb19bb8b 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/SplitDragPolicy.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/SplitDragPolicy.java
+@@ -96,6 +96,8 @@ public class SplitDragPolicy implements DropTarget {
+ 
+     private InstanceId mLoggerSessionId;
+     private DragSession mSession;
++    private int mLastX;
++    private int mLastY;
+ 
+     public SplitDragPolicy(Context context, SplitScreenController splitScreen) {
+         this(context, splitScreen, new DefaultStarter(context));
+@@ -229,6 +231,8 @@ public class SplitDragPolicy implements DropTarget {
+      */
+     @Nullable
+     public Target getTargetAtLocation(int x, int y) {
++        mLastX = x;
++        mLastY = y;
+         if (mDisallowHitRegion.contains(x, y)) {
+             return null;
+         }
+@@ -263,6 +267,17 @@ public class SplitDragPolicy implements DropTarget {
+             final boolean isFromNotification = mSession.appData != null
+                     && mSession.appData.getBooleanExtra(IS_FROM_NOTIFICATION, false);
+             mSplitScreen.onDroppedToSplit(position, mLoggerSessionId, isFromNotification);
++            if (mSplitScreen.canNestDuoPane(position)) {
++                final boolean extraFirst = mSplitScreen.isLeftRightSplit()
++                        ? mLastY < target.drawRegion.centerY()
++                        : mLastX < target.drawRegion.centerX();
++                final boolean nestedLaunched = mSession.appData != null
++                        ? launchNestedApp(mSession, position, extraFirst, hideTaskToken)
++                        : launchNestedIntent(mSession, position, extraFirst, hideTaskToken);
++                if (nestedLaunched) {
++                    return;
++                }
++            }
+         }
+ 
+         final Starter starter = target.type == TYPE_FULLSCREEN
+@@ -276,6 +291,58 @@ public class SplitDragPolicy implements DropTarget {
+ 
+     }
+ 
++    private boolean launchNestedApp(DragSession session, @SplitPosition int basePosition,
++            boolean extraFirst, @Nullable WindowContainerToken hideTaskToken) {
++        final ClipDescription description = session.getClipDescription();
++        final boolean isTask = description.hasMimeType(MIMETYPE_APPLICATION_TASK);
++        final boolean isShortcut = description.hasMimeType(MIMETYPE_APPLICATION_SHORTCUT);
++        final ActivityOptions baseActivityOpts = ActivityOptions.makeBasic();
++        baseActivityOpts.setDisallowEnterPictureInPictureWhileLaunching(true);
++        baseActivityOpts.setPendingIntentBackgroundActivityStartMode(
++                MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS);
++        final Bundle opts = baseActivityOpts.toBundle();
++        if (session.appData.hasExtra(EXTRA_ACTIVITY_OPTIONS)) {
++            opts.putAll(session.appData.getBundleExtra(EXTRA_ACTIVITY_OPTIONS));
++        }
++        final UserHandle user = session.appData.getParcelableExtra(EXTRA_USER, UserHandle.class);
++        if (isTask) {
++            final int taskId = session.appData.getIntExtra(EXTRA_TASK_ID, INVALID_TASK_ID);
++            if (taskId == INVALID_TASK_ID) return false;
++            mSplitScreen.startDuoNestedTask(taskId, basePosition, extraFirst, opts,
++                    hideTaskToken);
++            return true;
++        } else if (isShortcut) {
++            final String packageName = session.appData.getStringExtra(EXTRA_PACKAGE_NAME);
++            final String id = session.appData.getStringExtra(EXTRA_SHORTCUT_ID);
++            if (packageName == null || id == null || user == null) return false;
++            mSplitScreen.startDuoNestedShortcut(packageName, id, basePosition, extraFirst, opts,
++                    user, hideTaskToken);
++            return true;
++        } else {
++            final PendingIntent launchIntent =
++                    session.appData.getParcelableExtra(EXTRA_PENDING_INTENT);
++            if (launchIntent == null || user == null) return false;
++            mSplitScreen.startDuoNestedIntent(launchIntent, null /* fillInIntent */,
++                    user.getIdentifier(), basePosition, extraFirst, opts, hideTaskToken);
++            return true;
++        }
++    }
++
++    private boolean launchNestedIntent(DragSession session, @SplitPosition int basePosition,
++            boolean extraFirst, @Nullable WindowContainerToken hideTaskToken) {
++        if (session.launchableIntent == null) return false;
++        final ActivityOptions baseActivityOpts = ActivityOptions.makeBasic();
++        baseActivityOpts.setDisallowEnterPictureInPictureWhileLaunching(true);
++        baseActivityOpts.setPendingIntentBackgroundActivityStartMode(
++                MODE_BACKGROUND_ACTIVITY_START_DENIED);
++        baseActivityOpts.setPendingIntentLaunchFlags(FLAG_ACTIVITY_NEW_TASK
++                | FLAG_ACTIVITY_MULTIPLE_TASK);
++        final int userId = session.launchableIntent.getCreatorUserHandle().getIdentifier();
++        mSplitScreen.startDuoNestedIntent(session.launchableIntent, null /* fillInIntent */,
++                userId, basePosition, extraFirst, baseActivityOpts.toBundle(), hideTaskToken);
++        return true;
++    }
++
+     /**
+      * Launches an app provided by SysUI.
+      */
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
+index 8124eac62..c826b7ef4 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
+@@ -252,6 +252,17 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
+     @VisibleForTesting
+     StageCoordinator mStageCoordinator;
+ 
++    // Duo nested split-select state: when splitting an existing pane from its app handle, the
++    // split-select flow launches the existing task again plus the newly chosen app. Route the
++    // newly chosen app into the nested extra stage instead of rebuilding the pair.
++    private int mDuoNestedExistingTaskId = INVALID_TASK_ID;
++    private @SplitPosition int mDuoNestedBasePosition = SPLIT_POSITION_UNDEFINED;
++
++    private void clearDuoNestedSplitSelect() {
++        mDuoNestedExistingTaskId = INVALID_TASK_ID;
++        mDuoNestedBasePosition = SPLIT_POSITION_UNDEFINED;
++    }
++
+     private record PackageAndUser(@Nullable String packageName, int userId) {
+     }
+ 
+@@ -503,6 +514,86 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
+         return moveToStage(taskId, sideStagePosition, new WindowContainerTransaction());
+     }
+ 
++    /**
++     * Adds an existing task as a nested half of the given split position on Duo.
++     */
++    public void startDuoNestedTask(int taskId, @SplitPosition int basePosition,
++            boolean extraFirst, @Nullable Bundle options) {
++        startDuoNestedTask(taskId, basePosition, extraFirst, options, null /* hideTaskToken */);
++    }
++
++    public void startDuoNestedTask(int taskId, @SplitPosition int basePosition,
++            boolean extraFirst, @Nullable Bundle options,
++            @Nullable WindowContainerToken hideTaskToken) {
++        mStageCoordinator.startDuoNestedTaskFromController(taskId, basePosition, extraFirst,
++                options, hideTaskToken, null /* remoteTransition */);
++    }
++
++    public void startDuoNestedIntent(PendingIntent intent, Intent fillInIntent, int userId,
++            @SplitPosition int basePosition, boolean extraFirst, @Nullable Bundle options) {
++        startDuoNestedIntent(intent, fillInIntent, userId, basePosition, extraFirst, options,
++                null /* hideTaskToken */);
++    }
++
++    public void startDuoNestedIntent(PendingIntent intent, Intent fillInIntent, int userId,
++            @SplitPosition int basePosition, boolean extraFirst, @Nullable Bundle options,
++            @Nullable WindowContainerToken hideTaskToken) {
++        mStageCoordinator.startDuoNestedIntentFromController(intent, fillInIntent, userId,
++                basePosition, extraFirst, options, hideTaskToken, null /* remoteTransition */);
++    }
++
++    public void startDuoNestedShortcut(String packageName, String shortcutId,
++            @SplitPosition int basePosition, boolean extraFirst, @Nullable Bundle options,
++            UserHandle user) {
++        startDuoNestedShortcut(packageName, shortcutId, basePosition, extraFirst, options, user,
++                null /* hideTaskToken */);
++    }
++
++    public void startDuoNestedShortcut(String packageName, String shortcutId,
++            @SplitPosition int basePosition, boolean extraFirst, @Nullable Bundle options,
++            UserHandle user, @Nullable WindowContainerToken hideTaskToken) {
++        mStageCoordinator.startDuoNestedShortcutFromController(packageName, shortcutId,
++                basePosition, extraFirst, options, user, hideTaskToken,
++                null /* remoteTransition */);
++    }
++
++    public boolean isDuoMultiSplitActive() {
++        return mStageCoordinator.isDuoNestedActive();
++    }
++
++    /** True when the task is in a base split pane that can still be split in half on Duo. */
++    public boolean canSplitCurrentDuoPane(int taskId) {
++        return mStageCoordinator.canNestDuoPaneForTask(taskId);
++    }
++
++    /** True when the given base split position can still be split in half on Duo. */
++    public boolean canNestDuoPane(@SplitPosition int basePosition) {
++        return mStageCoordinator.canNestDuoPaneAtPosition(basePosition);
++    }
++
++    /**
++     * Request split-select to add a second app into the pane containing {@code taskInfo}.
++     * Returns true if the request was dispatched to Launcher.
++     */
++    public boolean requestEnterDuoNestedSplitSelect(ActivityManager.RunningTaskInfo taskInfo,
++            Rect taskBounds) {
++        if (!mStageCoordinator.canNestDuoPaneForTask(taskInfo.taskId)) {
++            return false;
++        }
++        final int basePosition = mStageCoordinator.getDuoBasePositionForTask(taskInfo.taskId);
++        if (basePosition == SPLIT_POSITION_UNDEFINED) {
++            return false;
++        }
++        mDuoNestedExistingTaskId = taskInfo.taskId;
++        mDuoNestedBasePosition = basePosition;
++        final boolean handled = mStageCoordinator.requestEnterSplitSelect(taskInfo, basePosition,
++                taskBounds, true /* startRecents */, null /* withRecentsWct */);
++        if (!handled) {
++            clearDuoNestedSplitSelect();
++        }
++        return handled;
++    }
++
+     /**
+      * Update surfaces of the split screen layout based on the current state
+      * @param transaction to write the updates to
+@@ -562,6 +653,7 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
+      */
+     public void prepareExitSplitScreen(WindowContainerTransaction wct,
+             @StageType int stageToTop, @ExitReason int reason) {
++        clearDuoNestedSplitSelect();
+         mStageCoordinator.prepareExitSplitScreen(stageToTop, wct, reason);
+         mStageCoordinator.setDividerVisibility(false, null);
+         mStageCoordinator.clearSplitPairedInRecents(reason);
+@@ -593,6 +685,7 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
+     }
+ 
+     public void exitSplitScreen(int toTopTaskId, @ExitReason int exitReason) {
++        clearDuoNestedSplitSelect();
+         mStageCoordinator.dismissSplitScreen(toTopTaskId, exitReason);
+     }
+ 
+@@ -684,6 +777,25 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
+             @Nullable Bundle options2, @SplitPosition int splitPosition,
+             @PersistentSnapPosition int snapPosition,
+             @Nullable RemoteTransition remoteTransition, InstanceId instanceId) {
++        if (mDuoNestedExistingTaskId != INVALID_TASK_ID) {
++            final int existingTaskId = mDuoNestedExistingTaskId;
++            final int basePosition = mDuoNestedBasePosition;
++            clearDuoNestedSplitSelect();
++            if (mStageCoordinator.isSplitActive()) {
++                if (taskId1 == existingTaskId && taskId2 != INVALID_TASK_ID) {
++                    mStageCoordinator.startDuoNestedTaskFromController(taskId2, basePosition,
++                            false /* extraFirst */, options2, null /* hideTaskToken */,
++                            remoteTransition);
++                    return;
++                }
++                if (taskId2 == existingTaskId && taskId1 != INVALID_TASK_ID) {
++                    mStageCoordinator.startDuoNestedTaskFromController(taskId1, basePosition,
++                            false /* extraFirst */, options1, null /* hideTaskToken */,
++                            remoteTransition);
++                    return;
++                }
++            }
++        }
+         if (FLAG_ENABLE_3_APP_SPLIT) {
+             SplitLaunchRequest request = new SplitLaunchRequest.Builder(0)
+                     .addLeafByTaskId(0.5f, taskId1)
+@@ -893,6 +1005,19 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
+             int taskId, @Nullable Bundle options2, @SplitPosition int splitPosition,
+             @PersistentSnapPosition int snapPosition, @Nullable RemoteTransition remoteTransition,
+             InstanceId instanceId) {
++        if (mDuoNestedExistingTaskId != INVALID_TASK_ID) {
++            final int existingTaskId = mDuoNestedExistingTaskId;
++            final int basePosition = mDuoNestedBasePosition;
++            clearDuoNestedSplitSelect();
++            if (mStageCoordinator.isSplitActive() && taskId == existingTaskId) {
++                mStageCoordinator.startDuoNestedShortcutFromController(
++                        shortcutInfo.getPackage(), shortcutInfo.getId(), basePosition,
++                        false /* extraFirst */, options1,
++                        UserHandle.of(shortcutInfo.getUserId()), null /* hideTaskToken */,
++                        remoteTransition);
++                return;
++            }
++        }
+         if (FLAG_ENABLE_3_APP_SPLIT) {
+             SplitLaunchRequest request = new SplitLaunchRequest.Builder(0)
+                     .addLeafByShortcut(0.5f, shortcutInfo)
+@@ -955,6 +1080,24 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
+             @Nullable Bundle options1, int taskId, @Nullable Bundle options2,
+             @SplitPosition int splitPosition, @PersistentSnapPosition int snapPosition,
+             @Nullable RemoteTransition remoteTransition, InstanceId instanceId) {
++        if (mDuoNestedExistingTaskId != INVALID_TASK_ID) {
++            final int existingTaskId = mDuoNestedExistingTaskId;
++            final int basePosition = mDuoNestedBasePosition;
++            clearDuoNestedSplitSelect();
++            if (mStageCoordinator.isSplitActive() && taskId == existingTaskId) {
++                Intent fillInIntent = null;
++                if (options2 != null) {
++                    Intent widgetIntent =
++                            options2.getParcelable(KEY_EXTRA_WIDGET_INTENT, Intent.class);
++                    fillInIntent = resolveWidgetFillinIntent(widgetIntent,
++                            false /* setSecondIntentMultipleTask */);
++                }
++                mStageCoordinator.startDuoNestedIntentFromController(pendingIntent,
++                        fillInIntent, userId1, basePosition, false /* extraFirst */, options1,
++                        null /* hideTaskToken */, remoteTransition);
++                return;
++            }
++        }
+         if (FLAG_ENABLE_3_APP_SPLIT) {
+             SplitLaunchRequest request = new SplitLaunchRequest.Builder(0)
+                     .addLeafByPendingIntent(0.5f, pendingIntent)
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenShellCommandHandler.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenShellCommandHandler.java
+index cd5c41041..a950e9f2b 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenShellCommandHandler.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenShellCommandHandler.java
+@@ -46,6 +46,8 @@ public class SplitScreenShellCommandHandler implements
+                 return runSwitchSplitPosition();
+             case "exitSplitScreen":
+                 return runExitSplitScreen(args, pw);
++            case "moveToDuoPane":
++                return runMoveToDuoPane(args, pw);
+             default:
+                 pw.println("Invalid command: " + args[0]);
+                 return false;
+@@ -92,6 +94,18 @@ public class SplitScreenShellCommandHandler implements
+         return true;
+     }
+ 
++    private boolean runMoveToDuoPane(String[] args, PrintWriter pw) {
++        if (args.length < 3) {
++            pw.println("Error: usage: moveToDuoPane <taskId> <basePosition> [extraFirst 0|1]");
++            return false;
++        }
++        final int taskId = Integer.parseInt(args[1]);
++        final int basePosition = Integer.parseInt(args[2]);
++        final boolean extraFirst = args.length > 3 && Integer.parseInt(args[3]) != 0;
++        mController.startDuoNestedTask(taskId, basePosition, extraFirst, null /* options */);
++        return true;
++    }
++
+     @Override
+     public void printShellCommandHelp(PrintWriter pw, String prefix) {
+         pw.println(prefix + "moveToSideStage <taskId> <SideStagePosition>");
+@@ -102,5 +116,7 @@ public class SplitScreenShellCommandHandler implements
+         pw.println(prefix + "  Reverses the split.");
+         pw.println(prefix + "exitSplitScreen <taskId>");
+         pw.println(prefix + "  Exits split screen and leaves the provided split task on top.");
++        pw.println(prefix + "moveToDuoPane <taskId> <basePosition> [extraFirst]");
++        pw.println(prefix + "  Adds a task as a nested pane in a Duo split position.");
+     }
+ }
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenTransitions.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenTransitions.java
+index 66b5f677d..b6adb0c9e 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenTransitions.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenTransitions.java
+@@ -79,6 +79,7 @@ class SplitScreenTransitions {
+     EnterSession mPendingEnter = null;
+     TransitSession mPendingResize = null;
+     TransitSession mPendingRemotePassthrough = null;
++    TransitSession mPendingNested = null;
+ 
+     private IBinder mAnimatingTransition = null;
+     private OneShotRemoteHandler mActiveRemoteHandler = null;
+@@ -483,6 +484,48 @@ class SplitScreenTransitions {
+                 splitLaunchRequest);
+     }
+ 
++    /** Starts a transition for a Duo nested pane launch with a remote transition. */
++    IBinder startNestedTransition(WindowContainerTransaction wct,
++            @Nullable RemoteTransition remoteTransition, Transitions.TransitionHandler handler) {
++        if (remoteTransition != null && remoteTransition.getAppThread() != null) {
++            wct.setAnimationDelegate(remoteTransition.getAppThread().asBinder());
++        }
++        final IBinder transition = mTransitions.startTransition(
++                WindowManager.TRANSIT_TO_FRONT, wct, handler);
++        if (transition == null) {
++            return null;
++        }
++        mPendingNested = new TransitSession(transition, null /* consumedCallback */,
++                null /* finishedCallback */, remoteTransition,
++                WindowManager.TRANSIT_TO_FRONT);
++        ProtoLog.v(ShellProtoLogGroup.WM_SHELL_TRANSITIONS,
++                "  splitTransition deduced nested Duo transition remote=%s", remoteTransition);
++        return transition;
++    }
++
++    boolean isPendingNested(@NonNull IBinder transition) {
++        return mPendingNested != null && mPendingNested.mTransition == transition;
++    }
++
++    void playNestedAnimation(@NonNull IBinder transition, @NonNull TransitionInfo info,
++            @NonNull SurfaceControl.Transaction startTransaction,
++            @NonNull SurfaceControl.Transaction finishTransaction,
++            @NonNull Transitions.TransitionFinishCallback finishCallback) {
++        final TransitSession pending = mPendingNested;
++        mPendingNested = null;
++        initTransition(transition, finishTransaction, finishCallback);
++        if (pending != null && pending.mRemoteHandler != null) {
++            mActiveRemoteHandler = pending.mRemoteHandler;
++            if (pending.mRemoteHandler.startAnimation(transition, info, startTransaction,
++                    finishTransaction, this::onFinish)) {
++                return;
++            }
++            mActiveRemoteHandler = null;
++        }
++        startTransaction.apply();
++        onFinish(null /* wct */);
++    }
++
+     /** Sets a transition to enter split. */
+     void setRemotePassThroughTransition(@NonNull IBinder transition,
+             @Nullable RemoteTransition remoteTransition) {
+@@ -601,6 +644,12 @@ class SplitScreenTransitions {
+                     finishT);
+             mPendingRemotePassthrough = null;
+             ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "onTransitionConsumed for passThrough transition");
++        } else if (isPendingNested(transition)) {
++            if (mPendingNested.mRemoteHandler != null) {
++                mPendingNested.mRemoteHandler.onTransitionConsumed(transition, aborted, finishT);
++            }
++            mPendingNested = null;
++            ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "onTransitionConsumed for nested Duo transition");
+         }
+ 
+         if (mActiveRemoteHandler != null) {
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+index 75eb00817..00180266d 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+@@ -105,11 +105,13 @@ import android.content.pm.LauncherApps;
+ import android.content.pm.ShortcutInfo;
+ import android.graphics.Rect;
+ import android.hardware.devicestate.DeviceStateManager;
++import android.os.Build;
+ import android.os.Bundle;
+ import android.os.Debug;
+ import android.os.Handler;
+ import android.os.IBinder;
+ import android.os.RemoteException;
++import android.os.SystemProperties;
+ import android.os.UserHandle;
+ import android.util.ArrayMap;
+ import android.util.ArraySet;
+@@ -138,6 +140,7 @@ import android.window.WindowContainerTransaction;
+ 
+ import com.android.internal.annotations.VisibleForTesting;
+ import com.android.internal.logging.InstanceId;
++import com.android.internal.policy.DuoPanelGeometry;
+ import com.android.internal.policy.FoldLockSettingsObserver;
+ import com.android.internal.protolog.ProtoLog;
+ import com.android.launcher3.icons.IconProvider;
+@@ -218,6 +221,23 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+ 
+     private StageTaskListener mMainStage;
+     private StageTaskListener mSideStage;
++    // Duo multi-split: optional extra stage inside each base panel.
++    private StageTaskListener mMainExtraStage;
++    private StageTaskListener mSideExtraStage;
++    private boolean mMainDuoNested;
++    private boolean mSideDuoNested;
++    private boolean mMainDuoExtraFirst;
++    private boolean mSideDuoExtraFirst;
++    private boolean mMainDuoExtraConnected;
++    private boolean mSideDuoExtraConnected;
++    private boolean mDuoBoundsDirty;
++    private DuoPendingLaunch mPendingDuoLaunch;
++    private IconProvider mIconProvider;
++    private final int mDuoDividerSize;
++    private final Rect mLastDuoMainBounds = new Rect();
++    private final Rect mLastDuoSideBounds = new Rect();
++    private final Rect mLastDuoMainExtraBounds = new Rect();
++    private final Rect mLastDuoSideExtraBounds = new Rect();
+     @SplitPosition
+     private int mSideStagePosition = SPLIT_POSITION_BOTTOM_OR_RIGHT;
+     protected StageOrderOperator mStageOrderOperator;
+@@ -476,6 +496,9 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         mSyncQueue = syncQueue;
+         mTaskOrganizer = taskOrganizer;
+         mRootDisplayAreaOrganizer = rootDisplayAreaOrganizer;
++        mIconProvider = iconProvider;
++        mDuoDividerSize = context.getResources().getDimensionPixelSize(
++                R.dimen.split_divider_bar_width);
+         mLogger = new SplitscreenEventLogger();
+         mMainExecutor = mainExecutor;
+         mMainHandler = mainHandler;
+@@ -569,6 +592,9 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         mTaskOrganizer = taskOrganizer;
+         mMainStage = mainStage;
+         mSideStage = sideStage;
++        mIconProvider = null;
++        mDuoDividerSize = context.getResources().getDimensionPixelSize(
++                R.dimen.split_divider_bar_width);
+         mTransitions = transitions;
+         mDisplayController = displayController;
+         mDisplayImeController = displayImeController;
+@@ -695,6 +721,10 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             return mMainStage;
+         } else if (mSideStage.containsTask(taskId)) {
+             return mSideStage;
++        } else if (mMainExtraStage != null && mMainExtraStage.containsTask(taskId)) {
++            return mMainExtraStage;
++        } else if (mSideExtraStage != null && mSideExtraStage.containsTask(taskId)) {
++            return mSideExtraStage;
+         }
+         return null;
+     }
+@@ -704,7 +734,11 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             return true;
+         }
+ 
+-        return mMainStage.isRootTaskId(taskId) || mSideStage.isRootTaskId(taskId);
++        if (mMainStage.isRootTaskId(taskId) || mSideStage.isRootTaskId(taskId)) {
++            return true;
++        }
++        return (mMainExtraStage != null && mMainExtraStage.isRootTaskId(taskId))
++                || (mSideExtraStage != null && mSideExtraStage.isRootTaskId(taskId));
+     }
+ 
+     boolean moveToStage(RunningTaskInfo task, @SplitPosition int stagePosition,
+@@ -1730,6 +1764,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         mIsDividerRemoteAnimating = false;
+         mSplitRequest = null;
+ 
++        removeDuoExtraTasks(wct, false /* toTop */);
+         mSplitLayout.getInvisibleBounds(mTempRect1);
+ 
+         if (childrenToTop == null || childrenToTop.getTopVisibleChildTaskId() == INVALID_TASK_ID) {
+@@ -1903,6 +1938,12 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             // updates to splits in the recents until we enter split again
+             mMainStage.doForAllChildTasks(taskId -> recentTasks.removeSplitPair(taskId));
+             mSideStage.doForAllChildTasks(taskId -> recentTasks.removeSplitPair(taskId));
++            if (mMainExtraStage != null) {
++                mMainExtraStage.doForAllChildTasks(taskId -> recentTasks.removeSplitPair(taskId));
++            }
++            if (mSideExtraStage != null) {
++                mSideExtraStage.doForAllChildTasks(taskId -> recentTasks.removeSplitPair(taskId));
++            }
+         });
+         logExit(exitReason);
+     }
+@@ -1922,6 +1963,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         final boolean moveStageToTop = !Flags.transitInvisibleExistenceChangeV2()
+                 || isSplitScreenVisible();
+ 
++        removeDuoExtraTasks(wct, false /* toTop */);
+         if (!setRemainingSplitStageWindowingModeOnDesktopExit()) {
+             mSideStage.removeAllTasks(
+                     wct,
+@@ -2049,6 +2091,580 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         prepareSplitLayout(wct, resizeAnim);
+     }
+ 
++    // ---------------------------------------------------------------------------------------------
++    // Duo nested split-screen support
++    // ---------------------------------------------------------------------------------------------
++
++    /** Whether the Duo-only nested split feature is enabled on this device. */
++    private static boolean isDuoMultiSplitEnabled() {
++        return DuoPanelGeometry.forDevice(Build.DEVICE) != null
++                && SystemProperties.getBoolean("persist.sys.phh.duo.multisplit", false)
++                && !SystemProperties.getBoolean("persist.debug.phh.duo.disable_multisplit", false);
++    }
++
++    /** State for adding a task/intent into a nested Duo pane. */
++    private static final class DuoPendingLaunch {
++        int taskId = INVALID_TASK_ID;
++        PendingIntent intent;
++        Intent fillInIntent;
++        String packageName;
++        String shortcutId;
++        int userId;
++        UserHandle user;
++        Bundle options;
++        WindowContainerToken hideTaskToken;
++        RemoteTransition remoteTransition;
++        @SplitPosition int basePosition = SPLIT_POSITION_UNDEFINED;
++        boolean extraFirst;
++        StageTaskListener baseStage;
++    }
++
++    private StageTaskListener getDuoBaseStage(@SplitPosition int position) {
++        return position == mSideStagePosition ? mSideStage : mMainStage;
++    }
++
++    private StageTaskListener getDuoExtraStage(StageTaskListener base) {
++        return base == mMainStage ? mMainExtraStage : mSideExtraStage;
++    }
++
++    private boolean isDuoNested(StageTaskListener base) {
++        return base == mMainStage ? mMainDuoNested : mSideDuoNested;
++    }
++
++    private boolean isDuoExtraFirst(StageTaskListener base) {
++        return base == mMainStage ? mMainDuoExtraFirst : mSideDuoExtraFirst;
++    }
++
++    private void setDuoNested(StageTaskListener base, boolean nested, boolean extraFirst) {
++        if (base == mMainStage) {
++            mMainDuoNested = nested;
++            mMainDuoExtraFirst = extraFirst;
++        } else {
++            mSideDuoNested = nested;
++            mSideDuoExtraFirst = extraFirst;
++        }
++        mDuoBoundsDirty = true;
++    }
++
++    private void clearDuoNestedState() {
++        mMainDuoNested = false;
++        mSideDuoNested = false;
++        mMainDuoExtraFirst = false;
++        mSideDuoExtraFirst = false;
++        mDuoBoundsDirty = true;
++        mPendingDuoLaunch = null;
++        mLastDuoMainBounds.setEmpty();
++        mLastDuoSideBounds.setEmpty();
++        mLastDuoMainExtraBounds.setEmpty();
++        mLastDuoSideExtraBounds.setEmpty();
++    }
++
++    private StageTaskListener ensureDuoExtraStage(StageTaskListener base) {
++        final boolean mainOwner = base == mMainStage;
++        StageTaskListener extra = mainOwner ? mMainExtraStage : mSideExtraStage;
++        if (extra != null) return extra;
++        final int id = mainOwner ? 2 : 3;
++        final String name = mainOwner ? "duo_main_extra" : "duo_side_extra";
++        extra = new StageTaskListener(mContext, mTaskOrganizer, mDisplayId, this, mSyncQueue,
++                mIconProvider, mWindowDecorViewModel, id, mBubbleHelper, name);
++        if (mainOwner) {
++            mMainExtraStage = extra;
++            mMainDuoExtraConnected = false;
++        } else {
++            mSideExtraStage = extra;
++            mSideDuoExtraConnected = false;
++        }
++        mDuoBoundsDirty = true;
++        return extra;
++    }
++
++    private void connectDuoExtraStageIfReady(StageTaskListener extra) {
++        if (extra == null || !extra.mHasRootTask || extra.mRootTaskInfo == null
++                || mSplitRootTaskInfo == null) {
++            return;
++        }
++        final boolean mainOwner = extra == mMainExtraStage;
++        final boolean connected = mainOwner ? mMainDuoExtraConnected : mSideDuoExtraConnected;
++        if (!connected) {
++            final WindowContainerTransaction wct = new WindowContainerTransaction();
++            wct.reparent(extra.mRootTaskInfo.token, mSplitRootTaskInfo.token, true /* onTop */);
++            wct.setDisallowOverrideBoundsForChildren(extra.mRootTaskInfo.token, true);
++            wct.setDisallowOverrideWindowingModeForChildren(extra.mRootTaskInfo.token, true);
++            final List<WindowContainerToken> tokens = new ArrayList<>();
++            if (mMainStage.mRootTaskInfo != null) {
++                tokens.add(mMainStage.mRootTaskInfo.token);
++            }
++            if (mSideStage.mRootTaskInfo != null) {
++                tokens.add(mSideStage.mRootTaskInfo.token);
++            }
++            if (mMainExtraStage != null && mMainExtraStage.mRootTaskInfo != null) {
++                tokens.add(mMainExtraStage.mRootTaskInfo.token);
++            }
++            if (mSideExtraStage != null && mSideExtraStage.mRootTaskInfo != null) {
++                tokens.add(mSideExtraStage.mRootTaskInfo.token);
++            }
++            if (tokens.size() >= 2) {
++                wct.setAdjacentRoots(tokens.toArray(new WindowContainerToken[0]));
++            }
++            final Rect invisible = new Rect();
++            if (mSplitLayout != null) {
++                mSplitLayout.getInvisibleBounds(invisible);
++            }
++            wct.setBounds(extra.mRootTaskInfo.token, invisible);
++            mTaskOrganizer.applyTransaction(wct);
++            if (mainOwner) {
++                mMainDuoExtraConnected = true;
++            } else {
++                mSideDuoExtraConnected = true;
++            }
++            mDuoBoundsDirty = true;
++        }
++        if (mPendingDuoLaunch != null && mPendingDuoLaunch.baseStage == getDuoBaseForExtra(extra)) {
++            final DuoPendingLaunch pending = mPendingDuoLaunch;
++            mPendingDuoLaunch = null;
++            completeDuoNestedLaunch(pending);
++        }
++    }
++
++    private StageTaskListener getDuoBaseForExtra(StageTaskListener extra) {
++        return extra == mMainExtraStage ? mMainStage : mSideStage;
++    }
++
++    private void applyDuoSurfaceBounds() {
++        if (mSplitLayout == null || mTransactionPool == null) return;
++        final SurfaceControl.Transaction t = mTransactionPool.acquire();
++        updateSurfaceBounds(mSplitLayout, t, false /* applyResizingOffset */);
++        t.apply();
++        mTransactionPool.release(t);
++    }
++
++    private void completeDuoNestedLaunch(DuoPendingLaunch req) {
++        if (!isDuoMultiSplitEnabled() || !isSplitActive() || mSplitLayout == null
++                || req.baseStage == null) {
++            return;
++        }
++        final StageTaskListener base = req.baseStage;
++        final StageTaskListener extra = getDuoExtraStage(base);
++        if (extra == null || !extra.mHasRootTask || extra.mRootTaskInfo == null) {
++            mPendingDuoLaunch = req;
++            return;
++        }
++        final boolean mainOwner = base == mMainStage;
++        final boolean connected = mainOwner ? mMainDuoExtraConnected : mSideDuoExtraConnected;
++        if (!connected) {
++            mPendingDuoLaunch = req;
++            connectDuoExtraStageIfReady(extra);
++            return;
++        }
++        if (isDuoNested(base)) return;
++
++        final WindowContainerTransaction wct = new WindowContainerTransaction();
++        if (req.taskId != INVALID_TASK_ID) {
++            final RunningTaskInfo task = mTaskOrganizer.getRunningTaskInfo(req.taskId);
++            if (mMainStage.containsTask(req.taskId) || mSideStage.containsTask(req.taskId)
++                    || (mMainExtraStage != null && mMainExtraStage.containsTask(req.taskId))
++                    || (mSideExtraStage != null && mSideExtraStage.containsTask(req.taskId))) {
++                return;
++            }
++            if (task != null) {
++                wct.setWindowingMode(task.token, WINDOWING_MODE_UNDEFINED)
++                        .setBounds(task.token, null);
++            }
++            final Bundle opts = req.options != null ? new Bundle(req.options) : new Bundle();
++            final ActivityOptions ao = ActivityOptions.fromBundle(opts);
++            ao.setLaunchRootTask(extra.mRootTaskInfo.token);
++            ao.setLaunchBounds(new Rect());
++            ao.setDisallowEnterPictureInPictureWhileLaunching(true);
++            ao.setPendingIntentBackgroundActivityStartMode(
++                    MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS);
++            wct.startTask(req.taskId, ao.toBundle());
++        } else if (req.intent != null) {
++            final Bundle opts = req.options != null ? new Bundle(req.options) : new Bundle();
++            final ActivityOptions ao = ActivityOptions.fromBundle(opts);
++            ao.setLaunchRootTask(extra.mRootTaskInfo.token);
++            ao.setLaunchBounds(new Rect());
++            ao.setDisallowEnterPictureInPictureWhileLaunching(true);
++            ao.setPendingIntentBackgroundActivityStartMode(
++                    MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS);
++            wct.sendPendingIntent(req.intent, req.fillInIntent, ao.toBundle());
++        } else if (req.packageName != null && req.shortcutId != null) {
++            // Shortcut launch is done after applying the layout transaction below.
++        } else {
++            return;
++        }
++
++        if (req.hideTaskToken != null) {
++            wct.reorder(req.hideTaskToken, false /* onTop */);
++        }
++        setDuoNested(base, true, req.extraFirst);
++        wct.reorder(mSplitRootTaskInfo.token, true);
++        updateWindowBounds(mSplitLayout, wct);
++        if (req.remoteTransition != null) {
++            if (mSplitTransitions.startNestedTransition(wct, req.remoteTransition, this) == null) {
++                mTaskOrganizer.applyTransaction(wct);
++            }
++        } else {
++            mTaskOrganizer.applyTransaction(wct);
++        }
++
++        if (req.packageName != null && req.shortcutId != null) {
++            try {
++                final Bundle opts = req.options != null ? new Bundle(req.options) : new Bundle();
++                final ActivityOptions ao = ActivityOptions.fromBundle(opts);
++                ao.setLaunchRootTask(extra.mRootTaskInfo.token);
++                ao.setLaunchBounds(new Rect());
++                ao.setDisallowEnterPictureInPictureWhileLaunching(true);
++                ao.setPendingIntentBackgroundActivityStartMode(
++                        MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS);
++                final LauncherApps launcherApps = mContext.getSystemService(LauncherApps.class);
++                launcherApps.startShortcut(req.packageName, req.shortcutId, null /* sourceBounds */,
++                        ao.toBundle(), req.user);
++            } catch (Exception e) {
++                Log.w(TAG, "Failed to launch shortcut into Duo pane", e);
++            }
++        }
++        if (req.remoteTransition == null) {
++            applyDuoSurfaceBounds();
++        }
++    }
++
++    private void collapseDuoNested(StageTaskListener base) {
++        if (!isDuoNested(base) || mSplitLayout == null || !isSplitActive()) return;
++        setDuoNested(base, false, false);
++        final WindowContainerTransaction wct = new WindowContainerTransaction();
++        updateWindowBounds(mSplitLayout, wct);
++        mTaskOrganizer.applyTransaction(wct);
++        applyDuoSurfaceBounds();
++    }
++
++    /**
++     * Request to add an existing task into a nested half of the base stage at {@code position}.
++     */
++    void startDuoNestedTask(int taskId, @SplitPosition int basePosition, boolean extraFirst,
++            @Nullable Bundle options) {
++        startDuoNestedTask(taskId, basePosition, extraFirst, options, null /* hideTaskToken */);
++    }
++
++    void startDuoNestedTask(int taskId, @SplitPosition int basePosition, boolean extraFirst,
++            @Nullable Bundle options, @Nullable WindowContainerToken hideTaskToken) {
++        startDuoNestedTask(taskId, basePosition, extraFirst, options, hideTaskToken,
++                null /* remoteTransition */);
++    }
++
++    void startDuoNestedTask(int taskId, @SplitPosition int basePosition, boolean extraFirst,
++            @Nullable Bundle options, @Nullable WindowContainerToken hideTaskToken,
++            @Nullable RemoteTransition remoteTransition) {
++        if (!isDuoMultiSplitEnabled() || !isSplitActive() || mSplitRootTaskInfo == null) return;
++        final StageTaskListener base = getDuoBaseStage(basePosition);
++        if (base == null || isDuoNested(base)) return;
++        final DuoPendingLaunch req = new DuoPendingLaunch();
++        req.taskId = taskId;
++        req.basePosition = basePosition;
++        req.baseStage = base;
++        req.extraFirst = extraFirst;
++        req.options = options;
++        req.hideTaskToken = hideTaskToken;
++        req.remoteTransition = remoteTransition;
++        final StageTaskListener extra = ensureDuoExtraStage(base);
++        final boolean mainOwner = base == mMainStage;
++        final boolean connected = mainOwner ? mMainDuoExtraConnected : mSideDuoExtraConnected;
++        if (!extra.mHasRootTask || extra.mRootTaskInfo == null || !connected) {
++            mPendingDuoLaunch = req;
++            connectDuoExtraStageIfReady(extra);
++        } else {
++            completeDuoNestedLaunch(req);
++        }
++    }
++
++    void startDuoNestedIntent(PendingIntent intent, Intent fillInIntent, int userId,
++            @SplitPosition int basePosition, boolean extraFirst, @Nullable Bundle options) {
++        startDuoNestedIntent(intent, fillInIntent, userId, basePosition, extraFirst, options,
++                null /* hideTaskToken */);
++    }
++
++    void startDuoNestedIntent(PendingIntent intent, Intent fillInIntent, int userId,
++            @SplitPosition int basePosition, boolean extraFirst, @Nullable Bundle options,
++            @Nullable WindowContainerToken hideTaskToken) {
++        startDuoNestedIntent(intent, fillInIntent, userId, basePosition, extraFirst, options,
++                hideTaskToken, null /* remoteTransition */);
++    }
++
++    void startDuoNestedIntent(PendingIntent intent, Intent fillInIntent, int userId,
++            @SplitPosition int basePosition, boolean extraFirst, @Nullable Bundle options,
++            @Nullable WindowContainerToken hideTaskToken,
++            @Nullable RemoteTransition remoteTransition) {
++        if (!isDuoMultiSplitEnabled() || !isSplitActive() || mSplitRootTaskInfo == null) return;
++        final StageTaskListener base = getDuoBaseStage(basePosition);
++        if (base == null || isDuoNested(base)) return;
++        final DuoPendingLaunch req = new DuoPendingLaunch();
++        req.intent = intent;
++        req.fillInIntent = fillInIntent;
++        req.userId = userId;
++        req.basePosition = basePosition;
++        req.baseStage = base;
++        req.extraFirst = extraFirst;
++        req.options = options;
++        req.hideTaskToken = hideTaskToken;
++        req.remoteTransition = remoteTransition;
++        final StageTaskListener extra = ensureDuoExtraStage(base);
++        final boolean mainOwner = base == mMainStage;
++        final boolean connected = mainOwner ? mMainDuoExtraConnected : mSideDuoExtraConnected;
++        if (!extra.mHasRootTask || extra.mRootTaskInfo == null || !connected) {
++            mPendingDuoLaunch = req;
++            connectDuoExtraStageIfReady(extra);
++        } else {
++            completeDuoNestedLaunch(req);
++        }
++    }
++
++    void startDuoNestedShortcut(String packageName, String shortcutId,
++            @SplitPosition int basePosition, boolean extraFirst, @Nullable Bundle options,
++            UserHandle user) {
++        startDuoNestedShortcut(packageName, shortcutId, basePosition, extraFirst, options, user,
++                null /* hideTaskToken */);
++    }
++
++    void startDuoNestedShortcut(String packageName, String shortcutId,
++            @SplitPosition int basePosition, boolean extraFirst, @Nullable Bundle options,
++            UserHandle user, @Nullable WindowContainerToken hideTaskToken) {
++        startDuoNestedShortcut(packageName, shortcutId, basePosition, extraFirst, options, user,
++                hideTaskToken, null /* remoteTransition */);
++    }
++
++    void startDuoNestedShortcut(String packageName, String shortcutId,
++            @SplitPosition int basePosition, boolean extraFirst, @Nullable Bundle options,
++            UserHandle user, @Nullable WindowContainerToken hideTaskToken,
++            @Nullable RemoteTransition remoteTransition) {
++        if (!isDuoMultiSplitEnabled() || !isSplitActive() || mSplitRootTaskInfo == null) return;
++        final StageTaskListener base = getDuoBaseStage(basePosition);
++        if (base == null || isDuoNested(base)) return;
++        final DuoPendingLaunch req = new DuoPendingLaunch();
++        req.packageName = packageName;
++        req.shortcutId = shortcutId;
++        req.basePosition = basePosition;
++        req.baseStage = base;
++        req.extraFirst = extraFirst;
++        req.options = options;
++        req.user = user;
++        req.hideTaskToken = hideTaskToken;
++        req.remoteTransition = remoteTransition;
++        final StageTaskListener extra = ensureDuoExtraStage(base);
++        final boolean mainOwner = base == mMainStage;
++        final boolean connected = mainOwner ? mMainDuoExtraConnected : mSideDuoExtraConnected;
++        if (!extra.mHasRootTask || extra.mRootTaskInfo == null || !connected) {
++            mPendingDuoLaunch = req;
++            connectDuoExtraStageIfReady(extra);
++        } else {
++            completeDuoNestedLaunch(req);
++        }
++    }
++
++    private void getDuoBaseBounds(SplitLayout layout, StageTaskListener base, Rect outBounds) {
++        final int position = base == mSideStage ? mSideStagePosition
++                : reverseSplitPosition(mSideStagePosition);
++        if (position == SPLIT_POSITION_TOP_OR_LEFT) {
++            layout.copyTopLeftBounds(outBounds);
++        } else {
++            layout.copyBottomRightBounds(outBounds);
++        }
++    }
++
++    private void computeDuoNestedBounds(SplitLayout layout, Rect base, boolean extraFirst,
++            Rect outBase, Rect outExtra) {
++        final Rect first = new Rect();
++        final Rect second = new Rect();
++        final int gap = mDuoDividerSize;
++        if (layout.isLeftRightSplit()) {
++            // Left/right panels -> split each panel top/bottom.
++            final int mid = base.centerY() - gap / 2;
++            first.set(base.left, base.top, base.right, Math.max(base.top, mid));
++            second.set(base.left, Math.min(base.bottom, mid + gap), base.right, base.bottom);
++        } else {
++            // Top/bottom panels -> split each panel left/right.
++            final int mid = base.centerX() - gap / 2;
++            first.set(base.left, base.top, Math.max(base.left, mid), base.bottom);
++            second.set(Math.min(base.right, mid + gap), base.top, base.right, base.bottom);
++        }
++        if (extraFirst) {
++            outBase.set(second);
++            outExtra.set(first);
++        } else {
++            outBase.set(first);
++            outExtra.set(second);
++        }
++    }
++
++    private boolean setDuoStageBoundsIfChanged(WindowContainerTransaction wct, SplitLayout layout,
++            StageTaskListener stage, Rect bounds, Rect lastBounds, boolean force) {
++        if (stage == null || !stage.mHasRootTask || stage.mRootTaskInfo == null) return false;
++        if (!force && bounds.equals(lastBounds)) return false;
++        layout.setTaskBounds(wct, stage.mRootTaskInfo, bounds);
++        lastBounds.set(bounds);
++        return true;
++    }
++
++    private boolean applyDuoNestedBounds(SplitLayout layout, WindowContainerTransaction wct) {
++        if (!isDuoMultiSplitEnabled() || layout == null) return false;
++        boolean changed = false;
++        final boolean force = mDuoBoundsDirty;
++        mDuoBoundsDirty = false;
++        final Rect baseBounds = new Rect();
++        final Rect baseOut = new Rect();
++        final Rect extraOut = new Rect();
++        final Rect invisible = new Rect();
++        layout.getInvisibleBounds(invisible);
++
++        for (StageTaskListener base : new StageTaskListener[]{mMainStage, mSideStage}) {
++            final boolean mainOwner = base == mMainStage;
++            final StageTaskListener extra = mainOwner ? mMainExtraStage : mSideExtraStage;
++            final Rect lastBase = mainOwner ? mLastDuoMainBounds : mLastDuoSideBounds;
++            final Rect lastExtra = mainOwner ? mLastDuoMainExtraBounds : mLastDuoSideExtraBounds;
++            getDuoBaseBounds(layout, base, baseBounds);
++            if (isDuoNested(base) && extra != null) {
++                computeDuoNestedBounds(layout, baseBounds, isDuoExtraFirst(base),
++                        baseOut, extraOut);
++                changed |= setDuoStageBoundsIfChanged(wct, layout, base, baseOut, lastBase, force);
++                if (extra.mHasRootTask && extra.mRootTaskInfo != null
++                        && (mainOwner ? mMainDuoExtraConnected : mSideDuoExtraConnected)) {
++                    changed |= setDuoStageBoundsIfChanged(wct, layout, extra, extraOut, lastExtra,
++                            force);
++                }
++            } else {
++                changed |= setDuoStageBoundsIfChanged(wct, layout, base, baseBounds, lastBase,
++                        force);
++                if (extra != null && extra.mHasRootTask && extra.mRootTaskInfo != null
++                        && (mainOwner ? mMainDuoExtraConnected : mSideDuoExtraConnected)) {
++                    changed |= setDuoStageBoundsIfChanged(wct, layout, extra, invisible, lastExtra,
++                            force);
++                }
++            }
++        }
++        return changed;
++    }
++
++    private void applyDuoNestedSurfaceBounds(SplitLayout layout, SurfaceControl.Transaction t) {
++        if (!isDuoMultiSplitEnabled() || layout == null) return;
++        final Rect root = layout.getRootBounds();
++        final Rect baseBounds = new Rect();
++        final Rect baseOut = new Rect();
++        final Rect extraOut = new Rect();
++        for (StageTaskListener base : new StageTaskListener[]{mMainStage, mSideStage}) {
++            final boolean mainOwner = base == mMainStage;
++            final StageTaskListener extra = mainOwner ? mMainExtraStage : mSideExtraStage;
++            if (!isDuoNested(base) || extra == null || base.mRootLeash == null
++                    || extra.mRootLeash == null) {
++                continue;
++            }
++            getDuoBaseBounds(layout, base, baseBounds);
++            computeDuoNestedBounds(layout, baseBounds, isDuoExtraFirst(base), baseOut, extraOut);
++            applyStageLeashBounds(t, base, baseOut, root);
++            applyStageLeashBounds(t, extra, extraOut, root);
++        }
++    }
++
++    private static void applyStageLeashBounds(SurfaceControl.Transaction t, StageTaskListener stage,
++            Rect bounds, Rect root) {
++        if (stage == null || stage.mRootLeash == null || !stage.mRootLeash.isValid()) return;
++        final int x = bounds.left - root.left;
++        final int y = bounds.top - root.top;
++        t.setPosition(stage.mRootLeash, x, y);
++        t.setWindowCrop(stage.mRootLeash, bounds.width(), bounds.height());
++    }
++
++    private void removeDuoExtraTasks(WindowContainerTransaction wct, boolean toTop) {
++        final Rect invisible = new Rect();
++        if (mSplitLayout != null) {
++            mSplitLayout.getInvisibleBounds(invisible);
++        }
++        if (mMainExtraStage != null && mMainExtraStage.mRootTaskInfo != null) {
++            mMainExtraStage.removeAllTasks(wct, toTop,
++                    getNewParentTokenForStage(mMainExtraStage, mRootTDAOrganizer));
++            if (mSplitLayout != null) {
++                wct.setBounds(mMainExtraStage.mRootTaskInfo.token, invisible);
++            }
++        }
++        if (mSideExtraStage != null && mSideExtraStage.mRootTaskInfo != null) {
++            mSideExtraStage.removeAllTasks(wct, false,
++                    getNewParentTokenForStage(mSideExtraStage, mRootTDAOrganizer));
++            if (mSplitLayout != null) {
++                wct.setBounds(mSideExtraStage.mRootTaskInfo.token, invisible);
++            }
++        }
++        clearDuoNestedState();
++    }
++
++    boolean isDuoNestedActive() {
++        return isDuoNested(mMainStage) || isDuoNested(mSideStage);
++    }
++
++    void startDuoNestedTaskFromController(int taskId, @SplitPosition int basePosition,
++            boolean extraFirst, @Nullable Bundle options,
++            @Nullable WindowContainerToken hideTaskToken,
++            @Nullable RemoteTransition remoteTransition) {
++        startDuoNestedTask(taskId, basePosition, extraFirst, options, hideTaskToken,
++                remoteTransition);
++    }
++
++    void startDuoNestedIntentFromController(PendingIntent intent, Intent fillInIntent, int userId,
++            @SplitPosition int basePosition, boolean extraFirst, @Nullable Bundle options,
++            @Nullable WindowContainerToken hideTaskToken, @Nullable RemoteTransition remoteTransition) {
++        startDuoNestedIntent(intent, fillInIntent, userId, basePosition, extraFirst, options,
++                hideTaskToken, remoteTransition);
++    }
++
++    void startDuoNestedShortcutFromController(String packageName, String shortcutId,
++            @SplitPosition int basePosition, boolean extraFirst, @Nullable Bundle options,
++            UserHandle user, @Nullable WindowContainerToken hideTaskToken,
++            @Nullable RemoteTransition remoteTransition) {
++        startDuoNestedShortcut(packageName, shortcutId, basePosition, extraFirst, options, user,
++                hideTaskToken, remoteTransition);
++    }
++
++    boolean canNestDuoPaneAtPosition(@SplitPosition int position) {
++        if (!isDuoMultiSplitEnabled() || !isSplitActive()) return false;
++        final StageTaskListener base = getDuoBaseStage(position);
++        return base != null && !isDuoNested(base);
++    }
++
++    boolean canNestDuoPaneForTask(int taskId) {
++        if (!isDuoMultiSplitEnabled() || !isSplitActive()) return false;
++        if (mMainStage.containsTask(taskId)) return !mMainDuoNested;
++        if (mSideStage.containsTask(taskId)) return !mSideDuoNested;
++        return false;
++    }
++
++    @SplitPosition
++    int getDuoBasePositionForTask(int taskId) {
++        if (mMainStage.containsTask(taskId)) return getMainStagePosition();
++        if (mSideStage.containsTask(taskId)) return getSideStagePosition();
++        return SPLIT_POSITION_UNDEFINED;
++    }
++
++    StageTaskListener getDuoExtraStageForPosition(@SplitPosition int position) {
++        return getDuoBaseStage(position) == mMainStage ? mMainExtraStage : mSideExtraStage;
++    }
++
++    @Override
++    public void onStageRootTaskAppeared(StageTaskListener stage) {
++        connectDuoExtraStageIfReady(stage);
++    }
++
++    @Override
++    public void onStageRootTaskVanished(StageTaskListener stage) {
++        if (stage == mMainExtraStage) {
++            mMainExtraStage = null;
++            mMainDuoExtraConnected = false;
++            mMainDuoNested = false;
++            mMainDuoExtraFirst = false;
++        } else if (stage == mSideExtraStage) {
++            mSideExtraStage = null;
++            mSideDuoExtraConnected = false;
++            mSideDuoNested = false;
++            mSideDuoExtraFirst = false;
++        }
++        mDuoBoundsDirty = true;
++    }
++
+     private void prepareSplitLayout(WindowContainerTransaction wct, boolean resizeAnim) {
+         ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "prepareSplitLayout: resize=%b", resizeAnim);
+         if (resizeAnim) {
+@@ -2282,6 +2898,15 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     @Override
+     public void onChildTaskStatusChanged(StageTaskListener stageListener, int taskId,
+             boolean present, boolean visible) {
++        if (stageListener == mMainExtraStage || stageListener == mSideExtraStage) {
++            if (!present && stageListener.getChildCount() == 0) {
++                collapseDuoNested(getDuoBaseForExtra(stageListener));
++            }
++            for (int i = mListeners.size() - 1; i >= 0; --i) {
++                mListeners.get(i).onTaskStageChanged(taskId, STAGE_TYPE_UNDEFINED, false);
++            }
++            return;
++        }
+         int stage;
+         if (present) {
+             stage = stageListener == mSideStage ? STAGE_TYPE_SIDE : STAGE_TYPE_MAIN;
+@@ -2319,6 +2944,12 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+ 
+     @Override
+     public void onChildTaskMovedToBubble(StageTaskListener stage, int taskId) {
++        if (stage == mMainExtraStage || stage == mSideExtraStage) {
++            if (stage.getChildCount() == 0) {
++                collapseDuoNested(getDuoBaseForExtra(stage));
++            }
++            return;
++        }
+         if (stage.getChildCount() != 0) {
+             ProtoLog.d(WM_SHELL_SPLIT_SCREEN,
+                     "onChildTaskMovedToBubble: task=%d in stage=%s moved to bubble, ignore, "
+@@ -2344,7 +2975,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     private void updateRecentTasksSplitPair() {
+         // Preventing from single task update while processing recents or while entering split.
+         if (!mShouldUpdateRecents || !mPausingTasks.isEmpty()
+-                || mSplitTransitions.mPendingEnter != null) {
++                || mSplitTransitions.mPendingEnter != null || isDuoNestedActive()) {
+             ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "updateRecentTasksSplitPair: skipping reason=%s",
+                     !mShouldUpdateRecents ? "shouldn't update"
+                             : !mPausingTasks.isEmpty() ? "no pausing tasks"
+@@ -2508,6 +3139,10 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         ProtoLog.d(WM_SHELL_SPLIT_SCREEN,
+                 "onRootTaskAppeared: rootTask=%s mainRoot=%b sideRoot=%b",
+                 mSplitRootTaskInfo, mMainStage.mHasRootTask, mSideStage.mHasRootTask);
++        if (mSplitRootTaskInfo != null) {
++            connectDuoExtraStageIfReady(mMainExtraStage);
++            connectDuoExtraStageIfReady(mSideExtraStage);
++        }
+         boolean notAllStagesHaveRootTask;
+         notAllStagesHaveRootTask = !mMainStage.mHasRootTask
+                 || !mSideStage.mHasRootTask;
+@@ -2566,6 +3201,9 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+      * NOTICE: This only be called on legacy transition. */
+     @Override
+     public void onStageVisibilityChanged(StageTaskListener stageListener) {
++        if (stageListener == mMainExtraStage || stageListener == mSideExtraStage) {
++            return;
++        }
+         // If split didn't active, just ignore this callback because we should already did these
+         // on #applyExitSplitScreen.
+         if (!isSplitActive()) {
+@@ -2710,6 +3348,14 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             RunningTaskInfo taskInfo) {
+         ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "onNoLongerSupportMultiWindow: task=%s", taskInfo);
+         if (isSplitActive()) {
++            if (stageTaskListener == mMainExtraStage || stageTaskListener == mSideExtraStage) {
++                final WindowContainerTransaction wct = new WindowContainerTransaction();
++                stageTaskListener.removeAllTasks(wct, false,
++                        getNewParentTokenForStage(stageTaskListener, mRootTDAOrganizer));
++                mTaskOrganizer.applyTransaction(wct);
++                collapseDuoNested(getDuoBaseForExtra(stageTaskListener));
++                return;
++            }
+             final boolean isMainStage = mMainStage == stageTaskListener;
+ 
+             // If visible, we preserve the app and keep it running. If an app becomes
+@@ -2872,6 +3518,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         final StageTaskListener bottomRightStage = getBottomRightStage();
+         boolean updated = layout.applyTaskChanges(wct, topLeftStage.mRootTaskInfo,
+                 bottomRightStage.mRootTaskInfo);
++        updated |= applyDuoNestedBounds(layout, wct);
+         ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "updateWindowBounds: topLeftStage=%s bottomRightStage=%s",
+                 layout.getTopLeftBounds(), layout.getBottomRightBounds());
+         return updated;
+@@ -2881,13 +3528,14 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             boolean applyResizingOffset) {
+         final StageTaskListener topLeftStage = getTopLeftStage();
+         final StageTaskListener bottomRightStage = getBottomRightStage();
+-        (layout != null ? layout : mSplitLayout).applySurfaceChanges(t, topLeftStage.mRootLeash,
++        final SplitLayout usedLayout = layout != null ? layout : mSplitLayout;
++        usedLayout.applySurfaceChanges(t, topLeftStage.mRootLeash,
+                 bottomRightStage.mRootLeash, topLeftStage.mDimLayer, bottomRightStage.mDimLayer,
+                 applyResizingOffset);
++        applyDuoNestedSurfaceBounds(usedLayout, t);
+         ProtoLog.d(WM_SHELL_SPLIT_SCREEN,
+                 "updateSurfaceBounds: topLeftStage=%s bottomRightStage=%s",
+-                (layout != null ? layout : mSplitLayout).getTopLeftBounds(),
+-                (layout != null ? layout : mSplitLayout).getBottomRightBounds());
++                usedLayout.getTopLeftBounds(), usedLayout.getBottomRightBounds());
+     }
+ 
+     @Override
+@@ -3045,6 +3693,12 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         } else if (mSideStage.mRootTaskInfo != null
+                 && taskInfo.parentTaskId == mSideStage.mRootTaskInfo.taskId) {
+             return mSideStage;
++        } else if (mMainExtraStage != null && mMainExtraStage.mRootTaskInfo != null
++                && taskInfo.parentTaskId == mMainExtraStage.mRootTaskInfo.taskId) {
++            return mMainExtraStage;
++        } else if (mSideExtraStage != null && mSideExtraStage.mRootTaskInfo != null
++                && taskInfo.parentTaskId == mSideExtraStage.mRootTaskInfo.taskId) {
++            return mSideExtraStage;
+         }
+         return null;
+     }
+@@ -3066,7 +3720,8 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     @StageType
+     private int getStageType(StageTaskListener stage) {
+         if (stage == null) return STAGE_TYPE_UNDEFINED;
+-        return stage == mMainStage ? STAGE_TYPE_MAIN : STAGE_TYPE_SIDE;
++        return stage == mMainStage || stage == mMainExtraStage
++                ? STAGE_TYPE_MAIN : STAGE_TYPE_SIDE;
+     }
+ 
+     @Override
+@@ -3155,14 +3810,19 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+                     primaryStage.getChildCount(), secondaryStage.getChildCount());
+             out = new WindowContainerTransaction();
+             if (endStage != null) {
+-                if (isClosingType(type) && endStage.getChildCount() == 1) {
+-                    // Dismiss split if the last task in one of the stages is going away
++                if (isClosingType(type) && endStage.getChildCount() == 1
++                        && isBaseStage(endStage)) {
++                    // Dismiss split if the last task in one of the base stages is going away.
+                     // The top should be the opposite side that is closing:
+                     int dismissTop = getStageType(endStage) == STAGE_TYPE_MAIN
+                             ? STAGE_TYPE_SIDE : STAGE_TYPE_MAIN;
+                     prepareExitSplitScreen(dismissTop, out, EXIT_REASON_APP_FINISHED);
+                     mSplitTransitions.setDismissTransition(transition, dismissTop,
+                             EXIT_REASON_APP_FINISHED);
++                } else if (isClosingType(type) && !isBaseStage(endStage)) {
++                    // A nested Duo pane is closing: let the close transition run normally;
++                    // the extra stage callback collapses the nested split when its last child
++                    // vanishes/evicts.
+                 } else if (!isSplitScreenVisible() && isOpening) {
+                     // If split is running in the background and the trigger task is appearing into
+                     // split, prepare to enter split screen.
+@@ -3288,6 +3948,10 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+                 && mSideStage.getChildCount() == 1);
+     }
+ 
++    private boolean isBaseStage(StageTaskListener stage) {
++        return stage == mMainStage || stage == mSideStage;
++    }
++
+     /**
+      * This is used for mixed-transition scenarios (specifically when transitioning one split task
+      * into PIP). For such scenarios, just make sure to include exiting split or entering split when
+@@ -3362,6 +4026,10 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             return false;
+         }
+ 
++        final StageTaskListener openingStage = getCurrentStageOfTask(openingTask.taskId);
++        if (openingStage == null || !isBaseStage(openingStage)) {
++            return false;
++        }
+         int stageForTask = getCurrentStageTypeOfTask(openingTask.taskId);
+         if (stageForTask == STAGE_TYPE_UNDEFINED) {
+             return false;
+@@ -3472,6 +4140,15 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             @NonNull SurfaceControl.Transaction startTransaction,
+             @NonNull SurfaceControl.Transaction finishTransaction,
+             @NonNull Transitions.TransitionFinishCallback finishCallback) {
++        if (mSplitTransitions.isPendingNested(transition)) {
++            if (mSplitLayout != null) {
++                updateSurfaceBounds(mSplitLayout, startTransaction,
++                        false /* applyResizingOffset */);
++            }
++            mSplitTransitions.playNestedAnimation(transition, info, startTransaction,
++                    finishTransaction, finishCallback);
++            return true;
++        }
+         if (removeTaskToHideAndRemoveIfNeeded(transition)
+                 && !mSplitTransitions.isPendingTransition(transition)) {
+             // This is a hide and remove transition that doesn't dismiss the split screen.
+@@ -3579,9 +4256,9 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+                     continue;
+                 }
+ 
+-                if (isClosingType(change.getMode())) {
+-                    // (For PiP transitions) If either one of the 2 stages is closing we're assuming
+-                    // we'll break split
++                if (isClosingType(change.getMode()) && isBaseStage(lastStage)) {
++                    // (For PiP transitions) If either one of the 2 base stages is closing we're
++                    // assuming we'll break split
+                     closingSplitTaskId = taskId;
+                 }
+                 // Record which stages are receiving which changes
+@@ -3630,6 +4307,11 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             }
+ 
+             final ArraySet<StageTaskListener> dismissStages = record.getShouldDismissedStage();
++            for (int i = dismissStages.size() - 1; i >= 0; i--) {
++                if (!isBaseStage(dismissStages.valueAt(i))) {
++                    dismissStages.removeAt(i);
++                }
++            }
+             if (Flags.transitInvisibleExistenceChangeV2()
+                     && areAllStagesDismissing(dismissStages)
+                     && !record.mContainShowFullscreenChange) {
+@@ -4582,6 +5264,16 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+                     childPrefix + "stagePosition=" + splitPositionToString(getSideStagePosition()));
+             mSideStage.dump(pw, childPrefix);
+         }
++        if (mMainExtraStage != null) {
++            pw.println(innerPrefix + "MainExtraStage nested=" + mMainDuoNested
++                    + " extraFirst=" + mMainDuoExtraFirst);
++            mMainExtraStage.dump(pw, childPrefix);
++        }
++        if (mSideExtraStage != null) {
++            pw.println(innerPrefix + "SideExtraStage nested=" + mSideDuoNested
++                    + " extraFirst=" + mSideDuoExtraFirst);
++            mSideExtraStage.dump(pw, childPrefix);
++        }
+         if (mSplitLayout != null) {
+             mSplitLayout.dump(pw, childPrefix);
+         }
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageTaskListener.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageTaskListener.java
+index 678bb2ea8..023d88232 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageTaskListener.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageTaskListener.java
+@@ -88,6 +88,14 @@ public class StageTaskListener implements ShellTaskOrganizer.TaskListener {
+         /** Called when the root task on current display appears. */
+         void onRootTaskAppeared();
+ 
++        /**
++         * Called when a stage-owned root task (including Duo nested stages) appears.
++         * Defaults to the legacy callback for two-stage implementations.
++         */
++        default void onStageRootTaskAppeared(StageTaskListener stage) {
++            onRootTaskAppeared();
++        }
++
+         void onStageVisibilityChanged(StageTaskListener stageTaskListener);
+ 
+         void onChildTaskStatusChanged(StageTaskListener stage, int taskId, boolean present,
+@@ -99,6 +107,14 @@ public class StageTaskListener implements ShellTaskOrganizer.TaskListener {
+         /** Called when the root task on current display vanishes. */
+         void onRootTaskVanished();
+ 
++        /**
++         * Called when a stage-owned root task (including Duo nested stages) vanishes.
++         * Defaults to the legacy callback for two-stage implementations.
++         */
++        default void onStageRootTaskVanished(StageTaskListener stage) {
++            onRootTaskVanished();
++        }
++
+         void onNoLongerSupportMultiWindow(StageTaskListener stageTaskListener,
+                 ActivityManager.RunningTaskInfo taskInfo);
+     }
+@@ -140,6 +156,15 @@ public class StageTaskListener implements ShellTaskOrganizer.TaskListener {
+             IconProvider iconProvider,
+             Optional<WindowDecorViewModel> windowDecorViewModel, int id,
+             Optional<BubbleHelper> bubbleHelper) {
++        this(context, taskOrganizer, displayId, callbacks, syncQueue, iconProvider,
++                windowDecorViewModel, id, bubbleHelper, stageTypeToString(id).toLowerCase());
++    }
++
++    StageTaskListener(Context context, ShellTaskOrganizer taskOrganizer, int displayId,
++            StageListenerCallbacks callbacks, SyncTransactionQueue syncQueue,
++            IconProvider iconProvider,
++            Optional<WindowDecorViewModel> windowDecorViewModel, int id,
++            Optional<BubbleHelper> bubbleHelper, String taskName) {
+         mContext = context;
+         mCallbacks = callbacks;
+         mSyncQueue = syncQueue;
+@@ -147,7 +172,7 @@ public class StageTaskListener implements ShellTaskOrganizer.TaskListener {
+         mWindowDecorViewModel = windowDecorViewModel;
+         mBubbleHelper = bubbleHelper;
+         final TaskCreationParams params = new TaskCreationParams.Builder()
+-                .setName(stageTypeToString(id).toLowerCase())
++                .setName(taskName)
+                 .setDisplayId(displayId)
+                 .setWindowingMode(WINDOWING_MODE_MULTI_WINDOW)
+                 .build();
+@@ -322,7 +347,11 @@ public class StageTaskListener implements ShellTaskOrganizer.TaskListener {
+                     mRootTaskInfo.configuration,
+                     mIconProvider);
+             mHasRootTask = true;
+-            mCallbacks.onRootTaskAppeared();
++            if (mId == SplitScreen.STAGE_TYPE_MAIN || mId == SplitScreen.STAGE_TYPE_SIDE) {
++                mCallbacks.onRootTaskAppeared();
++            } else {
++                mCallbacks.onStageRootTaskAppeared(this);
++            }
+             if (mVisible != mRootTaskInfo.isVisible) {
+                 mVisible = mRootTaskInfo.isVisible;
+                 mCallbacks.onStageVisibilityChanged(this);
+@@ -390,7 +419,11 @@ public class StageTaskListener implements ShellTaskOrganizer.TaskListener {
+             mHasRootTask = false;
+             mVisible = false;
+             mHasChildren = false;
+-            mCallbacks.onRootTaskVanished();
++            if (mId == SplitScreen.STAGE_TYPE_MAIN || mId == SplitScreen.STAGE_TYPE_SIDE) {
++                mCallbacks.onRootTaskVanished();
++            } else {
++                mCallbacks.onStageRootTaskVanished(this);
++            }
+             mRootTaskInfo = null;
+             mRootLeash = null;
+             mChildrenTaskInfo.clear();
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/HandleMenu.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/HandleMenu.kt
+index bb0a117c1..186747524 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/HandleMenu.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/HandleMenu.kt
+@@ -785,7 +785,9 @@ private constructor(
+             windowingPillView.isGone = !shouldShowWindowingPill
+             if (shouldShowWindowingPill) {
+                 val isInSplitScreen = splitScreenController.isTaskInSplitScreen(taskInfo.taskId)
+-                windowingPillView.bind(taskInfo, isInSplitScreen)
++                val canSplitPane =
++                    splitScreenController.canSplitCurrentDuoPane(taskInfo.taskId)
++                windowingPillView.bind(taskInfo, isInSplitScreen, canSplitPane)
+             }
+             moreActionsPill.isGone = !shouldShowMoreActionsPill
+             if (shouldShowMoreActionsPill) {
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/LayoutMenu.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/LayoutMenu.kt
+index 629d0e33d..47c63c799 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/LayoutMenu.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/LayoutMenu.kt
+@@ -759,7 +759,9 @@ class LayoutMenu(
+ 
+             if (Flags.enableConsolidatedWindowOptions()) {
+                 val isInSplitScreen = splitScreenController.isTaskInSplitScreen(taskInfo.taskId)
+-                requireWindowingPillView().bind(taskInfo, isInSplitScreen)
++                val canSplitPane =
++                    splitScreenController.canSplitCurrentDuoPane(taskInfo.taskId)
++                requireWindowingPillView().bind(taskInfo, isInSplitScreen, canSplitPane)
+                 requireWindowingPillView().background.setTint(style.backgroundColor)
+             }
+         }
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/WindowingPillView.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/WindowingPillView.kt
+index 4d4e38b05..51e3e04fa 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/WindowingPillView.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/WindowingPillView.kt
+@@ -268,7 +268,11 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
+     }
+ 
+     /** Binds the menu views to the new data. */
+-    fun bind(taskInfo: RunningTaskInfo, isInSplitScreen: Boolean) {
++    fun bind(
++        taskInfo: RunningTaskInfo,
++        isInSplitScreen: Boolean,
++        canSplitPane: Boolean = false,
++    ) {
+         this.taskInfo = taskInfo
+         this.style = calculateMenuStyle(taskInfo)
+ 
+@@ -294,8 +298,9 @@ class WindowingPillView(private val context: Context, attrs: AttributeSet) :
+         fullscreenBtn.imageAlpha =
+             if (fullscreenBtn.isEnabled) style.enabledOpacity else style.disabledOpacity
+ 
+-        splitscreenBtn.isSelected = isInSplitScreen
+-        splitscreenBtn.isEnabled = !isInSplitScreen
++        val canEnterSplit = !isInSplitScreen || canSplitPane
++        splitscreenBtn.isSelected = isInSplitScreen && !canSplitPane
++        splitscreenBtn.isEnabled = canEnterSplit
+         splitscreenBtn.imageTintList = style.buttonColor
+         splitscreenBtn.imageAlpha =
+             if (splitscreenBtn.isEnabled) style.enabledOpacity else style.disabledOpacity
+-- 
+2.56.1
+
