@@ -47,9 +47,11 @@ packaging, root causes, and remaining work. **Read this first.**
   switches succeed (boot image `c618051f...`). `packages_thain_rro_overlays/0001`
   enables WindowManager's hinge-angle rotation pause on Duo (max angle 330,
   400 ms hinge timeout, 1000 ms display-switch timeout) to suppress rotation
-  while folding/unfolding. `platform_packages_apps_Settings/0005` sends
-  Settings -> System -> System updates directly to
-  `me.phh.treble.app/.UpdaterActivity`.
+  while folding/unfolding; `device_phh_treble/0042` marks device state 3
+  (FOLDED) as `PROPERTY_FOLDABLE_DISPLAY_CONFIGURATION_OUTER_PRIMARY` so
+  WindowManager creates its FoldController under device_state_property_migration.
+  `platform_packages_apps_Settings/0005` sends Settings -> System -> System
+  updates directly to `me.phh.treble.app/.UpdaterActivity`.
 - Kernel build must use the exact clang toolchain, `nice -n 10`, `-j4`,
   `HOSTCFLAGS="-DOPENSSL_IS_BORINGSSL"`.
 - Kernel working tree is **clean** (no remaining debug hacks). The old
@@ -119,7 +121,7 @@ packaging, root causes, and remaining work. **Read this first.**
   icon, Settings `Kuu, based on Android 17`, and the default 400/320 density
   override).
 - Kuu dogfood system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu.img`
-  sha256 `13b2c2f0a22c7c9e2696682c35bf0bf73a6fc4426c27b2386d33c6b868db04ec` (built 2026-12-16 01:33 PST; `verify-image.sh`
+  sha256 `ad9360ab365142be2655a2fbf6a75164a533e7792780fc08ec44ca2e4b4eea08` (built 2026-12-16 01:33 PST; `verify-image.sh`
   `IMAGE_OK`; embeds boot image `c618051f...`, rotation-pause overlay,
   Settings updater target, and kernel `a05ac72f1`; flash pending USB).
 - Ramdisk for repack: `/tmp/live_54_rd.cpio.gz`
