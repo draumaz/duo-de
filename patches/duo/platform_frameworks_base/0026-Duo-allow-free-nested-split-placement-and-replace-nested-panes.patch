@@ -1,0 +1,1119 @@
+From f2d44177e36c92fde3e2f1815ab2e043948f5bcf Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Wed, 16 Dec 2026 15:19:10 -0800
+Subject: [PATCH] Duo: allow free nested split placement and replace nested
+ panes
+
+Keep the Duo nested divider at arbitrary ratios with magnetic snap points at 25/50/75%, add kinetic snapping, dismiss a pane by dragging its divider to the panel edge, show half-panel drop highlights, replace only the targeted nested pane when dragging an app in, and publish nested pane task lists to recents so split overview/taskbar transitions animate each pane independently.
+
+Change-Id: Ic96ec65de38c6948e6550af8dbde0932c97f6a70
+---
+ .../wm/shell/draganddrop/DragLayout.java      | 102 ++++-
+ .../wm/shell/draganddrop/DropZoneView.java    | 104 +++++
+ .../wm/shell/draganddrop/SplitDragPolicy.java |  69 +++-
+ .../splitscreen/SplitScreenController.java    |  42 ++
+ .../shell/splitscreen/StageCoordinator.java   | 381 +++++++++++++++++-
+ 5 files changed, 657 insertions(+), 41 deletions(-)
+
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/DragLayout.java b/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/DragLayout.java
+index 19f11ebb3..e865bba93 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/DragLayout.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/DragLayout.java
+@@ -106,6 +106,8 @@ public class DragLayout extends LinearLayout
+     private boolean mAllowBubbleTarget;
+ 
+     private SplitDragPolicy.Target mCurrentTarget = null;
++    private int mCurrentNestedHighlightSide = DropZoneView.NESTED_SIDE_NONE;
++    private float mCurrentNestedHighlightRatio = 0.5f;
+     private final @Nullable DragToBubbleController mDragToBubbleController;
+     private boolean mIsOverBubblesDropZone = false;
+     private DropZoneView mDropZoneView1;
+@@ -307,6 +309,10 @@ public class DragLayout extends LinearLayout
+         mSession = session;
+         mHasDropped = false;
+         mCurrentTarget = null;
++        mCurrentNestedHighlightSide = DropZoneView.NESTED_SIDE_NONE;
++        mCurrentNestedHighlightRatio = 0.5f;
++        mDropZoneView1.setNestedHighlight(DropZoneView.NESTED_SIDE_NONE);
++        mDropZoneView2.setNestedHighlight(DropZoneView.NESTED_SIDE_NONE);
+         mAllowBubbleTarget = mDragToBubbleController != null
+                 && (mSession.appData == null
+                 || !mSession.appData.getBooleanExtra(IS_FROM_NOTIFICATION, false));
+@@ -485,6 +491,8 @@ public class DragLayout extends LinearLayout
+         // Find containing region, if the same as mCurrentRegion, then skip, otherwise, animate the
+         // visibility of the current region
+         SplitDragPolicy.Target target = mPolicy.getTargetAtLocation(x, y);
++        final int nestedSide = getNestedHighlightSide(target, x, y);
++        final float nestedRatio = getNestedHighlightRatio(target);
+         if (mCurrentTarget != target) {
+             ProtoLog.v(ShellProtoLogGroup.WM_SHELL_DRAG_AND_DROP, "Current target: %s", target);
+             if (target == null) {
+@@ -494,12 +502,9 @@ public class DragLayout extends LinearLayout
+                     animateFullscreenContainer(true);
+                 } else {
+                     animateSplitContainers(true, null /* animCompleteCallback */);
+-                    animateHighlight(target);
+                 }
+             } else if (mCurrentTarget.type != target.type) {
+                 // Switching between targets
+-                mDropZoneView1.animateSwitch();
+-                mDropZoneView2.animateSwitch();
+                 // Announce for accessibility.
+                 switch (target.type) {
+                     case TYPE_SPLIT_LEFT:
+@@ -520,11 +525,73 @@ public class DragLayout extends LinearLayout
+                         break;
+                 }
+             }
++            if (target != null && mPolicy.getNumTargets() > 1) {
++                applyHighlight(target, nestedSide, nestedRatio);
++            }
+             mCurrentTarget = target;
++            mCurrentNestedHighlightSide = nestedSide;
++            mCurrentNestedHighlightRatio = nestedRatio;
++        } else if (target != null && (nestedSide != mCurrentNestedHighlightSide
++                || nestedRatio != mCurrentNestedHighlightRatio)) {
++            applyHighlight(target, nestedSide, nestedRatio);
++            mCurrentNestedHighlightSide = nestedSide;
++            mCurrentNestedHighlightRatio = nestedRatio;
+         }
+         mLastPosition.set(x, y);
+     }
+ 
++    /** Returns which half of the target panel a Duo nested split would occupy. */
++    private int getNestedHighlightSide(@Nullable SplitDragPolicy.Target target, int x, int y) {
++        if (target == null || target.type == SplitDragPolicy.Target.TYPE_FULLSCREEN
++                || mSplitScreenController == null) {
++            return DropZoneView.NESTED_SIDE_NONE;
++        }
++        final boolean leftOrTop =
++                target.type == TYPE_SPLIT_LEFT || target.type == TYPE_SPLIT_TOP;
++        final int position = leftOrTop
++                ? SPLIT_POSITION_TOP_OR_LEFT : SPLIT_POSITION_BOTTOM_OR_RIGHT;
++        final boolean nested = mSplitScreenController.isDuoNestedPosition(position);
++        if (!nested && !mSplitScreenController.canNestDuoPane(position)) {
++            return DropZoneView.NESTED_SIDE_NONE;
++        }
++        final boolean topLeft;
++        if (nested) {
++            final int half = mSplitScreenController.getDuoNestedHalfAt(position, x, y);
++            if (half >= 0) {
++                topLeft = half == 0;
++            } else {
++                topLeft = mSplitScreenController.isLeftRightSplit()
++                        ? y < target.drawRegion.centerY()
++                        : x < target.drawRegion.centerX();
++            }
++        } else {
++            topLeft = mSplitScreenController.isLeftRightSplit()
++                    ? y < target.drawRegion.centerY()
++                    : x < target.drawRegion.centerX();
++        }
++        if (mSplitScreenController.isLeftRightSplit()) {
++            return topLeft ? DropZoneView.NESTED_SIDE_TOP : DropZoneView.NESTED_SIDE_BOTTOM;
++        }
++        return topLeft ? DropZoneView.NESTED_SIDE_LEFT : DropZoneView.NESTED_SIDE_RIGHT;
++    }
++
++    /** Returns the nested pane split ratio for the target panel, or 0.5 when not nested. */
++    private float getNestedHighlightRatio(@Nullable SplitDragPolicy.Target target) {
++        if (target == null || target.type == SplitDragPolicy.Target.TYPE_FULLSCREEN
++                || mSplitScreenController == null) {
++            return 0.5f;
++        }
++        final boolean leftOrTop =
++                target.type == TYPE_SPLIT_LEFT || target.type == TYPE_SPLIT_TOP;
++        final int position = leftOrTop
++                ? SPLIT_POSITION_TOP_OR_LEFT : SPLIT_POSITION_BOTTOM_OR_RIGHT;
++        if (!mSplitScreenController.isDuoNestedPosition(position)) {
++            return 0.5f;
++        }
++        final float ratio = mSplitScreenController.getDuoNestedRatioAtPosition(position);
++        return ratio > 0f ? ratio : 0.5f;
++    }
++
+     private boolean interceptBubbleBarEvent(int x, int y) {
+         boolean interceptBubbleBarEvent = mDragToBubbleController != null
+                 && mDragToBubbleController.onDragUpdate(x, y);
+@@ -532,6 +599,8 @@ public class DragLayout extends LinearLayout
+             // only animate for no target if we first enter bubble bar drop zone and have a target
+             animateToNoTarget();
+             mCurrentTarget = null;
++            mCurrentNestedHighlightSide = DropZoneView.NESTED_SIDE_NONE;
++            mCurrentNestedHighlightRatio = 0.5f;
+         }
+         mIsOverBubblesDropZone = interceptBubbleBarEvent;
+         return interceptBubbleBarEvent;
+@@ -539,6 +608,8 @@ public class DragLayout extends LinearLayout
+ 
+     private void animateToNoTarget() {
+         // Animating to no target
++        mDropZoneView1.setNestedHighlight(DropZoneView.NESTED_SIDE_NONE);
++        mDropZoneView2.setNestedHighlight(DropZoneView.NESTED_SIDE_NONE);
+         animateSplitContainers(false, null /* animCompleteCallback */);
+     }
+ 
+@@ -568,6 +639,8 @@ public class DragLayout extends LinearLayout
+         mDropZoneView2.setForceIgnoreBottomMargin(false);
+         updateContainerMargins(mIsLeftRightSplit);
+         mCurrentTarget = null;
++        mCurrentNestedHighlightSide = DropZoneView.NESTED_SIDE_NONE;
++        mCurrentNestedHighlightRatio = 0.5f;
+     }
+ 
+     /**
+@@ -700,13 +773,28 @@ public class DragLayout extends LinearLayout
+         }
+     }
+ 
+-    private void animateHighlight(SplitDragPolicy.Target target) {
+-        if (target.type == TYPE_SPLIT_LEFT || target.type == TYPE_SPLIT_TOP) {
+-            mDropZoneView1.setShowingHighlight(true);
++    private void applyHighlight(SplitDragPolicy.Target target, int nestedSide,
++            float nestedRatio) {
++        final boolean leftOrTop =
++                target.type == TYPE_SPLIT_LEFT || target.type == TYPE_SPLIT_TOP;
++        if (leftOrTop) {
++            if (nestedSide != DropZoneView.NESTED_SIDE_NONE) {
++                mDropZoneView1.setShowingNestedHighlight(nestedSide, nestedRatio);
++            } else {
++                mDropZoneView1.setNestedHighlight(DropZoneView.NESTED_SIDE_NONE);
++                mDropZoneView1.setShowingHighlight(true);
++            }
++            mDropZoneView2.setNestedHighlight(DropZoneView.NESTED_SIDE_NONE);
+             mDropZoneView2.setShowingHighlight(false);
+         } else if (target.type == TYPE_SPLIT_RIGHT || target.type == TYPE_SPLIT_BOTTOM) {
++            if (nestedSide != DropZoneView.NESTED_SIDE_NONE) {
++                mDropZoneView2.setShowingNestedHighlight(nestedSide, nestedRatio);
++            } else {
++                mDropZoneView2.setNestedHighlight(DropZoneView.NESTED_SIDE_NONE);
++                mDropZoneView2.setShowingHighlight(true);
++            }
++            mDropZoneView1.setNestedHighlight(DropZoneView.NESTED_SIDE_NONE);
+             mDropZoneView1.setShowingHighlight(false);
+-            mDropZoneView2.setShowingHighlight(true);
+         }
+     }
+ 
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/DropZoneView.java b/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/DropZoneView.java
+index e503b8c61..9d1608773 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/DropZoneView.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/DropZoneView.java
+@@ -55,6 +55,17 @@ public class DropZoneView extends FrameLayout {
+     private static final int MARGIN_ANIMATION_ENTER_DURATION = 400;
+     private static final int MARGIN_ANIMATION_EXIT_DURATION = 250;
+ 
++    /** No nested half highlight. */
++    public static final int NESTED_SIDE_NONE = 0;
++    /** Highlight the top half of this panel. */
++    public static final int NESTED_SIDE_TOP = 1;
++    /** Highlight the bottom half of this panel. */
++    public static final int NESTED_SIDE_BOTTOM = 2;
++    /** Highlight the left half of this panel. */
++    public static final int NESTED_SIDE_LEFT = 3;
++    /** Highlight the right half of this panel. */
++    public static final int NESTED_SIDE_RIGHT = 4;
++
+     private static final FloatProperty<DropZoneView> INSETS =
+             new FloatProperty<DropZoneView>("insets") {
+                 @Override
+@@ -78,6 +89,8 @@ public class DropZoneView extends FrameLayout {
+     private boolean mShowingHighlight;
+     private boolean mShowingSplash;
+     private boolean mShowingMargin;
++    private int mNestedHighlightSide = NESTED_SIDE_NONE;
++    private float mNestedHighlightRatio = 0.5f;
+ 
+     private int mSplashScreenColor;
+     private int mHighlightColor;
+@@ -92,6 +105,8 @@ public class DropZoneView extends FrameLayout {
+     private ColorDrawable mColorDrawable;
+     // Renders the translucent splashscreen with the app icon in the middle
+     private ImageView mSplashScreenView;
++    // Renders the half-panel highlight for a Duo nested split drop
++    private NestedHighlightView mNestedHighlightView;
+     // Renders the margin / insets around the dropzone container
+     private MarginView mMarginView;
+ 
+@@ -126,6 +141,10 @@ public class DropZoneView extends FrameLayout {
+                 new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER));
+         mSplashScreenView.setAlpha(0f);
+ 
++        mNestedHighlightView = new NestedHighlightView(context);
++        addView(mNestedHighlightView, new FrameLayout.LayoutParams(
++                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
++
+         mMarginView = new MarginView(context);
+         addView(mMarginView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                 ViewGroup.LayoutParams.MATCH_PARENT));
+@@ -155,6 +174,7 @@ public class DropZoneView extends FrameLayout {
+         if (mMarginPercent > 0) {
+             mMarginView.invalidate();
+         }
++        invalidateNestedHighlight();
+     }
+ 
+     /** Sets the desired margins around the drop zone container when fully showing. */
+@@ -166,6 +186,7 @@ public class DropZoneView extends FrameLayout {
+         if (mMarginPercent > 0) {
+             mMarginView.invalidate();
+         }
++        invalidateNestedHighlight();
+     }
+ 
+     /** Ignores the bottom margin provided by the insets. */
+@@ -178,6 +199,7 @@ public class DropZoneView extends FrameLayout {
+         if (mMarginPercent > 0) {
+             mMarginView.invalidate();
+         }
++        invalidateNestedHighlight();
+     }
+ 
+     /** Sets the bottom inset so the drop zones are above bottom navigation. */
+@@ -193,6 +215,7 @@ public class DropZoneView extends FrameLayout {
+         if (mMarginPercent > 0) {
+             mMarginView.invalidate();
+         }
++        invalidateNestedHighlight();
+     }
+ 
+     /** Sets the color and icon to use for the splashscreen when shown. */
+@@ -225,12 +248,44 @@ public class DropZoneView extends FrameLayout {
+         animateSplashScreenIcon();
+     }
+ 
++    /** Shows a half-panel highlight for a Duo nested split drop, or clears it. */
++    public void setNestedHighlight(int side) {
++        setNestedHighlight(side, 0.5f);
++    }
++
++    /** Shows a half-panel highlight split at {@code splitRatio} along the nested axis. */
++    public void setNestedHighlight(int side, float splitRatio) {
++        final float clamped = Math.max(0.05f, Math.min(0.95f, splitRatio));
++        if (mNestedHighlightSide == side && mNestedHighlightRatio == clamped) return;
++        mNestedHighlightSide = side;
++        mNestedHighlightRatio = clamped;
++        invalidateNestedHighlight();
++    }
++
++    /** Shows a half-panel highlight while keeping the app splash icon hidden. */
++    public void setShowingNestedHighlight(int side, float splitRatio) {
++        setNestedHighlight(side, splitRatio);
++        mShowingHighlight = false;
++        mShowingSplash = false;
++        animateBackground(Color.TRANSPARENT, mSplashScreenColor);
++        animateSplashScreenIcon();
++    }
++
++    private void invalidateNestedHighlight() {
++        if (mNestedHighlightView != null) {
++            mNestedHighlightView.invalidate();
++        }
++    }
++
+     /** Animates the highlight indicating the zone is hovered on or not. */
+     public void setShowingHighlight(boolean showingHighlight) {
+         if (DEBUG_LAYOUT) {
+             ProtoLog.v(ShellProtoLogGroup.WM_SHELL_DRAG_AND_DROP, "setShowingHighlight: showing=%b",
+                     showingHighlight);
+         }
++        if (showingHighlight) {
++            setNestedHighlight(NESTED_SIDE_NONE);
++        }
+         mShowingHighlight = showingHighlight;
+         mShowingSplash = !mShowingHighlight;
+         final int newColor = mShowingHighlight ? mHighlightColor : mSplashScreenColor;
+@@ -251,6 +306,7 @@ public class DropZoneView extends FrameLayout {
+         if (!mShowingMargin) {
+             mShowingHighlight = false;
+             mShowingSplash = false;
++            setNestedHighlight(NESTED_SIDE_NONE);
+             animateBackground(mColorDrawable.getColor(), Color.TRANSPARENT);
+             animateSplashScreenIcon();
+         }
+@@ -312,6 +368,7 @@ public class DropZoneView extends FrameLayout {
+         if (percent != mMarginPercent) {
+             mMarginPercent = percent;
+             mMarginView.invalidate();
++            invalidateNestedHighlight();
+         }
+     }
+ 
+@@ -319,6 +376,53 @@ public class DropZoneView extends FrameLayout {
+         return mMarginPercent;
+     }
+ 
++    /** Draws a rounded highlight restricted to one half of the panel. */
++    private class NestedHighlightView extends View {
++        private final Path mNestedPath = new Path();
++
++        NestedHighlightView(Context context) {
++            super(context);
++            setWillNotDraw(false);
++        }
++
++        @Override
++        protected void onDraw(Canvas canvas) {
++            if (mNestedHighlightSide == NESTED_SIDE_NONE) return;
++            final float left = mContainerMargin[0] * mMarginPercent;
++            final float top = mContainerMargin[1] * mMarginPercent;
++            final float right = getWidth() - mContainerMargin[2] * mMarginPercent;
++            final float bottom = getHeight() - mContainerMargin[3] * mMarginPercent
++                    - (mIgnoreBottomMargin ? 0 : mBottomInset);
++            if (right <= left || bottom <= top) return;
++            final float radius = mCornerRadius * mMarginPercent;
++            mNestedPath.reset();
++            mNestedPath.addRoundRect(left, top, right, bottom, radius, radius,
++                    Path.Direction.CW);
++            canvas.save();
++            canvas.clipPath(mNestedPath);
++            final float splitX = left + (right - left) * mNestedHighlightRatio;
++            final float splitY = top + (bottom - top) * mNestedHighlightRatio;
++            switch (mNestedHighlightSide) {
++                case NESTED_SIDE_TOP:
++                    canvas.clipRect(left, top, right, splitY);
++                    break;
++                case NESTED_SIDE_BOTTOM:
++                    canvas.clipRect(left, splitY, right, bottom);
++                    break;
++                case NESTED_SIDE_LEFT:
++                    canvas.clipRect(left, top, splitX, bottom);
++                    break;
++                case NESTED_SIDE_RIGHT:
++                    canvas.clipRect(splitX, top, right, bottom);
++                    break;
++                default:
++                    break;
++            }
++            canvas.drawColor(mHighlightColor);
++            canvas.restore();
++        }
++    }
++
+     /** Simple view that draws a rounded rect margin around its contents. **/
+     private class MarginView extends View {
+ 
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/SplitDragPolicy.java b/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/SplitDragPolicy.java
+index beb19bb8b..5bb2930b1 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/SplitDragPolicy.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/SplitDragPolicy.java
+@@ -267,13 +267,20 @@ public class SplitDragPolicy implements DropTarget {
+             final boolean isFromNotification = mSession.appData != null
+                     && mSession.appData.getBooleanExtra(IS_FROM_NOTIFICATION, false);
+             mSplitScreen.onDroppedToSplit(position, mLoggerSessionId, isFromNotification);
+-            if (mSplitScreen.canNestDuoPane(position)) {
+-                final boolean extraFirst = mSplitScreen.isLeftRightSplit()
+-                        ? mLastY < target.drawRegion.centerY()
+-                        : mLastX < target.drawRegion.centerX();
++            final boolean nestedPanel = mSplitScreen.isDuoNestedPosition(position);
++            if (nestedPanel || mSplitScreen.canNestDuoPane(position)) {
++                boolean firstHalf;
++                if (nestedPanel) {
++                    final int half = mSplitScreen.getDuoNestedHalfAt(position, mLastX, mLastY);
++                    firstHalf = half >= 0 ? half == 0 : isInFirstHalf(target);
++                } else {
++                    firstHalf = isInFirstHalf(target);
++                }
+                 final boolean nestedLaunched = mSession.appData != null
+-                        ? launchNestedApp(mSession, position, extraFirst, hideTaskToken)
+-                        : launchNestedIntent(mSession, position, extraFirst, hideTaskToken);
++                        ? launchNestedApp(mSession, position, firstHalf, nestedPanel,
++                                hideTaskToken)
++                        : launchNestedIntent(mSession, position, firstHalf, nestedPanel,
++                                hideTaskToken);
+                 if (nestedLaunched) {
+                     return;
+                 }
+@@ -291,8 +298,15 @@ public class SplitDragPolicy implements DropTarget {
+ 
+     }
+ 
++    private boolean isInFirstHalf(Target target) {
++        return mSplitScreen.isLeftRightSplit()
++                ? mLastY < target.drawRegion.centerY()
++                : mLastX < target.drawRegion.centerX();
++    }
++
+     private boolean launchNestedApp(DragSession session, @SplitPosition int basePosition,
+-            boolean extraFirst, @Nullable WindowContainerToken hideTaskToken) {
++            boolean firstHalf, boolean replaceExisting,
++            @Nullable WindowContainerToken hideTaskToken) {
+         final ClipDescription description = session.getClipDescription();
+         final boolean isTask = description.hasMimeType(MIMETYPE_APPLICATION_TASK);
+         final boolean isShortcut = description.hasMimeType(MIMETYPE_APPLICATION_SHORTCUT);
+@@ -308,28 +322,44 @@ public class SplitDragPolicy implements DropTarget {
+         if (isTask) {
+             final int taskId = session.appData.getIntExtra(EXTRA_TASK_ID, INVALID_TASK_ID);
+             if (taskId == INVALID_TASK_ID) return false;
+-            mSplitScreen.startDuoNestedTask(taskId, basePosition, extraFirst, opts,
+-                    hideTaskToken);
++            if (replaceExisting) {
++                mSplitScreen.replaceDuoNestedTask(taskId, basePosition, firstHalf, opts,
++                        hideTaskToken);
++            } else {
++                mSplitScreen.startDuoNestedTask(taskId, basePosition, firstHalf, opts,
++                        hideTaskToken);
++            }
+             return true;
+         } else if (isShortcut) {
+             final String packageName = session.appData.getStringExtra(EXTRA_PACKAGE_NAME);
+             final String id = session.appData.getStringExtra(EXTRA_SHORTCUT_ID);
+             if (packageName == null || id == null || user == null) return false;
+-            mSplitScreen.startDuoNestedShortcut(packageName, id, basePosition, extraFirst, opts,
+-                    user, hideTaskToken);
++            if (replaceExisting) {
++                mSplitScreen.replaceDuoNestedShortcut(packageName, id, basePosition, firstHalf,
++                        opts, user, hideTaskToken);
++            } else {
++                mSplitScreen.startDuoNestedShortcut(packageName, id, basePosition, firstHalf,
++                        opts, user, hideTaskToken);
++            }
+             return true;
+         } else {
+             final PendingIntent launchIntent =
+                     session.appData.getParcelableExtra(EXTRA_PENDING_INTENT);
+             if (launchIntent == null || user == null) return false;
+-            mSplitScreen.startDuoNestedIntent(launchIntent, null /* fillInIntent */,
+-                    user.getIdentifier(), basePosition, extraFirst, opts, hideTaskToken);
++            if (replaceExisting) {
++                mSplitScreen.replaceDuoNestedIntent(launchIntent, null /* fillInIntent */,
++                        user.getIdentifier(), basePosition, firstHalf, opts, hideTaskToken);
++            } else {
++                mSplitScreen.startDuoNestedIntent(launchIntent, null /* fillInIntent */,
++                        user.getIdentifier(), basePosition, firstHalf, opts, hideTaskToken);
++            }
+             return true;
+         }
+     }
+ 
+     private boolean launchNestedIntent(DragSession session, @SplitPosition int basePosition,
+-            boolean extraFirst, @Nullable WindowContainerToken hideTaskToken) {
++            boolean firstHalf, boolean replaceExisting,
++            @Nullable WindowContainerToken hideTaskToken) {
+         if (session.launchableIntent == null) return false;
+         final ActivityOptions baseActivityOpts = ActivityOptions.makeBasic();
+         baseActivityOpts.setDisallowEnterPictureInPictureWhileLaunching(true);
+@@ -338,8 +368,15 @@ public class SplitDragPolicy implements DropTarget {
+         baseActivityOpts.setPendingIntentLaunchFlags(FLAG_ACTIVITY_NEW_TASK
+                 | FLAG_ACTIVITY_MULTIPLE_TASK);
+         final int userId = session.launchableIntent.getCreatorUserHandle().getIdentifier();
+-        mSplitScreen.startDuoNestedIntent(session.launchableIntent, null /* fillInIntent */,
+-                userId, basePosition, extraFirst, baseActivityOpts.toBundle(), hideTaskToken);
++        if (replaceExisting) {
++            mSplitScreen.replaceDuoNestedIntent(session.launchableIntent,
++                    null /* fillInIntent */, userId, basePosition, firstHalf,
++                    baseActivityOpts.toBundle(), hideTaskToken);
++        } else {
++            mSplitScreen.startDuoNestedIntent(session.launchableIntent,
++                    null /* fillInIntent */, userId, basePosition, firstHalf,
++                    baseActivityOpts.toBundle(), hideTaskToken);
++        }
+         return true;
+     }
+ 
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
+index 00771413f..de871f93f 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
+@@ -579,6 +579,48 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
+         return mStageCoordinator.canNestDuoPaneAtPosition(basePosition);
+     }
+ 
++    /** True when the given base split position currently has a Duo nested split. */
++    public boolean isDuoNestedPosition(@SplitPosition int basePosition) {
++        return mStageCoordinator.isDuoNestedPosition(basePosition);
++    }
++
++    /** Returns the current nested divider ratio for the panel, or -1 if it is not nested. */
++    public float getDuoNestedRatioAtPosition(@SplitPosition int basePosition) {
++        return mStageCoordinator.getDuoNestedRatioAtPosition(basePosition);
++    }
++
++    /**
++     * Returns 0 when the point is in the first (top/left) nested pane, 1 for the second
++     * (bottom/right) pane, or -1 if the panel is not nested.
++     */
++    public int getDuoNestedHalfAt(@SplitPosition int basePosition, int x, int y) {
++        return mStageCoordinator.getDuoNestedHalfAt(basePosition, x, y);
++    }
++
++    /** Replaces the task in one half of an already-nested Duo panel with an existing task. */
++    public void replaceDuoNestedTask(int taskId, @SplitPosition int basePosition,
++            boolean firstHalf, @Nullable Bundle options,
++            @Nullable WindowContainerToken hideTaskToken) {
++        mStageCoordinator.replaceDuoNestedTask(taskId, basePosition, firstHalf, options,
++                hideTaskToken);
++    }
++
++    /** Replaces the task in one half of an already-nested Duo panel with a pending intent. */
++    public void replaceDuoNestedIntent(PendingIntent intent, Intent fillInIntent, int userId,
++            @SplitPosition int basePosition, boolean firstHalf, @Nullable Bundle options,
++            @Nullable WindowContainerToken hideTaskToken) {
++        mStageCoordinator.replaceDuoNestedIntent(intent, fillInIntent, userId, basePosition,
++                firstHalf, options, hideTaskToken);
++    }
++
++    /** Replaces the task in one half of an already-nested Duo panel with a shortcut. */
++    public void replaceDuoNestedShortcut(String packageName, String shortcutId,
++            @SplitPosition int basePosition, boolean firstHalf, @Nullable Bundle options,
++            UserHandle user, @Nullable WindowContainerToken hideTaskToken) {
++        mStageCoordinator.replaceDuoNestedShortcut(packageName, shortcutId, basePosition,
++                firstHalf, options, user, hideTaskToken);
++    }
++
+     /**
+      * Request split-select to add a second app into the pane containing {@code taskInfo}.
+      * Returns true if the request was dispatched to Launcher.
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+index 8817ce6a6..2c22511bf 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+@@ -130,6 +130,7 @@ import android.view.MotionEvent;
+ import android.view.RemoteAnimationAdapter;
+ import android.view.RemoteAnimationTarget;
+ import android.view.SurfaceControl;
++import android.view.VelocityTracker;
+ import android.view.View;
+ import android.view.WindowManager;
+ import android.widget.Toast;
+@@ -180,6 +181,7 @@ import com.android.wm.shell.protolog.ShellProtoLogGroup;
+ import com.android.wm.shell.recents.RecentTasksController;
+ import com.android.wm.shell.shared.TransactionPool;
+ import com.android.wm.shell.shared.TransitionUtil;
++import com.android.wm.shell.shared.animation.Interpolators;
+ import com.android.wm.shell.shared.desktopmode.DesktopState;
+ import com.android.wm.shell.shared.split.SplitBounds;
+ import com.android.wm.shell.shared.split.SplitScreenConstants.PersistentSnapPosition;
+@@ -246,12 +248,16 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     private final Rect mLastDuoSideBounds = new Rect();
+     private final Rect mLastDuoMainExtraBounds = new Rect();
+     private final Rect mLastDuoSideExtraBounds = new Rect();
+-    private static final float DUO_NESTED_MIN_RATIO = 0.15f;
+-    private static final float DUO_NESTED_MAX_RATIO = 0.85f;
++    private static final float DUO_NESTED_MIN_RATIO = 0.02f;
++    private static final float DUO_NESTED_MAX_RATIO = 0.98f;
++    private static final float DUO_NESTED_DISMISS_RATIO = 0.04f;
+     private float mMainDuoNestedRatio = 0.5f;
+     private float mSideDuoNestedRatio = 0.5f;
+     @Nullable private DuoNestedDividerWindow mMainDuoNestedDivider;
+     @Nullable private DuoNestedDividerWindow mSideDuoNestedDivider;
++    @Nullable private ValueAnimator mDuoNestedSnapAnimator;
++    @Nullable private StageTaskListener mDuoNestedBaseDismissStage;
++    private final SparseIntArray mDuoNestedReplaceOldTasks = new SparseIntArray();
+     @Nullable private WindowManagerWrapper mDuoNestedDividerWindowManager;
+     private final SurfaceControl.Transaction mDuoNestedDividerTx =
+             new SurfaceControl.Transaction();
+@@ -2166,6 +2172,9 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     }
+ 
+     private void clearDuoNestedState() {
++        cancelDuoNestedSnapAnimation();
++        mDuoNestedBaseDismissStage = null;
++        mDuoNestedReplaceOldTasks.clear();
+         mMainDuoNested = false;
+         mSideDuoNested = false;
+         mMainDuoExtraFirst = false;
+@@ -2196,11 +2205,52 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         mDuoBoundsDirty = true;
+     }
+ 
+-    /** Snap nested splits to the stock split-screen quarter/half/three-quarter targets. */
+-    private static float snapDuoNestedRatio(float ratio) {
+-        if (ratio < 0.375f) return 0.25f;
+-        if (ratio < 0.625f) return 0.5f;
+-        return 0.75f;
++    /** Returns the magnetic snap distance for the nested divider as a ratio of the panel. */
++    private float getDuoNestedSnapThreshold(StageTaskListener base) {
++        final Rect baseBounds = new Rect();
++        getDuoBaseBounds(mSplitLayout, base, baseBounds);
++        final int length = mSplitLayout.isLeftRightSplit()
++                ? baseBounds.height() : baseBounds.width();
++        if (length <= 0) return 0.05f;
++        final float thresholdPx = 48f * mContext.getResources().getDisplayMetrics().density;
++        return Math.min(0.12f, thresholdPx / length);
++    }
++
++    /**
++     * Picks the nested snap target. The divider can rest at any ratio; 25/50/75% positions are
++     * magnetic snap points and fast flings advance to the adjacent snap point.
++     */
++    private float findDuoNestedSnapTargetRatio(StageTaskListener base, float ratio,
++            float velocity, boolean cancelled) {
++        final float minFlingVelocity = 400f * mContext.getResources().getDisplayMetrics().density;
++        if (!cancelled && Math.abs(velocity) >= minFlingVelocity) {
++            if (velocity < 0) {
++                if (ratio > 0.75f) return 0.75f;
++                if (ratio > 0.5f) return 0.5f;
++                return 0.25f;
++            }
++            if (ratio < 0.25f) return 0.25f;
++            if (ratio < 0.5f) return 0.5f;
++            return 0.75f;
++        }
++        final float threshold = getDuoNestedSnapThreshold(base);
++        float target = ratio;
++        float bestDistance = threshold;
++        for (float snap : new float[]{0.25f, 0.5f, 0.75f}) {
++            final float distance = Math.abs(ratio - snap);
++            if (distance <= bestDistance) {
++                bestDistance = distance;
++                target = snap;
++            }
++        }
++        return target;
++    }
++
++    private void cancelDuoNestedSnapAnimation() {
++        if (mDuoNestedSnapAnimator != null) {
++            mDuoNestedSnapAnimator.cancel();
++            mDuoNestedSnapAnimator = null;
++        }
+     }
+ 
+     private StageTaskListener ensureDuoExtraStage(StageTaskListener base) {
+@@ -2382,6 +2432,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         mTaskOrganizer.applyTransaction(wct);
+         applyDuoSurfaceBounds();
+         updateDuoNestedDividers();
++        updateRecentTasksSplitPair();
+     }
+ 
+     /**
+@@ -2596,6 +2647,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     }
+ 
+     private void removeDuoNestedDividers() {
++        cancelDuoNestedSnapAnimation();
+         removeDuoNestedDivider(true /* mainOwner */);
+         removeDuoNestedDivider(false /* mainOwner */);
+     }
+@@ -2658,6 +2710,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+ 
+     private void onDuoNestedDividerDragStart(StageTaskListener base) {
+         if (!isDuoMultiSplitEnabled() || mSplitLayout == null || !isDuoNested(base)) return;
++        cancelDuoNestedSnapAnimation();
+     }
+ 
+     private void onDuoNestedDividerDrag(StageTaskListener base, float rawX, float rawY) {
+@@ -2675,9 +2728,57 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         applyDuoSurfaceBounds();
+     }
+ 
+-    private void onDuoNestedDividerDragEnd(StageTaskListener base, boolean cancelled) {
++    private void onDuoNestedDividerDragEnd(StageTaskListener base, boolean cancelled,
++            float velocity) {
+         if (!isDuoMultiSplitEnabled() || mSplitLayout == null || !isDuoNested(base)) return;
+-        setDuoNestedRatio(base, snapDuoNestedRatio(getDuoNestedRatio(base)));
++        final float ratio = getDuoNestedRatio(base);
++        if (!cancelled && (ratio <= DUO_NESTED_DISMISS_RATIO
++                || ratio >= 1f - DUO_NESTED_DISMISS_RATIO)) {
++            dismissDuoNestedPane(base, ratio <= DUO_NESTED_DISMISS_RATIO /* dismissFirst */);
++            return;
++        }
++        final float targetRatio = findDuoNestedSnapTargetRatio(base, ratio, velocity,
++                cancelled);
++        animateDuoNestedRatioTo(base, targetRatio);
++    }
++
++    private void animateDuoNestedRatioTo(StageTaskListener base, float targetRatio) {
++        cancelDuoNestedSnapAnimation();
++        final float fromRatio = getDuoNestedRatio(base);
++        if (Math.abs(targetRatio - fromRatio) < 0.0001f) {
++            finishDuoNestedRatioChange(base, targetRatio);
++            return;
++        }
++        final ValueAnimator animator = ValueAnimator.ofFloat(fromRatio, targetRatio);
++        animator.setDuration(SplitLayout.FLING_RESIZE_DURATION);
++        animator.setInterpolator(Interpolators.FAST_OUT_SLOW_IN);
++        animator.addUpdateListener(animation -> {
++            if (mSplitLayout == null || !isDuoNested(base)) return;
++            setDuoNestedRatio(base, (float) animation.getAnimatedValue());
++            applyDuoSurfaceBounds();
++        });
++        animator.addListener(new AnimatorListenerAdapter() {
++            @Override
++            public void onAnimationEnd(Animator animation) {
++                if (mDuoNestedSnapAnimator != animation) return;
++                mDuoNestedSnapAnimator = null;
++                finishDuoNestedRatioChange(base, targetRatio);
++            }
++
++            @Override
++            public void onAnimationCancel(Animator animation) {
++                if (mDuoNestedSnapAnimator == animation) {
++                    mDuoNestedSnapAnimator = null;
++                }
++            }
++        });
++        mDuoNestedSnapAnimator = animator;
++        animator.start();
++    }
++
++    private void finishDuoNestedRatioChange(StageTaskListener base, float targetRatio) {
++        if (!isDuoMultiSplitEnabled() || mSplitLayout == null || !isDuoNested(base)) return;
++        setDuoNestedRatio(base, targetRatio);
+         final WindowContainerTransaction wct = new WindowContainerTransaction();
+         updateWindowBounds(mSplitLayout, wct);
+         mTaskOrganizer.applyTransaction(wct);
+@@ -2685,6 +2786,44 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         updateDuoNestedDividers();
+     }
+ 
++    private void dismissDuoNestedPane(StageTaskListener base, boolean dismissFirst) {
++        if (!isDuoMultiSplitEnabled() || mSplitLayout == null || !isDuoNested(base)) return;
++        cancelDuoNestedSnapAnimation();
++        final StageTaskListener extra = getDuoExtraStage(base);
++        if (extra == null) return;
++        final boolean extraFirst = isDuoExtraFirst(base);
++        final boolean disappearingIsExtra = dismissFirst == extraFirst;
++        final StageTaskListener disappearingStage = disappearingIsExtra ? extra : base;
++        final StageTaskListener survivingStage = disappearingIsExtra ? base : extra;
++        final int disappearingTaskId = getStageTopTaskId(disappearingStage);
++        final int survivingTaskId = getStageTopTaskId(survivingStage);
++        if (disappearingTaskId == INVALID_TASK_ID) return;
++        final RunningTaskInfo disappearingTask =
++                mTaskOrganizer.getRunningTaskInfo(disappearingTaskId);
++        if (disappearingTask == null) return;
++
++        mDuoNestedBaseDismissStage = !disappearingIsExtra ? base : null;
++        final WindowContainerTransaction wct = new WindowContainerTransaction();
++        wct.removeTask(disappearingTask.token);
++        if (!disappearingIsExtra) {
++            // The base task is disappearing; move the surviving extra task into the base stage
++            // so it fills the panel once the nested split collapses.
++            final RunningTaskInfo survivingTask = survivingTaskId != INVALID_TASK_ID
++                    ? mTaskOrganizer.getRunningTaskInfo(survivingTaskId) : null;
++            if (survivingTask != null && base.mRootTaskInfo != null) {
++                wct.setWindowingMode(survivingTask.token, WINDOWING_MODE_UNDEFINED);
++                wct.setBounds(survivingTask.token, null);
++                wct.reparent(survivingTask.token, base.mRootTaskInfo.token, true /* onTop */);
++            }
++        }
++        setDuoNested(base, false, false);
++        setDuoNestedRatio(base, 0.5f);
++        updateWindowBounds(mSplitLayout, wct);
++        mTaskOrganizer.applyTransaction(wct);
++        applyDuoSurfaceBounds();
++        updateDuoNestedDividers();
++    }
++
+     private final class DuoNestedDividerView extends View {
+         private final StageTaskListener mBaseStage;
+         private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+@@ -2693,6 +2832,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         private final int mHandleThickness;
+         private boolean mVerticalDrag;
+         private boolean mPressed;
++        private VelocityTracker mVelocityTracker;
+ 
+         DuoNestedDividerView(Context context, StageTaskListener baseStage) {
+             super(context);
+@@ -2706,6 +2846,21 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             setFocusable(false);
+         }
+ 
++        private void trackVelocity(MotionEvent event) {
++            if (mVelocityTracker == null) return;
++            final float rawX = event.getRawX();
++            final float rawY = event.getRawY();
++            event.setLocation(rawX, rawY);
++            mVelocityTracker.addMovement(event);
++        }
++
++        private void recycleVelocityTracker() {
++            if (mVelocityTracker != null) {
++                mVelocityTracker.recycle();
++                mVelocityTracker = null;
++            }
++        }
++
+         void setOrientation(boolean verticalDrag) {
+             if (mVerticalDrag == verticalDrag) return;
+             mVerticalDrag = verticalDrag;
+@@ -2737,27 +2892,44 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             if (event == null) return false;
+             switch (event.getActionMasked()) {
+                 case MotionEvent.ACTION_DOWN:
++                    recycleVelocityTracker();
++                    mVelocityTracker = VelocityTracker.obtain();
++                    trackVelocity(event);
+                     mPressed = true;
+                     invalidate();
+                     onDuoNestedDividerDragStart(mBaseStage);
+                     return true;
+                 case MotionEvent.ACTION_MOVE:
+                     if (mPressed) {
+-                        onDuoNestedDividerDrag(mBaseStage, event.getRawX(), event.getRawY());
++                        final float rawX = event.getRawX();
++                        final float rawY = event.getRawY();
++                        trackVelocity(event);
++                        onDuoNestedDividerDrag(mBaseStage, rawX, rawY);
+                     }
+                     return true;
+                 case MotionEvent.ACTION_UP:
+                     if (mPressed) {
++                        trackVelocity(event);
++                        float velocity = 0f;
++                        if (mVelocityTracker != null) {
++                            mVelocityTracker.computeCurrentVelocity(1000);
++                            velocity = mVerticalDrag
++                                    ? mVelocityTracker.getYVelocity()
++                                    : mVelocityTracker.getXVelocity();
++                        }
++                        recycleVelocityTracker();
+                         mPressed = false;
+                         invalidate();
+-                        onDuoNestedDividerDragEnd(mBaseStage, false /* cancelled */);
++                        onDuoNestedDividerDragEnd(mBaseStage, false /* cancelled */,
++                                velocity);
+                     }
+                     return true;
+                 case MotionEvent.ACTION_CANCEL:
++                    recycleVelocityTracker();
+                     if (mPressed) {
+                         mPressed = false;
+                         invalidate();
+-                        onDuoNestedDividerDragEnd(mBaseStage, true /* cancelled */);
++                        onDuoNestedDividerDragEnd(mBaseStage, true /* cancelled */, 0f);
+                     }
+                     return true;
+                 default:
+@@ -2933,6 +3105,153 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         return getDuoBaseStage(position) == mMainStage ? mMainExtraStage : mSideExtraStage;
+     }
+ 
++    /** True when the given base split position currently contains a Duo nested split. */
++    boolean isDuoNestedPosition(@SplitPosition int basePosition) {
++        if (!isDuoMultiSplitEnabled() || !isSplitActive()) return false;
++        final StageTaskListener base = getDuoBaseStage(basePosition);
++        return base != null && isDuoNested(base);
++    }
++
++    /** Returns the current nested divider ratio for the panel, or -1 if it is not nested. */
++    float getDuoNestedRatioAtPosition(@SplitPosition int basePosition) {
++        if (!isDuoNestedPosition(basePosition)) return -1f;
++        return getDuoNestedRatio(getDuoBaseStage(basePosition));
++    }
++
++    /**
++     * Returns 0 when the point is in the first (top/left) nested pane, 1 for the second
++     * (bottom/right) pane, or -1 if the panel is not nested.
++     */
++    int getDuoNestedHalfAt(@SplitPosition int basePosition, int x, int y) {
++        if (!isDuoNestedPosition(basePosition) || mSplitLayout == null) return -1;
++        final StageTaskListener base = getDuoBaseStage(basePosition);
++        final Rect baseBounds = new Rect();
++        getDuoBaseBounds(mSplitLayout, base, baseBounds);
++        if (baseBounds.isEmpty()) return -1;
++        final float ratio = getDuoNestedRatio(base);
++        if (mSplitLayout.isLeftRightSplit()) {
++            final int mid = baseBounds.top + Math.round(baseBounds.height() * ratio);
++            return y < mid ? 0 : 1;
++        }
++        final int mid = baseBounds.left + Math.round(baseBounds.width() * ratio);
++        return x < mid ? 0 : 1;
++    }
++
++    @Nullable
++    private StageTaskListener resolveDuoNestedReplaceTarget(@SplitPosition int basePosition,
++            boolean firstHalf) {
++        if (!isDuoNestedPosition(basePosition) || mSplitLayout == null
++                || mSplitRootTaskInfo == null) {
++            return null;
++        }
++        final StageTaskListener base = getDuoBaseStage(basePosition);
++        final StageTaskListener extra = getDuoExtraStage(base);
++        if (extra == null) return null;
++        final boolean targetExtra = (firstHalf == isDuoExtraFirst(base));
++        final StageTaskListener target = targetExtra ? extra : base;
++        if (!target.mHasRootTask || target.mRootTaskInfo == null) return null;
++        return target;
++    }
++
++    private boolean isTaskInDuoSplitStage(int taskId) {
++        return mMainStage.containsTask(taskId) || mSideStage.containsTask(taskId)
++                || (mMainExtraStage != null && mMainExtraStage.containsTask(taskId))
++                || (mSideExtraStage != null && mSideExtraStage.containsTask(taskId));
++    }
++
++    private int prepareDuoNestedReplaceTarget(StageTaskListener target) {
++        final int oldTaskId = getStageTopTaskId(target);
++        if (oldTaskId != INVALID_TASK_ID && target.mRootTaskInfo != null) {
++            mDuoNestedReplaceOldTasks.put(target.mRootTaskInfo.taskId, oldTaskId);
++        }
++        return oldTaskId;
++    }
++
++    private void applyDuoNestedReplaceTransaction(WindowContainerTransaction wct,
++            @Nullable WindowContainerToken hideTaskToken) {
++        if (hideTaskToken != null) {
++            wct.reorder(hideTaskToken, false /* onTop */);
++        }
++        wct.reorder(mSplitRootTaskInfo.token, true);
++        mDuoBoundsDirty = true;
++        updateWindowBounds(mSplitLayout, wct);
++        mTaskOrganizer.applyTransaction(wct);
++        applyDuoSurfaceBounds();
++    }
++
++    private ActivityOptions createDuoNestedLaunchOptions(@Nullable Bundle options,
++            StageTaskListener target) {
++        final Bundle opts = options != null ? new Bundle(options) : new Bundle();
++        final ActivityOptions ao = ActivityOptions.fromBundle(opts);
++        ao.setLaunchRootTask(target.mRootTaskInfo.token);
++        ao.setLaunchBounds(new Rect());
++        ao.setDisallowEnterPictureInPictureWhileLaunching(true);
++        ao.setPendingIntentBackgroundActivityStartMode(
++                MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS);
++        return ao;
++    }
++
++    /** Replaces the task in one half of an already-nested Duo panel with an existing task. */
++    void replaceDuoNestedTask(int taskId, @SplitPosition int basePosition, boolean firstHalf,
++            @Nullable Bundle options, @Nullable WindowContainerToken hideTaskToken) {
++        if (!isDuoMultiSplitEnabled() || !isSplitActive() || mSplitLayout == null
++                || mSplitRootTaskInfo == null) {
++            return;
++        }
++        final StageTaskListener target = resolveDuoNestedReplaceTarget(basePosition, firstHalf);
++        if (target == null || isTaskInDuoSplitStage(taskId)) return;
++        final RunningTaskInfo task = mTaskOrganizer.getRunningTaskInfo(taskId);
++        final WindowContainerTransaction wct = new WindowContainerTransaction();
++        if (task != null) {
++            wct.setWindowingMode(task.token, WINDOWING_MODE_UNDEFINED)
++                    .setBounds(task.token, null);
++        }
++        final ActivityOptions ao = createDuoNestedLaunchOptions(options, target);
++        wct.startTask(taskId, ao.toBundle());
++        prepareDuoNestedReplaceTarget(target);
++        applyDuoNestedReplaceTransaction(wct, hideTaskToken);
++    }
++
++    /** Replaces the task in one half of an already-nested Duo panel with a pending intent. */
++    void replaceDuoNestedIntent(PendingIntent intent, Intent fillInIntent, int userId,
++            @SplitPosition int basePosition, boolean firstHalf, @Nullable Bundle options,
++            @Nullable WindowContainerToken hideTaskToken) {
++        if (!isDuoMultiSplitEnabled() || !isSplitActive() || mSplitLayout == null
++                || mSplitRootTaskInfo == null) {
++            return;
++        }
++        final StageTaskListener target = resolveDuoNestedReplaceTarget(basePosition, firstHalf);
++        if (target == null) return;
++        final WindowContainerTransaction wct = new WindowContainerTransaction();
++        final ActivityOptions ao = createDuoNestedLaunchOptions(options, target);
++        wct.sendPendingIntent(intent, fillInIntent, ao.toBundle());
++        prepareDuoNestedReplaceTarget(target);
++        applyDuoNestedReplaceTransaction(wct, hideTaskToken);
++    }
++
++    /** Replaces the task in one half of an already-nested Duo panel with a shortcut. */
++    void replaceDuoNestedShortcut(String packageName, String shortcutId,
++            @SplitPosition int basePosition, boolean firstHalf, @Nullable Bundle options,
++            UserHandle user, @Nullable WindowContainerToken hideTaskToken) {
++        if (!isDuoMultiSplitEnabled() || !isSplitActive() || mSplitLayout == null
++                || mSplitRootTaskInfo == null) {
++            return;
++        }
++        final StageTaskListener target = resolveDuoNestedReplaceTarget(basePosition, firstHalf);
++        if (target == null) return;
++        final WindowContainerTransaction wct = new WindowContainerTransaction();
++        prepareDuoNestedReplaceTarget(target);
++        applyDuoNestedReplaceTransaction(wct, hideTaskToken);
++        try {
++            final ActivityOptions ao = createDuoNestedLaunchOptions(options, target);
++            final LauncherApps launcherApps = mContext.getSystemService(LauncherApps.class);
++            launcherApps.startShortcut(packageName, shortcutId, null /* sourceBounds */,
++                    ao.toBundle(), user);
++        } catch (Exception e) {
++            Log.w(TAG, "Failed to launch shortcut into Duo nested pane", e);
++        }
++    }
++
+     @Override
+     public void onStageRootTaskAppeared(StageTaskListener stage) {
+         connectDuoExtraStageIfReady(stage);
+@@ -3239,10 +3558,23 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     @Override
+     public void onChildTaskStatusChanged(StageTaskListener stageListener, int taskId,
+             boolean present, boolean visible) {
++        if (present && stageListener.mRootTaskInfo != null) {
++            final int rootTaskId = stageListener.mRootTaskInfo.taskId;
++            final int oldTaskId = mDuoNestedReplaceOldTasks.get(rootTaskId, INVALID_TASK_ID);
++            if (oldTaskId != INVALID_TASK_ID && oldTaskId != taskId) {
++                mDuoNestedReplaceOldTasks.delete(rootTaskId);
++                if (stageListener.containsTask(oldTaskId)) {
++                    final WindowContainerTransaction evictWct = new WindowContainerTransaction();
++                    stageListener.evictChild(evictWct, oldTaskId, "duo_nested_replace");
++                    mTaskOrganizer.applyTransaction(evictWct);
++                }
++            }
++        }
+         if (stageListener == mMainExtraStage || stageListener == mSideExtraStage) {
+             if (!present && stageListener.getChildCount() == 0) {
+                 collapseDuoNested(getDuoBaseForExtra(stageListener));
+             }
++            updateRecentTasksSplitPair();
+             for (int i = mListeners.size() - 1; i >= 0; --i) {
+                 mListeners.get(i).onTaskStageChanged(taskId, STAGE_TYPE_UNDEFINED, false);
+             }
+@@ -3316,7 +3648,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     private void updateRecentTasksSplitPair() {
+         // Preventing from single task update while processing recents or while entering split.
+         if (!mShouldUpdateRecents || !mPausingTasks.isEmpty()
+-                || mSplitTransitions.mPendingEnter != null || isDuoNestedActive()) {
++                || mSplitTransitions.mPendingEnter != null) {
+             ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "updateRecentTasksSplitPair: skipping reason=%s",
+                     !mShouldUpdateRecents ? "shouldn't update"
+                             : !mPausingTasks.isEmpty() ? "no pausing tasks"
+@@ -3337,8 +3669,14 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             int sideStageTopTaskId = INVALID_TASK_ID;
+             mainStageRootTaskInfo = mMainStage.mRootTaskInfo;
+             sideStageRootTaskInfo = mSideStage.mRootTaskInfo;
+-            mainStageTaskIds = mMainStage.getAllVisibleChildTaskIds();
+-            sideStageTaskIds = mSideStage.getAllVisibleChildTaskIds();
++            mainStageTaskIds = new ArrayList<>(mMainStage.getAllVisibleChildTaskIds());
++            if (isDuoNested(mMainStage) && mMainExtraStage != null) {
++                mainStageTaskIds.addAll(mMainExtraStage.getAllVisibleChildTaskIds());
++            }
++            sideStageTaskIds = new ArrayList<>(mSideStage.getAllVisibleChildTaskIds());
++            if (isDuoNested(mSideStage) && mSideExtraStage != null) {
++                sideStageTaskIds.addAll(mSideExtraStage.getAllVisibleChildTaskIds());
++            }
+             mainStageTopTaskId = mMainStage.getTopVisibleChildTaskId();
+             sideStageTopTaskId = mSideStage.getTopVisibleChildTaskId();
+ 
+@@ -4154,10 +4492,17 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+                             + "Transition to handle request. triggerTask=%d type=%s mainChildren=%d"
+                             + " sideChildren=%d", triggerTask.taskId, transitTypeToString(type),
+                     primaryStage.getChildCount(), secondaryStage.getChildCount());
++            final boolean duoNestedBaseDismiss = mDuoNestedBaseDismissStage != null
++                    && mDuoNestedBaseDismissStage == endStage;
++            if (isClosingType(type) && duoNestedBaseDismiss) {
++                mDuoNestedBaseDismissStage = null;
++            }
++            final boolean duoNestedClose = isClosingType(type)
++                    && (!isBaseStage(endStage) || duoNestedBaseDismiss);
+             out = new WindowContainerTransaction();
+             if (endStage != null) {
+                 if (isClosingType(type) && endStage.getChildCount() == 1
+-                        && isBaseStage(endStage)) {
++                        && isBaseStage(endStage) && !duoNestedBaseDismiss) {
+                     // Dismiss split if the last task in one of the base stages is going away.
+                     // The top should be the opposite side that is closing:
+                     int dismissTop = getStageType(endStage) == STAGE_TYPE_MAIN
+@@ -4165,10 +4510,10 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+                     prepareExitSplitScreen(dismissTop, out, EXIT_REASON_APP_FINISHED);
+                     mSplitTransitions.setDismissTransition(transition, dismissTop,
+                             EXIT_REASON_APP_FINISHED);
+-                } else if (isClosingType(type) && !isBaseStage(endStage)) {
++                } else if (duoNestedClose) {
+                     // A nested Duo pane is closing: let the close transition run normally;
+                     // the extra stage callback collapses the nested split when its last child
+-                    // vanishes/evicts.
++                    // vanishes/evicts, and a dismissed base task has its survivor promoted.
+                 } else if (!isSplitScreenVisible() && isOpening) {
+                     // If split is running in the background and the trigger task is appearing into
+                     // split, prepare to enter split screen.
+-- 
+2.56.1
+

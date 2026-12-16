@@ -123,11 +123,13 @@ packaging, root causes, and remaining work. **Read this first.**
   bootanimation `936f1d33...`, TrebleApp `Kuu Treble Settings` + V07-inspired
   icon, Settings `Kuu, based on Android 17`, and the default 400/320 density
   override).
-- Kuu multi-split system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-multisplit4.img`
-  sha256 `09541b784dfdabb86afbcf9fae21ef750b43c3038f3a38f08f00a84613e80752`
+- Kuu multi-split system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-multisplit7.img`
+  sha256 `9f6eefe17e9c5c4bd993cac158fbbae9a8d02829d30f9de2decaf78e50b17364`
   (`IMAGE_OK`; embeds boot image `c618051f...`; flashed via fastbootd to
-  `system_a` with `/data` preserved; previous `multisplit.img` was
-  `f432afb2...`). Patches `platform_frameworks_base/0023` + `0024`:
+  `system_a` with `/data` preserved; previous `multisplit5.img` was
+  `0718d2ad...`, `multisplit4.img` `09541b78...`, `multisplit.img`
+  `f432afb2...`). Patches `platform_frameworks_base/0023` + `0024` + `0025`
+  + `0026` and `platform_packages_apps_Launcher3/0011`:
   `0023` implements Duo nested multi-split (up to 4 panes: 3 panes = one full
   panel + the other split perpendicular, 4 panes = 2x2) gated by
   `persist.sys.phh.duo.multisplit` (default off; device currently set to `1`);
@@ -139,14 +141,35 @@ packaging, root causes, and remaining work. **Read this first.**
   null `RemoteTransition` fullscreen exit, pins the panel divider to the hinge
   when spanned (non-interactive, hidden grabber), and adds per-panel nested
   divider handles in the pane gap (vertical drag in landscape, horizontal in
-  portrait, independent ratios). Hardware-verified: 3/4-pane shell creation,
-  portrait/landscape 2x2 bounds and rotation, app-handle split-select nested
-  launch, closing an extra pane collapses to 3 panes, exiting split evicts
-  extra tasks, all four app handles open the correct menu and drag without
-  crash, fullscreen from base/extra nested panes exits split with the chosen
-  task fullscreen, outer hinge divider pinned, nested divider handles drag
-  independently and reflow on rotation, overlays removed on split exit.
-  Pending: physical fold/unfold after the 0024 divider changes.
+  portrait, independent ratios). `0025` adds the 25/50/75% snap positions and
+  shrinks the nested divider handle to 40dp (vs 80dp app handles). `0026`
+  refines the divider to rest at any ratio with 25/50/75% as magnetic snap
+  points, 250ms stock kinetic fling animation, and drag-to-edge 100% pane
+  dismissal (removes the disappearing pane's task, promotes the survivor);
+  shows half-panel nested drop highlights at the actual split ratio;
+  dragging an app into an already-nested panel replaces only the targeted
+  half's task (base or extra) while evicting the old task to background; and
+  publishes all visible nested task ids in the recents split pair.
+  `platform_packages_apps_Launcher3/0011` isolates each split target in
+  recents animation and maps nested panes to their fractional screen bounds,
+  fixing taskbar/overview transparency flashing and stale pane sizing.
+  Hardware-verified: 3/4-pane shell creation, portrait/landscape 2x2 bounds
+  and rotation, app-handle split-select nested launch, closing an extra pane
+  collapses to 3 panes, exiting split evicts extra tasks, all four app handles
+  open the correct menu and drag without crash, fullscreen from base/extra
+  nested panes exits split with the chosen task fullscreen, outer hinge
+  divider pinned, nested divider handles drag independently and reflow on
+  rotation; free ratio rest verified (35% -> top 0-597 / bottom 665-1800 on
+  1800px panel), magnetic snap (25% -> 416/484; fling from 25% -> 50% ->
+  866/934), nested 40dp handle vs 80dp app handle, half-panel drop highlight
+  and pane-specific replacement verified for both top/base and bottom/extra
+  halves (old task evicted, survivor preserved), 100% dismiss verified for
+  extra pane (removed, base fills panel) and base pane (removed, surviving
+  extra reparented full panel, split stays active), 3/4-pane taskbar/recents
+  swipe recordings stable with no transparency flashing or stale pane size,
+  overlays removed on split exit. Device restored to home,
+  `accelerometer_rotation=1`, `user_rotation=0`.
+  Pending: physical fold/unfold after the 0024/0025/0026 divider changes.
 - Kuu dogfood system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu.img`
   sha256 `ad9360ab365142be2655a2fbf6a75164a533e7792780fc08ec44ca2e4b4eea08` (built 2026-12-16 05:00 PST; `verify-image.sh`
   `IMAGE_OK`; embeds boot image `c618051f...`, rotation-pause overlay,
