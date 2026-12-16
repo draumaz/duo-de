@@ -121,7 +121,7 @@ packaging, root causes, and remaining work. **Read this first.**
   icon, Settings `Kuu, based on Android 17`, and the default 400/320 density
   override).
 - Kuu dogfood system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu.img`
-  sha256 `ad9360ab365142be2655a2fbf6a75164a533e7792780fc08ec44ca2e4b4eea08` (built 2026-12-16 01:33 PST; `verify-image.sh`
+  sha256 `ad9360ab365142be2655a2fbf6a75164a533e7792780fc08ec44ca2e4b4eea08` (built 2026-12-16 05:00 PST; `verify-image.sh`
   `IMAGE_OK`; embeds boot image `c618051f...`, rotation-pause overlay,
   Settings updater target, and kernel `a05ac72f1`; flash pending USB).
 - Ramdisk for repack: `/tmp/live_54_rd.cpio.gz`
