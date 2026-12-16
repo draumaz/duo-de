@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - name: Checkout duo-de
+    - name: Checkout kuu
       uses: actions/checkout@v3
 
     - name: Checkout treble_aosp

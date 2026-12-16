@@ -21,7 +21,7 @@
   - Unpacks Google's EROFS `com.google.android.gmssystem.prodvic.apex` into privileged `/system/product/priv-app/DuoGmsCoreVic` so Play Services updates retain `SYSTEM UPDATED_SYSTEM_APP PRIVILEGED` flags on 4.14 kernels without EROFS.
 - **Security Patch & System Info:**
   - Preserves the real **December 5, 2026** (`2026-12-05`) AOSP 17 system security patch level (while keeping Keymaster isolated on the vendor patch date) instead of overwriting it with the 2023 vendor date at boot.
-  - Updated **About device** attribution to `draumaz/duo-de v2026.12.13`.
+  - Updated **About device** attribution to `draumaz/kuu v2026.12.13`.
 
 ## Flashing Notes
 1. Decompress `aosp-arm64-ab-gapps-17.0-20261213.img.xz`.

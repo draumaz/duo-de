@@ -767,7 +767,7 @@ Newest first:
 
 ## 5. ROM (`duo-de`) Commits (branch `dev-17`, merged from `dev-17-kernel` and pushed to `origin`; `dev-17-kernel` deleted)
 
-All current commits are pushed to `origin` (`draumaz/duo-de`); never push to `upstream`.
+All current commits are pushed to `origin` (`draumaz/kuu`); never push to `upstream`.
 Newest first:
 - **`f33dc7c` Duo: add patch fixing GPU touch boost for 5.4 kernel**
   - Adds `patches/duo/device_phh_treble/0037-...patch` (matching AOSP

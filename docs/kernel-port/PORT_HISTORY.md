@@ -1,6 +1,6 @@
 # Surface Duo 1 (`surfaceduo` / SM8150) Kernel Upgrade Handoff
 
-> **Kuu rebrand note (merged into `dev-17` / `duo-5.4`, rebrand branches deleted):** this rebrand renames the project branding Duo-DE -> **Kuu**. Kernel release is `5.4.302-kuu-5.4+` on `duo-5.4` (`6ec367ee5`), with matching module/boot prebuilts; boot animation is V07 Pocket Kuu; TrebleApp/Settings strings and icon are rebranded. Repository directory paths, GitHub URLs, and historical commits below retain legacy `duo-de` names.
+> **Kuu rebrand note (merged into `dev-17` / `duo-5.4`, rebrand branches deleted):** this rebrand renames the project branding Duo-DE -> **Kuu**. Kernel release is `5.4.302-kuu-5.4+` on `duo-5.4` (`6ec367ee5`), with matching module/boot prebuilts; boot animation is V07 Pocket Kuu; TrebleApp/Settings strings and icon are rebranded. Repository directory paths and historical commits below retain legacy `duo-de` names; the GitHub repository is `draumaz/kuu`.
 
 > **Read `HANDOFF.md` first** — distilled, current reference. **FINAL STATE (2026-12-15, see §13 for latest post-dogfood fixes):** release `v2026.12.15` published; kernel HEAD `2f72bb9ce` (clean tree), ROM `dev-17`/`main-17` HEAD `405103d` + tracked `docs/` commit (pushed, tag `v2026.12.15`), system image `6641e7e1...` (`.img.xz` `65540205...`; embeds 5.4 boot image + auto-installs on first boot, hardware-verified stock 4.14 -> 5.4 with `/data` preserved), boot image `5ee04c04...`; MSE charging/battery protection and log cleanup included. All earlier blockers below (Wi-Fi, audio/mic, camera/video, flashlight, battery polish, SLPI mitigation, DP AUX, SELinux, touch, display) plus post-dogfood Volume Up IRQ, stock 400dpi default, and GPU touch boost swipe-lag fixes are resolved. **Sections 1–11 are chronological historical notes; §12 was the earlier final summary and §13 is the latest up-to-date summary.**
 
@@ -296,7 +296,7 @@
 - **Kernel (updated in §13 to `2ca981b22`)**: `kernel_sm8150_54`, branch `duo-5.4`, **HEAD `acd671814` at §12 (now `2ca981b22`)**, pushed to
   `duo` (`draumaz/kernel_microsoft_surfaceduo`), working tree **clean**.
 - **ROM (updated in §13 to `f33dc7c`)**: `duo-de`, branch **`dev-17`**, **HEAD `06a07a5` at §12 (now `f33dc7c`)**, pushed to
-  `origin` (`draumaz/duo-de`); `dev-17-kernel` was merged fast-forward and
+  `origin` (`draumaz/kuu`); `dev-17-kernel` was merged fast-forward and
   **deleted** locally and on `origin`. `main-17` and `upstream` untouched.
 - **System image (flashed)**: `duo-de/builds/aosp-arm64-ab-gapps-17.0-20261215.img`
   sha256 `87cc79b3719d768efb004e53945c059e078364a061bb0ccf60adf8a8a3fed240`
