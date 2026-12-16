@@ -1,0 +1,1091 @@
+From 94afa1630cc8dd802281af6553c5a8a5af2d6255 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Wed, 16 Dec 2026 13:26:40 -0800
+Subject: [PATCH] Duo: fix nested multi-split handling and add pane resize
+
+- Resolve nested split counterparts and hit-testing for app-handle drag,
+  handle menus, and fullscreen actions so nested panes target the right pane
+  and never throw Expected split task to have a counterpart.
+- Derive Duo app-handle and handle-menu global positions from task bounds so
+  status bar input layers and touch exclusion match every nested pane.
+- Fix null RemoteTransition handling for fullscreen transitions from nested
+  panes.
+- Pin the panel divider to the Duo hinge and hide/disable its grabber when
+  spanned; add per-panel nested divider handles (vertical drag in landscape,
+  horizontal drag in portrait) with independent split ratios.
+
+Change-Id: I4ec67b388e63fa426c7642ba80bdae486d708516
+---
+ .../wm/shell/common/split/DividerView.java    |  66 ++-
+ .../wm/shell/common/split/SplitLayout.java    |  20 +-
+ .../DragToDesktopTransitionHandler.kt         |   9 +-
+ .../wm/shell/mixed/DragAppHandleTransition.kt |   7 +-
+ .../splitscreen/SplitScreenController.java    |   8 +
+ .../splitscreen/SplitScreenTransitions.java   |   4 +
+ .../shell/splitscreen/StageCoordinator.java   | 390 +++++++++++++++++-
+ .../DesktopModeWindowDecorViewModel.java      |  50 +--
+ .../DesktopModeWindowDecoration.java          |  17 +-
+ .../wm/shell/windowdecor/HandleMenu.kt        |   6 +-
+ .../caption/apphandle/AppHandleController.kt  |  14 +
+ .../common/DesktopMenuPositionUtility.kt      |  10 +
+ 12 files changed, 515 insertions(+), 86 deletions(-)
+
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/DividerView.java b/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/DividerView.java
+index 56dc4779a..d0f3fe40e 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/DividerView.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/DividerView.java
+@@ -95,6 +95,7 @@ public class DividerView extends FrameLayout implements View.OnTouchListener {
+     private GestureDetector mDoubleTapDetector;
+     private boolean mInteractive;
+     private boolean mHideHandle;
++    private boolean mPinnedToHinge;
+     private boolean mSetTouchRegion = true;
+     private int mLastDraggingPosition;
+     private int mHandleRegionWidth;
+@@ -247,6 +248,9 @@ public class DividerView extends FrameLayout implements View.OnTouchListener {
+         @Override
+         public boolean performAccessibilityAction(@NonNull View host, int action,
+                 @Nullable Bundle args) {
++            if (mSplitLayout != null && mSplitLayout.isDuoHingePinned()) {
++                return super.performAccessibilityAction(host, action, args);
++            }
+             if (action == R.id.action_swap_apps) {
+                 mSplitLayout.onDoubleTappedDivider();
+                 return true;
+@@ -412,27 +416,39 @@ public class DividerView extends FrameLayout implements View.OnTouchListener {
+             mResizeMenu.updateButtons();
+         }
+         Resources resources = getResources();
++        final boolean pinned = mSplitLayout != null && mSplitLayout.isDuoHingePinned();
++        if (pinned != mPinnedToHinge) {
++            mPinnedToHinge = pinned;
++            mSetTouchRegion = true;
++        }
++        updateHandleVisibility();
+         if (mSetTouchRegion) {
+-            int width = mHandleRegionWidth;
+-            int height = mHandleRegionHeight;
++            if (mPinnedToHinge) {
++                mTempRect.setEmpty();
++                mSplitWindowManager.setTouchRegion(mTempRect);
++                mSetTouchRegion = false;
++            } else {
++                int width = mHandleRegionWidth;
++                int height = mHandleRegionHeight;
+ 
+-            if (mResizeMenu != null && mResizeMenu.isShowing()) {
+-                int btnSize = resources.getDimensionPixelSize(R.dimen.split_divider_button_size);
+-                int gap = resources.getDimensionPixelSize(R.dimen.split_divider_button_margin);
+-                if (mSplitLayout.isLeftRightSplit()) {
+-                    height = Math.max(height, btnSize);
+-                    width += 2 * (btnSize + gap);
+-                } else {
+-                    width = Math.max(width, btnSize);
+-                    height += 2 * (btnSize + gap);
++                if (mResizeMenu != null && mResizeMenu.isShowing()) {
++                    int btnSize = resources.getDimensionPixelSize(R.dimen.split_divider_button_size);
++                    int gap = resources.getDimensionPixelSize(R.dimen.split_divider_button_margin);
++                    if (mSplitLayout.isLeftRightSplit()) {
++                        height = Math.max(height, btnSize);
++                        width += 2 * (btnSize + gap);
++                    } else {
++                        width = Math.max(width, btnSize);
++                        height += 2 * (btnSize + gap);
++                    }
+                 }
+-            }
+ 
+-            int startX = (getWidth() - width) / 2;
+-            int startY = (getHeight() - height) / 2;
+-            mTempRect.set(startX, startY, startX + width, startY + height);
+-            mSplitWindowManager.setTouchRegion(mTempRect);
+-            mSetTouchRegion = false;
++                int startX = (getWidth() - width) / 2;
++                int startY = (getHeight() - height) / 2;
++                mTempRect.set(startX, startY, startX + width, startY + height);
++                mSplitWindowManager.setTouchRegion(mTempRect);
++                mSetTouchRegion = false;
++            }
+         }
+ 
+         if (changed) {
+@@ -448,6 +464,9 @@ public class DividerView extends FrameLayout implements View.OnTouchListener {
+ 
+     @Override
+     public PointerIcon onResolvePointerIcon(MotionEvent event, int pointerIndex) {
++        if (mSplitLayout != null && mSplitLayout.isDuoHingePinned()) {
++            return PointerIcon.getSystemIcon(getContext(), PointerIcon.TYPE_DEFAULT);
++        }
+         return PointerIcon.getSystemIcon(getContext(),
+                 mSplitLayout.isLeftRightSplit() ? TYPE_HORIZONTAL_DOUBLE_ARROW
+                         : TYPE_VERTICAL_DOUBLE_ARROW);
+@@ -455,7 +474,7 @@ public class DividerView extends FrameLayout implements View.OnTouchListener {
+ 
+     @Override
+     public boolean onTouch(View v, MotionEvent event) {
+-        if (mSplitLayout == null || !mInteractive) {
++        if (mSplitLayout == null || !mInteractive || mSplitLayout.isDuoHingePinned()) {
+             return false;
+         }
+ 
+@@ -562,6 +581,9 @@ public class DividerView extends FrameLayout implements View.OnTouchListener {
+ 
+     @Override
+     public boolean dispatchTouchEvent(MotionEvent ev) {
++        if (mSplitLayout != null && mSplitLayout.isDuoHingePinned()) {
++            return false;
++        }
+         if (ev.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
+             hideButtons();
+             return true;
+@@ -752,7 +774,13 @@ public class DividerView extends FrameLayout implements View.OnTouchListener {
+             mMoving = false;
+         }
+         releaseTouching();
+-        mHandle.setVisibility(!mInteractive && mHideHandle ? View.INVISIBLE : View.VISIBLE);
++        updateHandleVisibility();
++    }
++
++    private void updateHandleVisibility() {
++        if (mHandle == null) return;
++        mHandle.setVisibility(
++                (mPinnedToHinge || (!mInteractive && mHideHandle)) ? View.INVISIBLE : View.VISIBLE);
+     }
+ 
+     void onDividerPositionChanged() {
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitLayout.java b/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitLayout.java
+index 1caa3c3a2..3ef19954f 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitLayout.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitLayout.java
+@@ -425,6 +425,14 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
+         return mSplitWindowManager == null ? null : mSplitWindowManager.getSurfaceControl();
+     }
+ 
++    /**
++     * True when the split separates the two Surface Duo panels. The divider runs along the hinge
++     * and must not move perpendicular to it; nested panes inside each panel resize instead.
++     */
++    public boolean isDuoHingePinned() {
++        return SplitScreenUtils.isDuoSpanned(mRootBounds);
++    }
++
+     int getDividerPosition() {
+         return mDividerPosition;
+     }
+@@ -524,8 +532,6 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
+         final int density = configuration.densityDpi;
+         final int uiMode = configuration.uiMode;
+         final boolean wasLeftRightSplit = mIsLeftRightSplit;
+-        // Folding is a configuration change, not a rotation: capture the old geometry here.
+-        final boolean wasDuoSinglePanel = SplitScreenUtils.isDuoSinglePanel(mRootBounds);
+         final int oldDisplayId = mContext.getDisplayId();
+ 
+         if (mOrientation == orientation
+@@ -572,9 +578,9 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
+             updateLayouts();
+             updateDividerConfig(mContext);
+         }
+-        // Unfolding must put the divider on the hinge; folded ratios are meaningless spanned.
+-        final boolean snapToDuoHinge = wasDuoSinglePanel
+-                && SplitScreenUtils.isDuoSpanned(mRootBounds);
++        // The divider between Duo panels is pinned at the hinge; folded ratios are meaningless
++        // when spanned.
++        final boolean snapToDuoHinge = SplitScreenUtils.isDuoSpanned(mRootBounds);
+         initDividerPosition(mTempRect, wasLeftRightSplit, snapToDuoHinge);
+         updateInvisibleRect();
+         return true;
+@@ -613,8 +619,8 @@ public final class SplitLayout implements DisplayInsetsController.OnInsetsChange
+      */
+     private void initDividerPosition(Rect oldBounds, boolean wasLeftRightSplit,
+             boolean snapToCenter) {
+-        if (snapToCenter) {
+-            // Folded split may be at any ratio; a spanned split must meet at the hinge.
++        if (snapToCenter || SplitScreenUtils.isDuoSpanned(mRootBounds)) {
++            // The boundary between the two Duo panels is pinned to the hinge.
+             final SnapTarget middle = mDividerSnapAlgorithm.getMiddleTarget();
+             mDividerPosition = middle.position;
+             updateBounds(mDividerPosition);
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/DragToDesktopTransitionHandler.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/DragToDesktopTransitionHandler.kt
+index 516488974..56ae96934 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/DragToDesktopTransitionHandler.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/desktopmode/DragToDesktopTransitionHandler.kt
+@@ -192,11 +192,10 @@ sealed class DragToDesktopTransitionHandler(
+         val startTransitionToken =
+             transitions.startTransition(TRANSIT_DESKTOP_MODE_START_DRAG_TO_DESKTOP, wct, this)
+ 
++        val splitTask = isSplitTask(taskInfo.taskId)
++        val otherTask = if (splitTask) getOtherSplitTask(taskInfo.taskId) else null
+         transitionState =
+-            if (isSplitTask(taskInfo.taskId)) {
+-                val otherTask =
+-                    getOtherSplitTask(taskInfo.taskId)
+-                        ?: throw IllegalStateException("Expected split task to have a counterpart.")
++            if (splitTask && otherTask != null) {
+                 TransitionState.FromSplit(
+                     draggedTaskId = taskInfo.taskId,
+                     dragAnimator = dragToDesktopAnimator,
+@@ -1248,6 +1247,8 @@ sealed class DragToDesktopTransitionHandler(
+         splitScreenController.isTaskInSplitScreen(taskId)
+ 
+     private fun getOtherSplitTask(taskId: Int): Int? {
++        val counterpart = splitScreenController.getSplitCounterpartTaskId(taskId)
++        if (counterpart != INVALID_TASK_ID) return counterpart
+         val splitPos = splitScreenController.getSplitPosition(taskId)
+         if (splitPos == SPLIT_POSITION_UNDEFINED) return null
+         val otherTaskPos =
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/mixed/DragAppHandleTransition.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/mixed/DragAppHandleTransition.kt
+index e51b07f77..6be3e375f 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/mixed/DragAppHandleTransition.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/mixed/DragAppHandleTransition.kt
+@@ -122,6 +122,8 @@ constructor(
+         splitScreenController.isTaskInSplitScreen(taskId)
+ 
+     private fun getOtherSplitTask(taskId: Int): Int? {
++        val counterpart = splitScreenController.getSplitCounterpartTaskId(taskId)
++        if (counterpart != INVALID_TASK_ID) return counterpart
+         val splitPos = splitScreenController.getSplitPosition(taskId)
+         if (splitPos == SplitScreenConstants.SPLIT_POSITION_UNDEFINED) return null
+         val otherTaskPos =
+@@ -170,10 +172,7 @@ constructor(
+                 dragAnimator = dragToDesktopAnimator,
+                 otherSplitTask =
+                     if (isSplitTask(taskInfo.taskId))
+-                        getOtherSplitTask(taskInfo.taskId)
+-                            ?: throw IllegalStateException(
+-                                "Expected split task to have a counterpart."
+-                            )
++                        getOtherSplitTask(taskInfo.taskId) ?: -1
+                     else -1,
+                 visualIndicator = visualIndicator,
+                 dragEndListener = dragEndListener,
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
+index c826b7ef4..00771413f 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
+@@ -510,6 +510,14 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
+         return mStageCoordinator.getSplitPosition(taskId);
+     }
+ 
++    /**
++     * Returns the task currently sharing split screen with {@code taskId}, resolving Duo nested
++     * pane siblings instead of only the opposite base stage.
++     */
++    public int getSplitCounterpartTaskId(int taskId) {
++        return mStageCoordinator.getSplitCounterpartTaskId(taskId);
++    }
++
+     public boolean moveToSideStage(int taskId, @SplitPosition int sideStagePosition) {
+         return moveToStage(taskId, sideStagePosition, new WindowContainerTransaction());
+     }
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenTransitions.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenTransitions.java
+index b6adb0c9e..a950c0aa6 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenTransitions.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenTransitions.java
+@@ -414,6 +414,10 @@ class SplitScreenTransitions {
+ 
+     void startFullscreenTransition(WindowContainerTransaction wct,
+             @Nullable RemoteTransition handler) {
++        if (handler == null) {
++            mTransitions.startTransition(TRANSIT_OPEN, wct, null /* handler */);
++            return;
++        }
+         OneShotRemoteHandler fullscreenHandler = new OneShotRemoteHandler(
+                 mTransitions.getMainExecutor(), mTransitions.getLeashManager(), handler);
+         fullscreenHandler.setTransition(mTransitions
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+index 00180266d..6d54c15b3 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+@@ -103,7 +103,11 @@ import android.content.Context;
+ import android.content.Intent;
+ import android.content.pm.LauncherApps;
+ import android.content.pm.ShortcutInfo;
++import android.graphics.Canvas;
++import android.graphics.Color;
++import android.graphics.Paint;
+ import android.graphics.Rect;
++import android.graphics.RectF;
+ import android.hardware.devicestate.DeviceStateManager;
+ import android.os.Build;
+ import android.os.Bundle;
+@@ -122,9 +126,11 @@ import android.util.SparseIntArray;
+ import android.view.Choreographer;
+ import android.view.IRemoteAnimationFinishedCallback;
+ import android.view.IRemoteAnimationRunner;
++import android.view.MotionEvent;
+ import android.view.RemoteAnimationAdapter;
+ import android.view.RemoteAnimationTarget;
+ import android.view.SurfaceControl;
++import android.view.View;
+ import android.view.WindowManager;
+ import android.widget.Toast;
+ import android.window.DesktopExperienceFlags;
+@@ -183,6 +189,8 @@ import com.android.wm.shell.splitscreen.SplitScreenController.ExitReason;
+ import com.android.wm.shell.transition.DefaultMixedHandler;
+ import com.android.wm.shell.transition.Transitions;
+ import com.android.wm.shell.windowdecor.WindowDecorViewModel;
++import com.android.wm.shell.windowdecor.WindowManagerWrapper;
++import com.android.wm.shell.windowdecor.additionalviewcontainer.AdditionalSystemViewContainer;
+ 
+ import dalvik.annotation.optimization.NeverCompile;
+ 
+@@ -238,6 +246,15 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     private final Rect mLastDuoSideBounds = new Rect();
+     private final Rect mLastDuoMainExtraBounds = new Rect();
+     private final Rect mLastDuoSideExtraBounds = new Rect();
++    private static final float DUO_NESTED_MIN_RATIO = 0.15f;
++    private static final float DUO_NESTED_MAX_RATIO = 0.85f;
++    private float mMainDuoNestedRatio = 0.5f;
++    private float mSideDuoNestedRatio = 0.5f;
++    @Nullable private DuoNestedDividerWindow mMainDuoNestedDivider;
++    @Nullable private DuoNestedDividerWindow mSideDuoNestedDivider;
++    @Nullable private WindowManagerWrapper mDuoNestedDividerWindowManager;
++    private final SurfaceControl.Transaction mDuoNestedDividerTx =
++            new SurfaceControl.Transaction();
+     @SplitPosition
+     private int mSideStagePosition = SPLIT_POSITION_BOTTOM_OR_RIGHT;
+     protected StageOrderOperator mStageOrderOperator;
+@@ -1110,7 +1127,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+      */
+     private void startSingleTask(int taskId, Bundle options, WindowContainerTransaction wct,
+             RemoteTransition remoteTransition) {
+-        if (mMainStage.containsTask(taskId) || mSideStage.containsTask(taskId)) {
++        if (getCurrentStageOfTask(taskId) != null) {
+             prepareExitSplitScreen(STAGE_TYPE_UNDEFINED, wct, EXIT_REASON_FULLSCREEN_REQUEST);
+         }
+         if (mRecentTasks.isPresent()) {
+@@ -1633,6 +1650,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         if (mSideStagePosition == sideStagePosition) return;
+         mSideStagePosition = sideStagePosition;
+         sendOnStagePositionChanged();
++        updateDuoNestedDividers();
+ 
+         if (mSideStage.mVisible) {
+             if (wct == null) {
+@@ -1657,6 +1675,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+      */
+     void onKeyguardStateChanged(boolean active, boolean occludingTaskRunning) {
+         mKeyguardActive = active;
++        updateDuoNestedDividers();
+         if (!isSplitActive()) {
+             return;
+         }
+@@ -2151,12 +2170,30 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         mSideDuoNested = false;
+         mMainDuoExtraFirst = false;
+         mSideDuoExtraFirst = false;
++        mMainDuoNestedRatio = 0.5f;
++        mSideDuoNestedRatio = 0.5f;
+         mDuoBoundsDirty = true;
+         mPendingDuoLaunch = null;
+         mLastDuoMainBounds.setEmpty();
+         mLastDuoSideBounds.setEmpty();
+         mLastDuoMainExtraBounds.setEmpty();
+         mLastDuoSideExtraBounds.setEmpty();
++        removeDuoNestedDividers();
++    }
++
++    private float getDuoNestedRatio(StageTaskListener base) {
++        return base == mMainStage ? mMainDuoNestedRatio : mSideDuoNestedRatio;
++    }
++
++    private void setDuoNestedRatio(StageTaskListener base, float ratio) {
++        final float clamped = Math.max(DUO_NESTED_MIN_RATIO,
++                Math.min(DUO_NESTED_MAX_RATIO, ratio));
++        if (base == mMainStage) {
++            mMainDuoNestedRatio = clamped;
++        } else {
++            mSideDuoNestedRatio = clamped;
++        }
++        mDuoBoundsDirty = true;
+     }
+ 
+     private StageTaskListener ensureDuoExtraStage(StageTaskListener base) {
+@@ -2296,6 +2333,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         if (req.hideTaskToken != null) {
+             wct.reorder(req.hideTaskToken, false /* onTop */);
+         }
++        setDuoNestedRatio(base, 0.5f);
+         setDuoNested(base, true, req.extraFirst);
+         wct.reorder(mSplitRootTaskInfo.token, true);
+         updateWindowBounds(mSplitLayout, wct);
+@@ -2331,10 +2369,12 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     private void collapseDuoNested(StageTaskListener base) {
+         if (!isDuoNested(base) || mSplitLayout == null || !isSplitActive()) return;
+         setDuoNested(base, false, false);
++        setDuoNestedRatio(base, 0.5f);
+         final WindowContainerTransaction wct = new WindowContainerTransaction();
+         updateWindowBounds(mSplitLayout, wct);
+         mTaskOrganizer.applyTransaction(wct);
+         applyDuoSurfaceBounds();
++        updateDuoNestedDividers();
+     }
+ 
+     /**
+@@ -2470,20 +2510,24 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     }
+ 
+     private void computeDuoNestedBounds(SplitLayout layout, Rect base, boolean extraFirst,
+-            Rect outBase, Rect outExtra) {
++            float ratio, Rect outBase, Rect outExtra) {
+         final Rect first = new Rect();
+         final Rect second = new Rect();
+         final int gap = mDuoDividerSize;
+         if (layout.isLeftRightSplit()) {
+             // Left/right panels -> split each panel top/bottom.
+-            final int mid = base.centerY() - gap / 2;
+-            first.set(base.left, base.top, base.right, Math.max(base.top, mid));
+-            second.set(base.left, Math.min(base.bottom, mid + gap), base.right, base.bottom);
++            final int center = base.top + Math.round(base.height() * ratio);
++            final int mid = Math.max(base.top,
++                    Math.min(base.bottom - gap, center - gap / 2));
++            first.set(base.left, base.top, base.right, mid);
++            second.set(base.left, mid + gap, base.right, base.bottom);
+         } else {
+             // Top/bottom panels -> split each panel left/right.
+-            final int mid = base.centerX() - gap / 2;
+-            first.set(base.left, base.top, Math.max(base.left, mid), base.bottom);
+-            second.set(Math.min(base.right, mid + gap), base.top, base.right, base.bottom);
++            final int center = base.left + Math.round(base.width() * ratio);
++            final int mid = Math.max(base.left,
++                    Math.min(base.right - gap, center - gap / 2));
++            first.set(base.left, base.top, mid, base.bottom);
++            second.set(mid + gap, base.top, base.right, base.bottom);
+         }
+         if (extraFirst) {
+             outBase.set(second);
+@@ -2494,6 +2538,237 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         }
+     }
+ 
++    private void getDuoNestedDividerBounds(Rect baseBounds, boolean verticalDrag, float ratio,
++            Rect out) {
++        final int gap = mDuoDividerSize;
++        if (verticalDrag) {
++            final int center = baseBounds.top + Math.round(baseBounds.height() * ratio);
++            final int mid = Math.max(baseBounds.top,
++                    Math.min(baseBounds.bottom - gap, center - gap / 2));
++            out.set(baseBounds.left, mid, baseBounds.right, mid + gap);
++        } else {
++            final int center = baseBounds.left + Math.round(baseBounds.width() * ratio);
++            final int mid = Math.max(baseBounds.left,
++                    Math.min(baseBounds.right - gap, center - gap / 2));
++            out.set(mid, baseBounds.top, mid + gap, baseBounds.bottom);
++        }
++    }
++
++    private Context getDuoNestedDividerContext() {
++        final Context displayContext = mDisplayController != null
++                ? mDisplayController.getDisplayContext(mDisplayId) : null;
++        return displayContext != null ? displayContext : mContext;
++    }
++
++    private WindowManagerWrapper getDuoNestedDividerWindowManager() {
++        if (mDuoNestedDividerWindowManager == null) {
++            final Context displayContext = getDuoNestedDividerContext();
++            mDuoNestedDividerWindowManager = new WindowManagerWrapper(
++                    displayContext.getSystemService(WindowManager.class));
++        }
++        return mDuoNestedDividerWindowManager;
++    }
++
++    private boolean isDuoNestedExtraConnected(StageTaskListener base) {
++        final boolean mainOwner = base == mMainStage;
++        final StageTaskListener extra = mainOwner ? mMainExtraStage : mSideExtraStage;
++        return extra != null && extra.mHasRootTask && extra.mRootTaskInfo != null
++                && (mainOwner ? mMainDuoExtraConnected : mSideDuoExtraConnected);
++    }
++
++    private void removeDuoNestedDivider(boolean mainOwner) {
++        final DuoNestedDividerWindow divider =
++                mainOwner ? mMainDuoNestedDivider : mSideDuoNestedDivider;
++        if (divider == null) return;
++        divider.container.releaseView();
++        if (mainOwner) {
++            mMainDuoNestedDivider = null;
++        } else {
++            mSideDuoNestedDivider = null;
++        }
++    }
++
++    private void removeDuoNestedDividers() {
++        removeDuoNestedDivider(true /* mainOwner */);
++        removeDuoNestedDivider(false /* mainOwner */);
++    }
++
++    private void updateDuoNestedDividers() {
++        final boolean show = isDuoMultiSplitEnabled() && mSplitLayout != null
++                && mSplitRootTaskInfo != null && isSplitActive() && isSplitScreenVisible()
++                && mSplitRootTaskInfo.isVisible && !mKeyguardActive;
++        updateDuoNestedDividerForStage(mMainStage, true /* mainOwner */, show);
++        updateDuoNestedDividerForStage(mSideStage, false /* mainOwner */, show);
++    }
++
++    private void updateDuoNestedDividerForStage(StageTaskListener base, boolean mainOwner,
++            boolean splitShown) {
++        final boolean show = splitShown && base != null && isDuoNested(base)
++                && isDuoNestedExtraConnected(base);
++        if (!show) {
++            removeDuoNestedDivider(mainOwner);
++            return;
++        }
++        final Rect baseBounds = new Rect();
++        getDuoBaseBounds(mSplitLayout, base, baseBounds);
++        if (baseBounds.isEmpty()) {
++            removeDuoNestedDivider(mainOwner);
++            return;
++        }
++        final boolean verticalDrag = mSplitLayout.isLeftRightSplit();
++        final Rect strip = new Rect();
++        getDuoNestedDividerBounds(baseBounds, verticalDrag, getDuoNestedRatio(base), strip);
++        if (strip.width() <= 0 || strip.height() <= 0) {
++            removeDuoNestedDivider(mainOwner);
++            return;
++        }
++        DuoNestedDividerWindow divider = mainOwner ? mMainDuoNestedDivider
++                : mSideDuoNestedDivider;
++        if (divider == null) {
++            final Context displayContext = getDuoNestedDividerContext();
++            final DuoNestedDividerView view = new DuoNestedDividerView(displayContext, base);
++            view.setOrientation(verticalDrag);
++            final AdditionalSystemViewContainer container = new AdditionalSystemViewContainer(
++                    getDuoNestedDividerWindowManager(), 0 /* taskId */,
++                    strip.left, strip.top, strip.width(), strip.height(),
++                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
++                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
++                    0 /* forciblyShownTypes */, true /* ignoreCutouts */,
++                    view, "Duo nested divider");
++            divider = new DuoNestedDividerWindow(view, container);
++            if (mainOwner) {
++                mMainDuoNestedDivider = divider;
++            } else {
++                mSideDuoNestedDivider = divider;
++            }
++        } else {
++            divider.view.setOrientation(verticalDrag);
++            divider.container.setPositionAndSize(mDuoNestedDividerTx, strip.left, strip.top,
++                    strip.width(), strip.height());
++            divider.view.invalidate();
++        }
++    }
++
++    private void onDuoNestedDividerDragStart(StageTaskListener base) {
++        if (!isDuoMultiSplitEnabled() || mSplitLayout == null || !isDuoNested(base)) return;
++    }
++
++    private void onDuoNestedDividerDrag(StageTaskListener base, float rawX, float rawY) {
++        if (!isDuoMultiSplitEnabled() || mSplitLayout == null || !isDuoNested(base)) return;
++        final Rect baseBounds = new Rect();
++        getDuoBaseBounds(mSplitLayout, base, baseBounds);
++        if (baseBounds.isEmpty()) return;
++        final float ratio;
++        if (mSplitLayout.isLeftRightSplit()) {
++            ratio = (rawY - baseBounds.top) / (float) Math.max(1, baseBounds.height());
++        } else {
++            ratio = (rawX - baseBounds.left) / (float) Math.max(1, baseBounds.width());
++        }
++        setDuoNestedRatio(base, ratio);
++        applyDuoSurfaceBounds();
++    }
++
++    private void onDuoNestedDividerDragEnd(StageTaskListener base, boolean cancelled) {
++        if (!isDuoMultiSplitEnabled() || mSplitLayout == null || !isDuoNested(base)) return;
++        final WindowContainerTransaction wct = new WindowContainerTransaction();
++        updateWindowBounds(mSplitLayout, wct);
++        mTaskOrganizer.applyTransaction(wct);
++        applyDuoSurfaceBounds();
++        updateDuoNestedDividers();
++    }
++
++    private final class DuoNestedDividerView extends View {
++        private final StageTaskListener mBaseStage;
++        private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
++        private final RectF mHandleRect = new RectF();
++        private final int mHandleLength;
++        private final int mHandleThickness;
++        private boolean mVerticalDrag;
++        private boolean mPressed;
++
++        DuoNestedDividerView(Context context, StageTaskListener baseStage) {
++            super(context);
++            mBaseStage = baseStage;
++            mHandleLength = context.getResources().getDimensionPixelSize(
++                    R.dimen.split_divider_handle_region_width);
++            mHandleThickness = context.getResources().getDimensionPixelSize(
++                    R.dimen.split_divider_handle_height);
++            mPaint.setColor(Color.WHITE);
++            setWillNotDraw(false);
++            setFocusable(false);
++        }
++
++        void setOrientation(boolean verticalDrag) {
++            if (mVerticalDrag == verticalDrag) return;
++            mVerticalDrag = verticalDrag;
++            invalidate();
++        }
++
++        @Override
++        protected void onDraw(Canvas canvas) {
++            super.onDraw(canvas);
++            final float cx = getWidth() / 2f;
++            final float cy = getHeight() / 2f;
++            final float halfLength = Math.min(mHandleLength / 2f,
++                    mVerticalDrag ? getWidth() / 2f : getHeight() / 2f);
++            final float halfThickness = mHandleThickness / 2f;
++            if (mVerticalDrag) {
++                mHandleRect.set(cx - halfLength, cy - halfThickness,
++                        cx + halfLength, cy + halfThickness);
++            } else {
++                mHandleRect.set(cx - halfThickness, cy - halfLength,
++                        cx + halfThickness, cy + halfLength);
++            }
++            mPaint.setAlpha(mPressed ? 255 : 220);
++            final float radius = mHandleThickness / 2f;
++            canvas.drawRoundRect(mHandleRect, radius, radius, mPaint);
++        }
++
++        @Override
++        public boolean onTouchEvent(MotionEvent event) {
++            if (event == null) return false;
++            switch (event.getActionMasked()) {
++                case MotionEvent.ACTION_DOWN:
++                    mPressed = true;
++                    invalidate();
++                    onDuoNestedDividerDragStart(mBaseStage);
++                    return true;
++                case MotionEvent.ACTION_MOVE:
++                    if (mPressed) {
++                        onDuoNestedDividerDrag(mBaseStage, event.getRawX(), event.getRawY());
++                    }
++                    return true;
++                case MotionEvent.ACTION_UP:
++                    if (mPressed) {
++                        mPressed = false;
++                        invalidate();
++                        onDuoNestedDividerDragEnd(mBaseStage, false /* cancelled */);
++                    }
++                    return true;
++                case MotionEvent.ACTION_CANCEL:
++                    if (mPressed) {
++                        mPressed = false;
++                        invalidate();
++                        onDuoNestedDividerDragEnd(mBaseStage, true /* cancelled */);
++                    }
++                    return true;
++                default:
++                    return super.onTouchEvent(event);
++            }
++        }
++    }
++
++    private static final class DuoNestedDividerWindow {
++        final DuoNestedDividerView view;
++        final AdditionalSystemViewContainer container;
++
++        DuoNestedDividerWindow(DuoNestedDividerView view,
++                AdditionalSystemViewContainer container) {
++            this.view = view;
++            this.container = container;
++        }
++    }
++
+     private boolean setDuoStageBoundsIfChanged(WindowContainerTransaction wct, SplitLayout layout,
+             StageTaskListener stage, Rect bounds, Rect lastBounds, boolean force) {
+         if (stage == null || !stage.mHasRootTask || stage.mRootTaskInfo == null) return false;
+@@ -2522,7 +2797,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             getDuoBaseBounds(layout, base, baseBounds);
+             if (isDuoNested(base) && extra != null) {
+                 computeDuoNestedBounds(layout, baseBounds, isDuoExtraFirst(base),
+-                        baseOut, extraOut);
++                        getDuoNestedRatio(base), baseOut, extraOut);
+                 changed |= setDuoStageBoundsIfChanged(wct, layout, base, baseOut, lastBase, force);
+                 if (extra.mHasRootTask && extra.mRootTaskInfo != null
+                         && (mainOwner ? mMainDuoExtraConnected : mSideDuoExtraConnected)) {
+@@ -2539,11 +2814,15 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+                 }
+             }
+         }
++        updateDuoNestedDividers();
+         return changed;
+     }
+ 
+     private void applyDuoNestedSurfaceBounds(SplitLayout layout, SurfaceControl.Transaction t) {
+-        if (!isDuoMultiSplitEnabled() || layout == null) return;
++        if (!isDuoMultiSplitEnabled() || layout == null) {
++            removeDuoNestedDividers();
++            return;
++        }
+         final Rect root = layout.getRootBounds();
+         final Rect baseBounds = new Rect();
+         final Rect baseOut = new Rect();
+@@ -2556,10 +2835,12 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+                 continue;
+             }
+             getDuoBaseBounds(layout, base, baseBounds);
+-            computeDuoNestedBounds(layout, baseBounds, isDuoExtraFirst(base), baseOut, extraOut);
++            computeDuoNestedBounds(layout, baseBounds, isDuoExtraFirst(base),
++                    getDuoNestedRatio(base), baseOut, extraOut);
+             applyStageLeashBounds(t, base, baseOut, root);
+             applyStageLeashBounds(t, extra, extraOut, root);
+         }
++        updateDuoNestedDividers();
+     }
+ 
+     private static void applyStageLeashBounds(SurfaceControl.Transaction t, StageTaskListener stage,
+@@ -2663,6 +2944,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             mSideDuoExtraFirst = false;
+         }
+         mDuoBoundsDirty = true;
++        updateDuoNestedDividers();
+     }
+ 
+     private void prepareSplitLayout(WindowContainerTransaction wct, boolean resizeAnim) {
+@@ -2754,9 +3036,13 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+ 
+     @SplitPosition
+     public int getSplitPosition(int taskId) {
+-        if (mSideStage.getTopVisibleChildTaskId() == taskId) {
++        if (mSideStage.getTopVisibleChildTaskId() == taskId
++                || (mSideExtraStage != null
++                        && mSideExtraStage.getTopVisibleChildTaskId() == taskId)) {
+             return getSideStagePosition();
+-        } else if (mMainStage.getTopVisibleChildTaskId() == taskId) {
++        } else if (mMainStage.getTopVisibleChildTaskId() == taskId
++                || (mMainExtraStage != null
++                        && mMainExtraStage.getTopVisibleChildTaskId() == taskId)) {
+             return getMainStagePosition();
+         }
+         return SPLIT_POSITION_UNDEFINED;
+@@ -2777,14 +3063,61 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+      */
+     @SplitPosition
+     public int getSplitPositionIgnoreVisible(int taskId) {
+-        if (mSideStage.getTopChildTaskId() == taskId) {
++        if (mSideStage.getTopChildTaskId() == taskId
++                || (mSideExtraStage != null && mSideExtraStage.getTopChildTaskId() == taskId)) {
+             return getSideStagePosition();
+-        } else if (mMainStage.getTopChildTaskId() == taskId) {
++        } else if (mMainStage.getTopChildTaskId() == taskId
++                || (mMainExtraStage != null && mMainExtraStage.getTopChildTaskId() == taskId)) {
+             return getMainStagePosition();
+         }
+         return SPLIT_POSITION_UNDEFINED;
+     }
+ 
++    /**
++     * Returns the task that currently shares split screen with {@code taskId}. On a Duo nested
++     * multi-split, that is the sibling in the same nested pane rather than the task in the
++     * opposite panel.
++     */
++    int getSplitCounterpartTaskId(int taskId) {
++        final StageTaskListener stage = getCurrentStageOfTask(taskId);
++        if (stage == null) {
++            final int splitPosition = getSplitPosition(taskId);
++            if (splitPosition == SPLIT_POSITION_UNDEFINED) {
++                return INVALID_TASK_ID;
++            }
++            final int otherPosition = splitPosition == SPLIT_POSITION_BOTTOM_OR_RIGHT
++                    ? SPLIT_POSITION_TOP_OR_LEFT : SPLIT_POSITION_BOTTOM_OR_RIGHT;
++            return getTaskId(otherPosition);
++        }
++        if (stage == mMainExtraStage) {
++            return getStageTopTaskId(mMainStage);
++        }
++        if (stage == mSideExtraStage) {
++            return getStageTopTaskId(mSideStage);
++        }
++        if (stage == mMainStage) {
++            if (isDuoNested(mMainStage) && mMainExtraStage != null) {
++                final int extraTaskId = getStageTopTaskId(mMainExtraStage);
++                if (extraTaskId != INVALID_TASK_ID) return extraTaskId;
++            }
++            return getStageTopTaskId(mSideStage);
++        }
++        if (stage == mSideStage) {
++            if (isDuoNested(mSideStage) && mSideExtraStage != null) {
++                final int extraTaskId = getStageTopTaskId(mSideExtraStage);
++                if (extraTaskId != INVALID_TASK_ID) return extraTaskId;
++            }
++            return getStageTopTaskId(mMainStage);
++        }
++        return INVALID_TASK_ID;
++    }
++
++    private static int getStageTopTaskId(@Nullable StageTaskListener stage) {
++        if (stage == null) return INVALID_TASK_ID;
++        final int visibleTaskId = stage.getTopVisibleChildTaskId();
++        return visibleTaskId != INVALID_TASK_ID ? visibleTaskId : stage.getTopChildTaskId();
++    }
++
+     @Override
+     int calculateCurrentSnapPosition() {
+         return mSplitLayout.calculateCurrentSnapPosition();
+@@ -3063,6 +3396,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             l.onSplitVisibilityChanged(visible);
+         }
+         sendOnBoundsChangeFinished(true /* changed */);
++        updateDuoNestedDividers();
+     }
+ 
+     @Override
+@@ -3110,6 +3444,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             mSplitLayout.update(null /* t */, false /* resetImePosition */);
+             onLayoutSizeChanged(mSplitLayout);
+         }
++        updateDuoNestedDividers();
+     }
+ 
+     @Override
+@@ -3131,6 +3466,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         mSplitRootTaskInfo = null;
+         mRootTaskLeash = null;
+         mIsRootTranslucent = false;
++        removeDuoNestedDividers();
+     }
+ 
+     @VisibleForTesting
+@@ -3186,6 +3522,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         final WindowContainerTransaction wct = new WindowContainerTransaction();
+         mLaunchAdjacentController.clearLaunchAdjacentRoot();
+         applyExitSplitScreen(null /* childrenToTop */, wct, EXIT_REASON_ROOT_TASK_VANISHED);
++        removeDuoNestedDividers();
+         mDisplayInsetsController.removeInsetsChangedListener(
+                 mSplitRootTaskInfo.displayId, mSplitLayout);
+     }
+@@ -3636,6 +3973,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         } else {
+             mBreakOnNextWake = false;
+         }
++        updateDuoNestedDividers();
+     }
+ 
+     /** Returns true if the phone will sleep when it folds. */
+@@ -4757,14 +5095,24 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     /** Move the specified task to fullscreen, regardless of focus state. */
+     public void moveTaskToFullscreen(int taskId, int exitReason) {
+         ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "moveTaskToFullscreen");
+-        boolean leftOrTop;
+-        if (mMainStage.containsTask(taskId)) {
+-            leftOrTop = (mSideStagePosition == SPLIT_POSITION_TOP_OR_LEFT);
+-        } else if (mSideStage.containsTask(taskId)) {
+-            leftOrTop = (mSideStagePosition == SPLIT_POSITION_BOTTOM_OR_RIGHT);
+-        } else {
++        final StageTaskListener stage = getCurrentStageOfTask(taskId);
++        if (stage == null) {
+             return;
+         }
++        if (isDuoNestedActive() || stage == mMainExtraStage || stage == mSideExtraStage) {
++            // Nested Duo panes do not have a divider that can dismiss the opposite side; exit the
++            // multi-split through the regular fullscreen task path so the requested pane is left
++            // on top in fullscreen.
++            startSingleTask(taskId, null /* options */, new WindowContainerTransaction(),
++                    null /* remoteTransition */);
++            return;
++        }
++        boolean leftOrTop;
++        if (stage == mMainStage) {
++            leftOrTop = (mSideStagePosition == SPLIT_POSITION_TOP_OR_LEFT);
++        } else {
++            leftOrTop = (mSideStagePosition == SPLIT_POSITION_BOTTOM_OR_RIGHT);
++        }
+         mSplitLayout.flingDividerToDismiss(!leftOrTop, exitReason,
+                 new WindowContainerTransaction());
+     }
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecorViewModel.java b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecorViewModel.java
+index 36a049981..0a769d6fb 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecorViewModel.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecorViewModel.java
+@@ -1975,18 +1975,13 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
+             relevantDecor.disposeStatusBarInputLayer();
+             // We should also dispose the other split task's input layer if
+             // applicable.
+-            final int splitPosition = mSplitScreenController
+-                    .getSplitPosition(relevantDecor.getTaskInfo().taskId);
+-            if (splitPosition != SPLIT_POSITION_UNDEFINED) {
+-                final int oppositePosition =
+-                        splitPosition == SPLIT_POSITION_TOP_OR_LEFT
+-                                ? SPLIT_POSITION_BOTTOM_OR_RIGHT
+-                                : SPLIT_POSITION_TOP_OR_LEFT;
+-                final RunningTaskInfo oppositeTaskInfo =
+-                        mSplitScreenController.getTaskInfo(oppositePosition);
+-                if (oppositeTaskInfo != null) {
+-                    mWindowDecorByTaskId.get(oppositeTaskInfo.taskId)
+-                            .disposeStatusBarInputLayer();
++            final int counterpartTaskId = mSplitScreenController
++                    .getSplitCounterpartTaskId(relevantDecor.getTaskInfo().taskId);
++            if (counterpartTaskId != INVALID_TASK_ID) {
++                final WindowDecorationWrapper counterpartDecor =
++                        mWindowDecorByTaskId.get(counterpartTaskId);
++                if (counterpartDecor != null) {
++                    counterpartDecor.disposeStatusBarInputLayer();
+                 }
+             }
+         }
+@@ -2021,23 +2016,22 @@ public class DesktopModeWindowDecorViewModel implements WindowDecorViewModel,
+ 
+     @Nullable
+     private WindowDecorationWrapper getSplitScreenDecor(MotionEvent ev) {
+-        ActivityManager.RunningTaskInfo topOrLeftTask =
+-                mSplitScreenController.getTaskInfo(SPLIT_POSITION_TOP_OR_LEFT);
+-        ActivityManager.RunningTaskInfo bottomOrRightTask =
+-                mSplitScreenController.getTaskInfo(SPLIT_POSITION_BOTTOM_OR_RIGHT);
+-        if (topOrLeftTask != null && topOrLeftTask.getConfiguration()
+-                .windowConfiguration.getBounds().contains((int) ev.getX(), (int) ev.getY())) {
+-            return mWindowDecorByTaskId.get(topOrLeftTask.taskId);
+-        } else if (bottomOrRightTask != null && bottomOrRightTask.getConfiguration()
+-                .windowConfiguration.getBounds().contains((int) ev.getX(), (int) ev.getY())) {
+-            Rect bottomOrRightBounds = bottomOrRightTask.getConfiguration().windowConfiguration
+-                    .getBounds();
+-            ev.offsetLocation(-bottomOrRightBounds.left, -bottomOrRightBounds.top);
+-            return mWindowDecorByTaskId.get(bottomOrRightTask.taskId);
+-        } else {
+-            return null;
++        // Split tasks include Duo nested panes whose bounds are not represented by the two base
++        // split positions, so resolve the decor from each split task's actual bounds.
++        final int x = (int) ev.getX();
++        final int y = (int) ev.getY();
++        final int size = mWindowDecorByTaskId.size();
++        for (int i = size - 1; i >= 0; i--) {
++            final WindowDecorationWrapper decor = mWindowDecorByTaskId.valueAt(i);
++            if (decor == null) continue;
++            final ActivityManager.RunningTaskInfo taskInfo = decor.getTaskInfo();
++            if (!isTaskInSplitScreen(taskInfo.taskId)) continue;
++            final Rect bounds = taskInfo.getConfiguration().windowConfiguration.getBounds();
++            if (!bounds.contains(x, y)) continue;
++            ev.offsetLocation(-bounds.left, -bounds.top);
++            return decor;
+         }
+-
++        return null;
+     }
+ 
+     @Nullable
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecoration.java b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecoration.java
+index bc255dd81..fabbf67ad 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecoration.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecoration.java
+@@ -29,6 +29,7 @@ import static android.view.MotionEvent.ACTION_DOWN;
+ import static android.view.MotionEvent.ACTION_UP;
+ 
+ import static com.android.internal.policy.SystemBarUtils.getDesktopViewAppHeaderHeightId;
++import static com.android.wm.shell.common.split.SplitScreenUtils.isSurfaceDuo;
+ import static com.android.wm.shell.common.split.SplitScreenUtils.shouldHideAppHandleInSplitPortrait;
+ import static com.android.wm.shell.protolog.ShellProtoLogGroup.WM_SHELL_DESKTOP_MODE;
+ import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT;
+@@ -901,6 +902,13 @@ public class DesktopModeWindowDecoration extends WindowDecoration<WindowDecorLin
+                 mResult.mCaptionY,
+                 mResult.mCaptionX + mResult.mCaptionWidth,
+                 mResult.mCaptionY + mResult.mCaptionHeight);
++        if (isSurfaceDuo()) {
++            // Duo nested panes can place a task anywhere on either panel, so derive the global
++            // handle bounds directly from the task's bounds.
++            final Rect taskBounds = mTaskInfo.configuration.windowConfiguration.getBounds();
++            handleBounds.offset(taskBounds.left, taskBounds.top);
++            return handleBounds;
++        }
+         if (mSplitScreenController.getSplitPosition(mTaskInfo.taskId)
+                 == SPLIT_POSITION_BOTTOM_OR_RIGHT
+         ) {
+@@ -981,7 +989,14 @@ public class DesktopModeWindowDecoration extends WindowDecoration<WindowDecorLin
+     }
+ 
+     private Point determineHandlePosition() {
+-        final Point position = new Point(mResult.mCaptionX, 0);
++        final Point position = new Point(mResult.mCaptionX, mResult.mCaptionY);
++        if (isSurfaceDuo()) {
++            // Use the task's actual global origin so the status bar input layer matches the
++            // visual handle on every panel and nested pane.
++            final Rect taskBounds = mTaskInfo.configuration.windowConfiguration.getBounds();
++            position.offset(taskBounds.left, taskBounds.top);
++            return position;
++        }
+         if (mSplitScreenController.getSplitPosition(mTaskInfo.taskId)
+                 == SPLIT_POSITION_BOTTOM_OR_RIGHT
+         ) {
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/HandleMenu.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/HandleMenu.kt
+index 186747524..24e5ced61 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/HandleMenu.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/HandleMenu.kt
+@@ -63,6 +63,7 @@ import com.android.wm.shell.gamecontrols.GameControlsHelper
+ import com.android.wm.shell.shared.annotations.ShellMainThread
+ import com.android.wm.shell.shared.bubbles.BubbleFeatureConfig
+ import com.android.wm.shell.shared.bubbles.BubbleFlagHelper
++import com.android.wm.shell.common.split.SplitScreenUtils
+ import com.android.wm.shell.shared.bubbles.ContextUtils.isRtl
+ import com.android.wm.shell.shared.split.SplitScreenConstants
+ import com.android.wm.shell.splitscreen.SplitScreenController
+@@ -486,8 +487,9 @@ private constructor(
+             val inputRelativeToMenu =
+                 PointF(inputPoint.x - globalMenuPosition.x, inputPoint.y - globalMenuPosition.y)
+             if (
+-                splitScreenController.getSplitPosition(taskInfo.taskId) ==
+-                    SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT
++                !SplitScreenUtils.isSurfaceDuo() &&
++                    splitScreenController.getSplitPosition(taskInfo.taskId) ==
++                        SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT
+             ) {
+                 val leftStageBounds = Rect()
+                 splitScreenController.getStageBounds(leftStageBounds, Rect())
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/caption/apphandle/AppHandleController.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/caption/apphandle/AppHandleController.kt
+index e97ed058c..6e560e5b2 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/caption/apphandle/AppHandleController.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/caption/apphandle/AppHandleController.kt
+@@ -295,6 +295,13 @@ class AppHandleController(
+                 captionLayoutResult.captionY + captionLayoutResult.captionHeight,
+             )
+ 
++        if (SplitScreenUtils.isSurfaceDuo()) {
++            // Duo nested panes can place a task anywhere on either panel, so derive the global
++            // handle bounds directly from the task bounds.
++            val taskBounds = taskInfo.configuration.windowConfiguration.bounds
++            bounds.offset(taskBounds.left, taskBounds.top)
++            return bounds
++        }
+         if (
+             splitScreenController.getSplitPosition(taskInfo.taskId) ==
+                 SPLIT_POSITION_BOTTOM_OR_RIGHT
+@@ -340,6 +347,13 @@ class AppHandleController(
+     /** Gets the global coordinates of the app handle's position. */
+     private fun getHandlePosition(captionLayoutResult: CaptionRelayoutResult): Point {
+         val position = Point(captionLayoutResult.captionX, captionLayoutResult.captionY)
++        if (SplitScreenUtils.isSurfaceDuo()) {
++            // Use the task's global origin so the status bar input layer matches the visual
++            // handle on every panel and nested pane.
++            val taskBounds = taskInfo.configuration.windowConfiguration.bounds
++            position.offset(taskBounds.left, taskBounds.top)
++            return position
++        }
+         if (
+             splitScreenController.getSplitPosition(taskInfo.taskId) ==
+                 SPLIT_POSITION_BOTTOM_OR_RIGHT
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/common/DesktopMenuPositionUtility.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/common/DesktopMenuPositionUtility.kt
+index 3bae1f837..2fcdb9976 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/common/DesktopMenuPositionUtility.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/common/DesktopMenuPositionUtility.kt
+@@ -19,6 +19,7 @@ package com.android.wm.shell.windowdecor.common
+ import android.app.ActivityManager.RunningTaskInfo
+ import android.graphics.Point
+ import android.graphics.Rect
++import com.android.wm.shell.common.split.SplitScreenUtils
+ import com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT
+ import com.android.wm.shell.splitscreen.SplitScreenController
+ import com.android.wm.shell.windowdecor.extension.isFullscreen
+@@ -47,6 +48,15 @@ fun calculateMenuPosition(
+         }
+     }
+     val nonFreeformPosition = Point(captionX + (captionWidth / 2) - (menuWidth / 2), captionY)
++    if (SplitScreenUtils.isSurfaceDuo()) {
++        // Duo nested panes can place a task anywhere on either panel, so use the task's global
++        // origin instead of inferring an offset from the base split positions.
++        val taskBounds = taskInfo.configuration.windowConfiguration.bounds
++        return Point(
++            /* x= */ taskBounds.left + nonFreeformPosition.x,
++            /* y= */ taskBounds.top + nonFreeformPosition.y + marginTop,
++        )
++    }
+     if (taskInfo.isFullscreen) {
+         return Point(nonFreeformPosition.x, nonFreeformPosition.y + marginTop)
+     }
+-- 
+2.56.1
+
