@@ -36,6 +36,9 @@ packaging, root causes, and remaining work. **Read this first.**
   `Kuu, based on Android 17` (`platform_packages_apps_Settings/0004`),
   Kuu Treble Settings strings and V07-inspired icon
   (`treble_app/0003`, TrebleApp.apk sha256 `4873ad60...`),
+  Kuu default wallpapers Yökuu/Päiväkuu (`treble_app/0004`,
+  `platform_packages_apps_WallpaperPicker2/0001`,
+  `vendor_ponces/0003`; fresh-setup default `kuu_yokuu`),
   `vendor_surface` module-path patch `0004`, default 400/320 density override
   committed on `dev-17` (`device_phh_treble/0040`).
 - Kernel build must use the exact clang toolchain, `nice -n 10`, `-j4`,
@@ -98,8 +101,8 @@ packaging, root causes, and remaining work. **Read this first.**
   `system_54_pre_flashlight.img` (`7bdc7eae...`),
   `system_54_pre_selinux.img` (`c46cfe2d...`).
 - Kuu rebrand system image (merged into `dev-17`): `<workspace>/duo-de/builds/aosp-arm64-ab-gapps-17.0-20261215-kuu.img`
-  sha256 `dd6c739402221ffebbde73cc6f535c22c9e642c7541ecf0f0f3eca35b3bd43ad`
-  (built 2026-12-15 23:57 PST; `verify-image.sh` `IMAGE_OK`; embeds
+  sha256 `8b393f0c67b89eb382963387071b5bf958690dc897ca270fc1886c1b1ae69217`
+  (built 2026-12-16 00:46 PST; `verify-image.sh` `IMAGE_OK`; embeds
   `5.4.302-kuu-5.4+` boot image `4dca3e38...`, matching WLAN module
   `2c2c4624...` under `/system/etc/modules/5.4.302-kuu-5.4+/`, V07 Pocket Kuu
   bootanimation `936f1d33...`, TrebleApp `Kuu Treble Settings` + V07-inspired
@@ -252,9 +255,9 @@ boot.
 
 ## 2. Current Verified State (final live boot: clean `2f72bb9ce` + system `c6066d10`, 5.4 auto-install + folded-left camera fix verified)
 
-- **Kuu rebrand build ready (merged into `dev-17`, 2026-12-15 23:57 PST):**
+- **Kuu rebrand build ready (merged into `dev-17`, 2026-12-16 00:46 PST):**
   `aosp-arm64-ab-gapps-17.0-20261215-kuu.img`
-  (sha256 `dd6c739402221ffebbde73cc6f535c22c9e642c7541ecf0f0f3eca35b3bd43ad`)
+  (sha256 `8b393f0c67b89eb382963387071b5bf958690dc897ca270fc1886c1b1ae69217`)
   built and verified `IMAGE_OK`; kernel/boot `5.4.302-kuu-5.4+`
   (`4dca3e38...`), module path `5.4.302-kuu-5.4+` (`2c2c4624...`), V07 Pocket
   Kuu boot animation (`936f1d33...`), rebranded TrebleApp/Settings strings and
