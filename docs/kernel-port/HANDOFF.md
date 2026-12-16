@@ -26,9 +26,9 @@ packaging, root causes, and remaining work. **Read this first.**
   push to `upstream` (`Archfx/duo-de`). `dev-17-kernel` was merged and deleted.
 - **Kuu rebrand (merged into `dev-17` and kernel `duo-5.4`; `-rebrand` branches deleted):** rebrands
   Duo-DE to **Kuu** without touching `main-17` or the released tag. Kernel
-  branch **`duo-5.4`** (HEAD `6ec367ee5`, pushed to `duo/duo-5.4`) changes `CONFIG_LOCALVERSION` to `-kuu-5.4`
+  branch **`duo-5.4`** (current HEAD `a05ac72f1`, rebrand commit `6ec367ee5`, pushed to `duo/duo-5.4`) changes `CONFIG_LOCALVERSION` to `-kuu-5.4`
   (`uname -r` = `5.4.302-kuu-5.4+`). Prebuilts: boot image sha256
-  `4dca3e3827dfb4942ba19329be10f7310934d88fe060332ec7d57bde3767c62c`;
+  `c618051f5a331add4350f60badeea633f1ca39d66347bbbc96b688cac91ff78e` (post-dogfood build `a05ac72f1`; prior rebrand image `4dca3e38...`);
   WLAN module `prebuilts/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko` sha256
   `2c2c4624b81ac80b4b07974093d49def564ef0e536e1b5a5d8e3bf1e4531e225`.
   System-side: V07 Pocket Kuu boot animation
@@ -41,6 +41,15 @@ packaging, root causes, and remaining work. **Read this first.**
   `vendor_ponces/0003`; fresh-setup default `kuu_yokuu`),
   `vendor_surface` module-path patch `0004`, default 400/320 density override
   committed on `dev-17` (`device_phh_treble/0040`).
+- **Dogfood fixes (2026-12-16, on `dev-17` / kernel `duo-5.4`):** kernel
+  `a05ac72f1` fixes HID-over-SPI output report framing and returns 0 from
+  `HID_REQ_SET_REPORT`, so the touch HAL's feature-report writes and MT-mode
+  switches succeed (boot image `c618051f...`). `packages_thain_rro_overlays/0001`
+  enables WindowManager's hinge-angle rotation pause on Duo (max angle 330,
+  400 ms hinge timeout, 1000 ms display-switch timeout) to suppress rotation
+  while folding/unfolding. `platform_packages_apps_Settings/0005` sends
+  Settings -> System -> System updates directly to
+  `me.phh.treble.app/.UpdaterActivity`.
 - Kernel build must use the exact clang toolchain, `nice -n 10`, `-j4`,
   `HOSTCFLAGS="-DOPENSSL_IS_BORINGSSL"`.
 - Kernel working tree is **clean** (no remaining debug hacks). The old
@@ -66,8 +75,8 @@ packaging, root causes, and remaining work. **Read this first.**
 ### Key paths
 - Kernel source: `<workspace>/kernel_sm8150_54`
   - branch `duo-5.4`, remote `duo` = `https://github.com/draumaz/kernel_microsoft_surfaceduo.git`
-  - **current HEAD: `6ec367ee5`** (pushed to `duo/duo-5.4`, clean tree;
-    previous `duo-5.4` HEAD `2f72bb9ce`)
+  - **current HEAD: `a05ac72f1`** (fixes spi-hid feature-report/output framing;
+    previous rebrand HEAD `6ec367ee5`, pre-rebrand `2f72bb9ce`)
 - Stock 4.14 reference tree: `<workspace>/kernel_microsoft_surfaceduo`
 - ROM build system: `<workspace>/kuu` (working branch `dev-17`, Kuu rebrand merged and
   pushed to `origin`; `main-17` remains at release HEAD `876bf67`, tag `v2026.12.15`).
@@ -79,8 +88,9 @@ packaging, root causes, and remaining work. **Read this first.**
   APEX extraction); `vendor/surface` config matches patches 0001/0002.
 - AOSP tree: `<workspace>/aosp`
 - Live/current boot image: `<workspace>/kernel_backups/boot_54_live_android.img`
-  (rebuilt from clean `6ec367ee5`; sha256
-  `4dca3e3827dfb4942ba19329be10f7310934d88fe060332ec7d57bde3767c62c`;
+  (rebuilt from clean `a05ac72f1`; sha256
+  `c618051f5a331add4350f60badeea633f1ca39d66347bbbc96b688cac91ff78e`; prior pre-fix boot saved as
+  `boot_54_live_android.pre_touchfix.img` sha256 `4dca3e3827dfb4942ba19329be10f7310934d88fe060332ec7d57bde3767c62c`;
   previous Duo-DE clean boot saved as
   `boot_54_duode_live_android.img` sha256 `5ee04c04...`. Previous clean boot
   saved as `boot_54_live_android.ec465d8a4.img` sha256 `2121a419...`; older
@@ -108,6 +118,10 @@ packaging, root causes, and remaining work. **Read this first.**
   bootanimation `936f1d33...`, TrebleApp `Kuu Treble Settings` + V07-inspired
   icon, Settings `Kuu, based on Android 17`, and the default 400/320 density
   override).
+- Kuu dogfood system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu.img`
+  sha256 `13b2c2f0a22c7c9e2696682c35bf0bf73a6fc4426c27b2386d33c6b868db04ec` (built 2026-12-16 01:33 PST; `verify-image.sh`
+  `IMAGE_OK`; embeds boot image `c618051f...`, rotation-pause overlay,
+  Settings updater target, and kernel `a05ac72f1`; flash pending USB).
 - Ramdisk for repack: `/tmp/live_54_rd.cpio.gz`
 - Device DTB built from source: `kernel_sm8150_54/out/arch/arm64/boot/dts/qcom/sm8150-v2.dtb`
 - Stock dtbo dump (decompiled): `/tmp/dtbo4_dv_b.dts` (binary `/tmp/dtbo4.dtb`)
@@ -207,7 +221,7 @@ boot.
 
 **Packaging/build flow (Kuu `405103d`):**
 - Tracked boot image: `kuu/prebuilts/boot/5.4/boot.img` (sha256
-  `5ee04c04a28011f180c172b18c141a21754a1ec282f2b4e17b9baf825b06f56b`), same
+  `c618051f5a331add4350f60badeea633f1ca39d66347bbbc96b688cac91ff78e`), same
   bytes as `kernel_backups/boot_54_live_android.img`.
 - `kuu/prebuilts/boot/5.4/README.md` + `skills/duo-de-system-image-build/scripts/stage-boot-image.sh`
   stage it to `aosp/vendor/surface/prebuilts/boot/5.4/boot.img` and generate
@@ -218,7 +232,7 @@ boot.
 - `patches/duo/device_phh_treble/0038-Duo-install-5.4-boot-image-from-system-image-on-first.patch`
   extends `rw-system.sh` (runs `on post-fs` as root in `phhsu_daemon`).
 - `verify-image.sh` fails unless `/system/etc/duo/boot.img` matches
-  `EXPECTED_BOOT=5ee04c04…` and `boot.sha256` matches.
+  `EXPECTED_BOOT=c618051f…` and `boot.sha256` matches.
 - When updating the kernel: rebuild boot image, update
   `kuu/prebuilts/boot/5.4/boot.img`, update `EXPECTED_SHA` in
   `stage-boot-image.sh`, `EXPECTED_BOOT` in `verify-image.sh`, and the release
@@ -381,7 +395,7 @@ boot.
   4 portrait), 3 Settings scrolls and 2 720p runs with 0 failures and 0
   `HFI_EVENT_SYS_ERROR`; camera HEVC video and H.264 playback sanity passed.
   See `PORT_HISTORY.md` §13.
-- **5.4 kernel auto-install from system image (verified on hardware):** the ROM now embeds the 5.4 boot image at `/system/etc/duo/boot.img` (+ `.sha256`) via `vendor_surface` patch 0003 and `rw-system.sh` (device_phh patch 0038). On first boot after flashing the system image, `rw-system.sh` checks `/metadata/duo_boot_sha256` vs the embedded boot image; if `boot<slot>` differs, it writes the boot image (SHA-verified), records the marker, and triggers one reboot (`setprop sys.powerctl reboot`). Flashing only the system image therefore installs the 5.4 kernel by default; once the marker matches, a manually flashed stock 4.14/custom boot is preserved. Prebuilt at `kuu/prebuilts/boot/5.4/boot.img` (sha256 `4dca3e38...`) staged by `stage-boot-image.sh` and `build.sh`.
+- **5.4 kernel auto-install from system image (verified on hardware):** the ROM now embeds the 5.4 boot image at `/system/etc/duo/boot.img` (+ `.sha256`) via `vendor_surface` patch 0003 and `rw-system.sh` (device_phh patch 0038). On first boot after flashing the system image, `rw-system.sh` checks `/metadata/duo_boot_sha256` vs the embedded boot image; if `boot<slot>` differs, it writes the boot image (SHA-verified), records the marker, and triggers one reboot (`setprop sys.powerctl reboot`). Flashing only the system image therefore installs the 5.4 kernel by default; once the marker matches, a manually flashed stock 4.14/custom boot is preserved. Prebuilt at `kuu/prebuilts/boot/5.4/boot.img` (sha256 `c618051f...`) staged by `stage-boot-image.sh` and `build.sh`.
   **Hardware test passed (2026-12-15 ~20:34 PST, data preserved):** dirty-flashed new `system.img` + temporary `stock_boot_a.img` via fastbootd (no wipe) and rebooted; stock 4.14 ran `rw-system.sh`, wrote the embedded 5.4 boot to `boot_a`, created root-owned 65-byte `/metadata/duo_boot_sha256`, rebooted automatically, and ADB came up on `5.4.302-kuu-5.4+ #132` in ~74s (`sys.boot_completed=1`, build date `Wed Dec 16 03:49:48 UTC 2026`, new boot_id). `/data` intact before/after: identical `/sdcard` layout, `34` third-party packages + same package-list sha256, same `android_id`, `142M`/5 files in `DCIM/Camera`, same GMS codePath. Current device state: `boot_a` 5.4 final + `system_a` `c6066d10...` (folded-left camera PaneManager fix).
 - **Folded-left Surface Camera viewfinder fixed (verified live):** the clean-room
   `PaneManager` previously tested `max(widthPixels, heightPixels) <= panel`;

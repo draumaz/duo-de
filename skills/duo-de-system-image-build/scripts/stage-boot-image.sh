@@ -8,7 +8,7 @@ set -euo pipefail
 
 AOSP="${1:-$PWD}"
 DUODE="${2:-$(cd "$(dirname "$0")/../../.." && pwd)}"
-EXPECTED_SHA=4dca3e3827dfb4942ba19329be10f7310934d88fe060332ec7d57bde3767c62c
+EXPECTED_SHA=c618051f5a331add4350f60badeea633f1ca39d66347bbbc96b688cac91ff78e
 
 SRC="$DUODE/prebuilts/boot/5.4/boot.img"
 DST_DIR="$AOSP/vendor/surface/prebuilts/boot/5.4"

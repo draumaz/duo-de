@@ -1,9 +1,9 @@
 # Surface Duo 1 5.4 kernel boot image
 
 `boot.img` is the matched 5.4 boot image (kernel `5.4.302-kuu-5.4+`, kernel
-commit `6ec367ee5`, plus `sm8150-v2.dtb` and the live Android ramdisk).
+commit `a05ac72f1`, plus `sm8150-v2.dtb` and the live Android ramdisk).
 
-- SHA-256: `4dca3e3827dfb4942ba19329be10f7310934d88fe060332ec7d57bde3767c62c`
+- SHA-256: `c618051f5a331add4350f60badeea633f1ca39d66347bbbc96b688cac91ff78e`
 - Source backup copy: `kernel_backups/boot_54_live_android.img` in the
   workspace root.
 - `stage-boot-image.sh` copies it to

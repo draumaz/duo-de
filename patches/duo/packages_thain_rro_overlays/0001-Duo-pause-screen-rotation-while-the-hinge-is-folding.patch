@@ -1,0 +1,31 @@
+From 6c35fdece38c624c5e51e44a6cdc25b5b38b3b3c Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Wed, 16 Dec 2026 01:24:29 -0800
+Subject: [PATCH] Duo: pause screen rotation while the hinge is folding
+
+Enable WindowManager's hinge-angle rotation pause for Surface Duo so sensor rotation is suppressed during fold/unfold transitions, including folding shut. Duo hinge angle is 0 closed, 180 flat open, 360 folded back; use a 330-degree threshold with 400 ms hinge-event and 1000 ms display-switch timeouts.
+---
+ DuoDisplayFeaturesOverlay/res/values/config.xml | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/DuoDisplayFeaturesOverlay/res/values/config.xml b/DuoDisplayFeaturesOverlay/res/values/config.xml
+index 7a7ee1e..56f52be 100644
+--- a/DuoDisplayFeaturesOverlay/res/values/config.xml
++++ b/DuoDisplayFeaturesOverlay/res/values/config.xml
+@@ -19,6 +19,13 @@
+         <item>270</item>
+     </integer-array>
+ 
++    <!-- Pause sensor rotation while the hinge is folding/unfolding. Duo hinge angle is
++         0 when closed, 180 when flat open, and 360 when folded back to single-screen. -->
++    <bool name="config_windowManagerPauseRotationWhenUnfolding">true</bool>
++    <integer name="config_pauseRotationWhenUnfolding_maxHingeAngle">330</integer>
++    <integer name="config_pauseRotationWhenUnfolding_hingeEventTimeout">400</integer>
++    <integer name="config_pauseRotationWhenUnfolding_displaySwitchTimeout">1000</integer>
++
+     <integer name="config_letterboxBackgroundType" translatable="false">0</integer> <!-- Solid color -->
+     <item name="config_letterboxHorizontalPositionMultiplier" format="float" type="dimen">0</item>
+     <item name="config_letterboxVerticalPositionMultiplier" format="float" type="dimen">0.5</item>
+-- 
+2.56.1
+
