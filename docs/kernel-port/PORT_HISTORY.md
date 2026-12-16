@@ -529,4 +529,6 @@ module install; `34c5b95` density 320; `ba29d72` module bind-mount.
   `CameraController openCamera cameraId : 0`. Device
   `com.microsoft.device-private.jar` sha256
   `d31abb42b8544c14935d5a5ecdaf473ec85fca7207a7ca906969ce97ed6954f1` matches
-  the built image. Folded-right/unfolded not physically retested in this pass.
+  the built image. User physically verified all camera postures (folded-left,
+  folded-right, unfolded) show correct orientation in both the viewfinder and
+  the saved preview/image output.

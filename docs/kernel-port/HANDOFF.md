@@ -362,7 +362,9 @@ boot.
   occupied=true}`, `isSwitchFront = false`, `openCamera cameraId : 0`; device
   `com.microsoft.device-private.jar` sha256
   `d31abb42b8544c14935d5a5ecdaf473ec85fca7207a7ca906969ce97ed6954f1` matches
-  the image. Folded-right/unfolded were not physically retested this pass.
+  the image. User then physically verified all camera postures (folded-left,
+  folded-right, unfolded) show correct orientation in both the viewfinder and
+  the saved preview/image output.
 - **Final live boot verified**: `uname -r=5.4.302-duo-de-5.4+`,
   `sys.boot_completed=1`, `getenforce=Permissive`, `ro.sf.lcd_density=400`,
   `wm density` physical 400/no override, `wm size` 2784x1800 physical with
