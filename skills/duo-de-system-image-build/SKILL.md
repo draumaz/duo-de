@@ -261,6 +261,7 @@ sha256sum -b "$OUTIMG.xz" > "$OUTIMG.xz.sha256"
 
 - **AOSP 17 `metalava` API lint**: Any new `public`/`protected` symbol in `frameworks/base` must be annotated with `@android.annotation.Hide` — javadoc `/** @hide */` alone fails `checkapi`! Prefer package-private visibility when possible.
 - **No EROFS on 4.14**: Never re-enable `gmssystem.prodvic.apex`; keep `DuoGmsCoreVic`.
+- **5.4 kernel is packed in `system.img`**: tracked at `duo-de/prebuilts/boot/5.4/boot.img`; `vendor_surface` patch 0003 packs `/system/etc/duo/boot.img` + `.sha256`; `device_phh_treble` patch 0038 makes `rw-system.sh` write it to `boot<slot>` on first boot (Duo 1 only), mark `/metadata/duo_boot_sha256`, and reboot once. No separate `fastboot flash boot_a` step is needed. When updating the kernel, update the prebuilt, `stage-boot-image.sh` `EXPECTED_SHA`, `verify-image.sh` `EXPECTED_BOOT`, and docs.
 - **R8 strips inlined methods in `user` builds**: To inspect compiled code, check the pre-R8 jar under `out/soong/.intermediates/.../withres/*.jar`, not `strings` on the final APK.
 - **Duo geometry & posture**:
   - `isLargeScreen` (`sw600dp`) cannot distinguish folded from unfolded (half panel is `900×675 dp`). Use `DuoPanelGeometry.mode(spec, w, h)` in framework/SystemUI and `DuoPanels.halves(w, h)` in Launcher3.
@@ -284,6 +285,8 @@ sha256sum -b "$OUTIMG.xz" > "$OUTIMG.xz.sha256"
 | `getvar partition-size:system` fails | Asked in bootloader or missing slot | Run `getvar partition-size:system_a` in `fastbootd` |
 | `Invalid sparse file format at header magic` | Raw ext4 image | Harmless |
 | `fastboot` says bootloader locked | Real lock | Stop; do not flash |
+| Surface Duo 1 boots stock 4.14 once after dirty-flashing system | Expected on a stock boot_a: `rw-system.sh` auto-installs `/system/etc/duo/boot.img` to `boot_a`, writes `/metadata/duo_boot_sha256`, and reboots once into 5.4 | Let it reboot once; verify `uname -r` is `5.4.302-duo-de-5.4+` |
+| Manual stock 4.14/custom boot not overwritten after first 5.4 boot | `/metadata/duo_boot_sha256` matches embedded target SHA, so `rw-system.sh` intentionally skips rewriting boot | Delete the marker only if you want the ROM to reinstall its embedded boot image |
 
 ## Helper Scripts
 

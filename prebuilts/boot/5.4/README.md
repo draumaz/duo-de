@@ -1,0 +1,29 @@
+# Surface Duo 1 5.4 kernel boot image
+
+`boot.img` is the matched 5.4 boot image (kernel `5.4.302-duo-de-5.4+`, kernel
+commit `2f72bb9ce`, plus `sm8150-v2.dtb` and the live Android ramdisk).
+
+- SHA-256: `5ee04c04a28011f180c172b18c141a21754a1ec282f2b4e17b9baf825b06f56b`
+- Source backup copy: `kernel_backups/boot_54_live_android.img` in the
+  workspace root.
+- `stage-boot-image.sh` copies it to
+  `aosp/vendor/surface/prebuilts/boot/5.4/boot.img` and generates
+  `boot.img.sha256` (also done by `build.sh` `stageBootImage()`).
+- `duo-de/patches/duo/vendor_surface/0003-...patch` copies both files to
+  `/system/etc/duo/boot.img` and `/system/etc/duo/boot.sha256` in the system
+  image.
+- `duo-de/patches/duo/device_phh_treble/0038-...patch` adds logic to
+  `rw-system.sh`: on Surface Duo 1 (`ro.hardware=surfaceduo`) first boot after
+  flashing writes the embedded boot image to the active `boot<slot>` partition
+  if it differs, records `/metadata/duo_boot_sha256`, and triggers one reboot
+  into 5.4. If the partition already matches, it only records the marker (no
+  reboot). Once the marker matches, a manually flashed stock 4.14/custom boot
+  is not overwritten.
+
+When updating the kernel boot image, replace `boot.img` here and update:
+
+- `EXPECTED_SHA` in
+  `skills/duo-de-system-image-build/scripts/stage-boot-image.sh`
+- `EXPECTED_BOOT` in
+  `skills/duo-de-system-image-build/scripts/verify-image.sh`
+- `RELEASE_*.md` boot-image hash notes and `HANDOFF.md` hashes/paths.
