@@ -1,6 +1,6 @@
 # Kuu Documentation
 
-Kuu (formerly Duo-DE) is the rebranded Surface Duo Android 17 ROM, merged into the `dev-17` branch. The GitHub repository is `draumaz/kuu` (renamed from `draumaz/duo-de`); workspace directory and patch paths retain the legacy `duo-de` name.
+Kuu (formerly Duo-DE) is the rebranded Surface Duo Android 17 ROM, merged into the `dev-17` branch. The GitHub repository is `draumaz/kuu` (renamed from `draumaz/duo-de`); live workspace paths use `kuu` (legacy `duo-de` names remain in historical notes, patch contents, and upstream `Archfx/duo-de` references).
 
 ## Releases
 - `releases/RELEASE_v2026.12.07.md` — initial AOSP 17 release notes.

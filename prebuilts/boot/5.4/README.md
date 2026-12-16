@@ -9,10 +9,10 @@ commit `6ec367ee5`, plus `sm8150-v2.dtb` and the live Android ramdisk).
 - `stage-boot-image.sh` copies it to
   `aosp/vendor/surface/prebuilts/boot/5.4/boot.img` and generates
   `boot.img.sha256` (also done by `build.sh` `stageBootImage()`).
-- `duo-de/patches/duo/vendor_surface/0003-...patch` and `0004-...patch` copies both files to
+- `kuu/patches/duo/vendor_surface/0003-...patch` and `0004-...patch` copies both files to
   `/system/etc/duo/boot.img` and `/system/etc/duo/boot.sha256` in the system
   image.
-- `duo-de/patches/duo/device_phh_treble/0038-...patch` adds logic to
+- `kuu/patches/duo/device_phh_treble/0038-...patch` adds logic to
   `rw-system.sh`: on Surface Duo 1 (`ro.hardware=surfaceduo`) first boot after
   flashing writes the embedded boot image to the active `boot<slot>` partition
   if it differs, records `/metadata/duo_boot_sha256`, and triggers one reboot

@@ -14,7 +14,7 @@ set -e
 export BUILD_NUMBER="$(date +%y%m%d)"
 
 BUILD_ROOT="$PWD"
-BUILD_DIR=$PWD/duo-de/builds
+BUILD_DIR=$PWD/kuu/builds
 
 ABORT_REBASE_PATCHING=false
 

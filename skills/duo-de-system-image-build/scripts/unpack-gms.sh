@@ -4,7 +4,7 @@
 #
 # Usage: unpack-gms.sh [AOSP_ROOT] [DUODE_ROOT]
 #   AOSP_ROOT  default: $PWD
-#   DUODE_ROOT default: the duo-de clone containing this skill
+#   DUODE_ROOT default: the kuu (formerly duo-de) clone containing this skill
 #
 # Idempotent: exits 0 if DuoGmsCoreVic is already configured with the expected APK.
 

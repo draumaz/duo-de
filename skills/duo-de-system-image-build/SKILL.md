@@ -5,10 +5,10 @@ description: Build, verify, flash, and package the Kuu AOSP 17 system image (fre
 
 # Kuu AOSP 17 System Image Build
 
-`duo-de` is the build/patch repo; the AOSP tree lives in a separate directory:
+`kuu` (formerly `duo-de`) is the build/patch repo; the AOSP tree lives in a separate directory:
 
 ```bash
-DUODE=/path/to/duo-de          # the clone this skill lives in
+DUODE=/path/to/kuu             # the clone this skill lives in
 AOSP=/path/to/aosp             # AOSP 17 root (android-17.0.0_r2)
 ```
 
@@ -100,7 +100,7 @@ bash "$DUODE/skills/duo-de-system-image-build/scripts/stage-boot-image.sh" "$AOS
 
 Surface Duo's 4.14 kernel has **no EROFS support**, so `com.google.android.gmssystem.prodvic.apex` fails to mount in `apexd` (`No such device`), leaving GMS unprivileged and crashing with `INTERACT_ACROSS_USERS`.
 
-> Do **not** run `duo-de/build.sh` end-to-end unless `unpackGmsApex` is updated; use the verified helper instead:
+> Do **not** run `kuu/build.sh` end-to-end unless `unpackGmsApex` is updated; use the verified helper instead:
 
 ```bash
 bash "$DUODE/skills/duo-de-system-image-build/scripts/unpack-gms.sh" "$AOSP" "$DUODE"
@@ -261,7 +261,7 @@ sha256sum -b "$OUTIMG.xz" > "$OUTIMG.xz.sha256"
 
 - **AOSP 17 `metalava` API lint**: Any new `public`/`protected` symbol in `frameworks/base` must be annotated with `@android.annotation.Hide` — javadoc `/** @hide */` alone fails `checkapi`! Prefer package-private visibility when possible.
 - **No EROFS on 4.14**: Never re-enable `gmssystem.prodvic.apex`; keep `DuoGmsCoreVic`.
-- **5.4 kernel is packed in `system.img`**: tracked at `duo-de/prebuilts/boot/5.4/boot.img`; `vendor_surface` patch 0003 packs `/system/etc/duo/boot.img` + `.sha256`; `device_phh_treble` patch 0038 makes `rw-system.sh` write it to `boot<slot>` on first boot (Duo 1 only), mark `/metadata/duo_boot_sha256`, and reboot once. No separate `fastboot flash boot_a` step is needed. When updating the kernel, update the prebuilt, `stage-boot-image.sh` `EXPECTED_SHA`, `verify-image.sh` `EXPECTED_BOOT`, and docs.
+- **5.4 kernel is packed in `system.img`**: tracked at `kuu/prebuilts/boot/5.4/boot.img`; `vendor_surface` patch 0003 packs `/system/etc/duo/boot.img` + `.sha256`; `device_phh_treble` patch 0038 makes `rw-system.sh` write it to `boot<slot>` on first boot (Duo 1 only), mark `/metadata/duo_boot_sha256`, and reboot once. No separate `fastboot flash boot_a` step is needed. When updating the kernel, update the prebuilt, `stage-boot-image.sh` `EXPECTED_SHA`, `verify-image.sh` `EXPECTED_BOOT`, and docs.
 - **Kuu rebrand (merged into `dev-17`, kernel `duo-5.4`)**: kernel HEAD `6ec367ee5` sets `CONFIG_LOCALVERSION="-kuu-5.4"` -> uname/module vermagic `5.4.302-kuu-5.4+`; boot image sha256 `4dca3e38...` and WLAN module `prebuilts/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko` sha256 `2c2c4624...`. `vendor_surface` patch `0004` updates the module path; `0005` ships the V07 Pocket Kuu boot animation (2700x1800, 25fps, 76+42 stored frames, sha256 `936f1d33...`). About device reads `Kuu, based on Android 17` (`platform_packages_apps_Settings/0004`); `treble_app/0003` rebrands TrebleApp strings/icon and the signed `TrebleApp.apk` (sha256 `4873ad60...`) must be copied to `vendor/hardware_overlay/TrebleApp/app.apk` before `build-image.sh` (the helper does not rebuild/restage apps).
 - **Boot animation**: source of truth is `vendor/surface/prebuilts/bootanimation/bootanimation.zip`; `bootanimation.mk` installs it as both `/product/media/bootanimation.zip` and `bootanimation-dark.zip`. Regenerate V07 with `uv run studies.py 7` in the `kuu-boot-animation` repo and repack with `./pack.sh`; every zip entry must be Stored. Do not edit `device/phh/treble/bootanimation.zip` (generic fallback, unused on Duo).
 - **Kuu default wallpapers**: TrebleApp also acts as the WallpaperPicker2 partner customization (`PartnerReceiver` for `com.android.launcher3.action.PARTNER_CUSTOMIZATION`). `res/xml/wallpapers.xml` lists `kuu_yokuu` ("Yökuu") and `kuu_paivakuu` ("Päiväkuu") from `res/drawable-nodpi/`; `default_wallpapper_hidden=true` hides the single generic default entry, and the `WallpaperPicker2` patch makes `SystemStaticWallpaperInfo.getTitle` return the picker title. `GsiFrameworksOverlay/default_wallpaper.jpg` is `kuu_yokuu` for fresh setups. Patches: `treble_app/0004`, `platform_packages_apps_WallpaperPicker2/0001`, `vendor_ponces/0003`; rebuild TrebleApp.apk before `build-image.sh`.

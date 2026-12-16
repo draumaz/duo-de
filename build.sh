@@ -15,7 +15,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export BUILD_NUMBER="$(date +%y%m%d)"
 
 BUILD_ROOT="$PWD"
-BUILD_DIR=$PWD/duo-de/builds
+BUILD_DIR=$PWD/kuu/builds
 KEYS_DIR=$PWD/../archfx-priv/keys
 
 SIGN_IMG="false"

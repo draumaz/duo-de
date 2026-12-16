@@ -69,7 +69,7 @@ packaging, root causes, and remaining work. **Read this first.**
   - **current HEAD: `6ec367ee5`** (pushed to `duo/duo-5.4`, clean tree;
     previous `duo-5.4` HEAD `2f72bb9ce`)
 - Stock 4.14 reference tree: `<workspace>/kernel_microsoft_surfaceduo`
-- ROM build system: `<workspace>/duo-de` (working branch `dev-17`, Kuu rebrand merged and
+- ROM build system: `<workspace>/kuu` (working branch `dev-17`, Kuu rebrand merged and
   pushed to `origin`; `main-17` remains at release HEAD `876bf67`, tag `v2026.12.15`).
   Linked AOSP source repo `aosp/device/phh/treble` also has local commits
   `8051056` (remove 320dpi default), `e94d78d` (fix touch boost script),
@@ -89,7 +89,7 @@ packaging, root causes, and remaining work. **Read this first.**
   `.pre_brightness.img` (`850a11f8...`), `.pre_batt.img`, `.pre_selinux.img`,
   `.pre_mic.img`, etc.)
 - `/tmp/live_54_rd.cpio.gz` ramdisk still present on host for repacks.
-- Current system image: `<workspace>/duo-de/builds/aosp-arm64-ab-gapps-17.0-20261215.img`
+- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261215.img`
   sha256 `c6066d10efd992498a135eb414b4880a6f56b77e60f86a324f900b6ab1e91056`
   (rebuilt 2026-12-15 21:16 with the PaneManager folded-left camera fix,
   `verify-image.sh` `IMAGE_OK`; embeds the 5.4 boot image at
@@ -100,7 +100,7 @@ packaging, root causes, and remaining work. **Read this first.**
   system backups:
   `system_54_pre_flashlight.img` (`7bdc7eae...`),
   `system_54_pre_selinux.img` (`c46cfe2d...`).
-- Kuu rebrand system image (merged into `dev-17`): `<workspace>/duo-de/builds/aosp-arm64-ab-gapps-17.0-20261215-kuu.img`
+- Kuu rebrand system image (merged into `dev-17`): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261215-kuu.img`
   sha256 `8b393f0c67b89eb382963387071b5bf958690dc897ca270fc1886c1b1ae69217`
   (built 2026-12-16 00:46 PST; `verify-image.sh` `IMAGE_OK`; embeds
   `5.4.302-kuu-5.4+` boot image `4dca3e38...`, matching WLAN module
@@ -117,7 +117,7 @@ packaging, root causes, and remaining work. **Read this first.**
   `/tmp/duo_captures/<boot_id>_{early,wait,final,touch}/`, log
   `/tmp/duo_listener.log`)
 - Staged Wi-Fi module dir: `<workspace>/kernel_backups/modules_5.4.302-kuu-5.4+/`
-  and tracked `duo-de/prebuilts/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko`
+  and tracked `kuu/prebuilts/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko`
   (rebuilt at `6ec367ee5` with vermagic `5.4.302-kuu-5.4+`, sha256
   `2c2c4624b81ac80b4b07974093d49def564ef0e536e1b5a5d8e3bf1e4531e225`;
   previous module hash was `8e9de1bf...`)
@@ -152,7 +152,7 @@ direct `fastboot flash boot_a` (`Error flashing partition : Device Error`),
 but **fastbootd** allows it. Flash both persistent partitions from Android:
 `adb -s <serial> reboot fastboot`, wait for `is-userspace: yes`,
 `fastboot -s <serial> flash boot_a kernel_backups/boot_54_live_android.img`
-and `fastboot -s <serial> flash system duo-de/builds/<img>`, then
+and `fastboot -s <serial> flash system kuu/builds/<img>`, then
 `fastboot -s <serial> reboot`. Verified: device now boots straight to 5.4
 on cold/normal reboot (no `fastboot boot` / listener needed). Non-destructive
 test boot still works with `adb reboot bootloader` + `fastboot boot`; note
@@ -206,10 +206,10 @@ embeds the matched boot image in `/system` and writes it to `boot_a` on first
 boot.
 
 **Packaging/build flow (Kuu `405103d`):**
-- Tracked boot image: `duo-de/prebuilts/boot/5.4/boot.img` (sha256
+- Tracked boot image: `kuu/prebuilts/boot/5.4/boot.img` (sha256
   `5ee04c04a28011f180c172b18c141a21754a1ec282f2b4e17b9baf825b06f56b`), same
   bytes as `kernel_backups/boot_54_live_android.img`.
-- `duo-de/prebuilts/boot/5.4/README.md` + `skills/duo-de-system-image-build/scripts/stage-boot-image.sh`
+- `kuu/prebuilts/boot/5.4/README.md` + `skills/duo-de-system-image-build/scripts/stage-boot-image.sh`
   stage it to `aosp/vendor/surface/prebuilts/boot/5.4/boot.img` and generate
   `boot.img.sha256` (also called by `build.sh` `stageBootImage()`).
 - `patches/duo/vendor_surface/0003-Duo-package-5.4-boot-image-in-system-image.patch`
@@ -220,7 +220,7 @@ boot.
 - `verify-image.sh` fails unless `/system/etc/duo/boot.img` matches
   `EXPECTED_BOOT=5ee04c04…` and `boot.sha256` matches.
 - When updating the kernel: rebuild boot image, update
-  `duo-de/prebuilts/boot/5.4/boot.img`, update `EXPECTED_SHA` in
+  `kuu/prebuilts/boot/5.4/boot.img`, update `EXPECTED_SHA` in
   `stage-boot-image.sh`, `EXPECTED_BOOT` in `verify-image.sh`, and the release
   notes/boot hash in docs, then rebuild/re-verify the system image.
 
@@ -381,7 +381,7 @@ boot.
   4 portrait), 3 Settings scrolls and 2 720p runs with 0 failures and 0
   `HFI_EVENT_SYS_ERROR`; camera HEVC video and H.264 playback sanity passed.
   See `PORT_HISTORY.md` §13.
-- **5.4 kernel auto-install from system image (verified on hardware):** the ROM now embeds the 5.4 boot image at `/system/etc/duo/boot.img` (+ `.sha256`) via `vendor_surface` patch 0003 and `rw-system.sh` (device_phh patch 0038). On first boot after flashing the system image, `rw-system.sh` checks `/metadata/duo_boot_sha256` vs the embedded boot image; if `boot<slot>` differs, it writes the boot image (SHA-verified), records the marker, and triggers one reboot (`setprop sys.powerctl reboot`). Flashing only the system image therefore installs the 5.4 kernel by default; once the marker matches, a manually flashed stock 4.14/custom boot is preserved. Prebuilt at `duo-de/prebuilts/boot/5.4/boot.img` (sha256 `4dca3e38...`) staged by `stage-boot-image.sh` and `build.sh`.
+- **5.4 kernel auto-install from system image (verified on hardware):** the ROM now embeds the 5.4 boot image at `/system/etc/duo/boot.img` (+ `.sha256`) via `vendor_surface` patch 0003 and `rw-system.sh` (device_phh patch 0038). On first boot after flashing the system image, `rw-system.sh` checks `/metadata/duo_boot_sha256` vs the embedded boot image; if `boot<slot>` differs, it writes the boot image (SHA-verified), records the marker, and triggers one reboot (`setprop sys.powerctl reboot`). Flashing only the system image therefore installs the 5.4 kernel by default; once the marker matches, a manually flashed stock 4.14/custom boot is preserved. Prebuilt at `kuu/prebuilts/boot/5.4/boot.img` (sha256 `4dca3e38...`) staged by `stage-boot-image.sh` and `build.sh`.
   **Hardware test passed (2026-12-15 ~20:34 PST, data preserved):** dirty-flashed new `system.img` + temporary `stock_boot_a.img` via fastbootd (no wipe) and rebooted; stock 4.14 ran `rw-system.sh`, wrote the embedded 5.4 boot to `boot_a`, created root-owned 65-byte `/metadata/duo_boot_sha256`, rebooted automatically, and ADB came up on `5.4.302-kuu-5.4+ #132` in ~74s (`sys.boot_completed=1`, build date `Wed Dec 16 03:49:48 UTC 2026`, new boot_id). `/data` intact before/after: identical `/sdcard` layout, `34` third-party packages + same package-list sha256, same `android_id`, `142M`/5 files in `DCIM/Camera`, same GMS codePath. Current device state: `boot_a` 5.4 final + `system_a` `c6066d10...` (folded-left camera PaneManager fix).
 - **Folded-left Surface Camera viewfinder fixed (verified live):** the clean-room
   `PaneManager` previously tested `max(widthPixels, heightPixels) <= panel`;
@@ -765,7 +765,7 @@ Newest first:
 
 ---
 
-## 5. ROM (`duo-de`) Commits (branch `dev-17`, merged from `dev-17-kernel` and pushed to `origin`; `dev-17-kernel` deleted)
+## 5. ROM (`kuu` / formerly `duo-de`) Commits (branch `dev-17`, merged from `dev-17-kernel` and pushed to `origin`; `dev-17-kernel` deleted)
 
 All current commits are pushed to `origin` (`draumaz/kuu`); never push to `upstream`.
 Newest first:
@@ -902,7 +902,7 @@ drop bogus `wsa-codec.1..4` entries, and set
    verified pane `10001`, `isSwitchFront=false`, `openCamera cameraId:0`;
    wlan module hash `8e9de1bf...` unchanged and verified loaded.
    Temporary extra 16G swapfile `/mnt/external/swapfile-duo2` may remain
-   active on host. Tracked docs live in `duo-de/docs/` (sanitized handoff,
+   active on host. Tracked docs live in `kuu/docs/` (sanitized handoff,
    port history, release notes).
 
 ## 8. Important Technical Findings & Corrections
@@ -1102,14 +1102,14 @@ drop bogus `wsa-codec.1..4` entries, and set
 - Battery: `drivers/power/supply/qcom/smb5-lib.c`,
   `drivers/power/supply/bq27xxx_battery*.c`.
 - Haptics: `drivers/input/misc/da7280.c/.h`.
-- ROM patches: `duo-de/patches/duo/device_phh_treble/` (0011 density,
+- ROM patches: `kuu/patches/duo/device_phh_treble/` (0011 density,
   0030 module bind-mount, 0033 read modules from system/etc/modules,
   0034 density product prop, 0035 media dir perms, 0036 SLPI SSR related),
-  `duo-de/patches/duo/platform_frameworks_native/0002` (H2B fix),
-  `duo-de/patches/duo/platform_frameworks_base/0022` (SystemUI binary
+  `kuu/patches/duo/platform_frameworks_native/0002` (H2B fix),
+  `kuu/patches/duo/platform_frameworks_base/0022` (SystemUI binary
   flashlight tile click fix),
-  `duo-de/patches/duo/vendor_surface/` (0001/0002 module install),
-  `duo-de/patches/duo/platform_system_core/0001` (init permissive honor).
+  `kuu/patches/duo/vendor_surface/` (0001/0002 module install),
+  `kuu/patches/duo/platform_system_core/0001` (init permissive honor).
 - Storage/FUSE: no longer a blocker/code change needed (Codec2 fix resolved
   mounting; existing ROM FUSE settings work).
 - Camera app analysis: `/tmp/SurfaceCamera.apk`, `/tmp/sc_dexdump.txt`.

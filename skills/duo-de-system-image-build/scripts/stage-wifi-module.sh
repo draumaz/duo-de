@@ -3,9 +3,9 @@
 #
 # Usage: stage-wifi-module.sh [AOSP_ROOT] [DUODE_ROOT]
 #   AOSP_ROOT  default: $PWD
-#   DUODE_ROOT default: the duo-de clone containing this skill
+#   DUODE_ROOT default: the kuu (formerly duo-de) clone containing this skill
 #
-# The module is tracked in duo-de/prebuilts/modules/5.4.302-kuu-5.4+/ so a
+# The module is tracked in kuu/prebuilts/modules/5.4.302-kuu-5.4+/ so a
 # fresh sync + patch flow is reproducible (vendor/surface cannot carry it).
 
 set -euo pipefail

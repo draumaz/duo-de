@@ -17,7 +17,7 @@
 - Verified on `<serial>`: all 24 stock vendor `.ko` modules load, live Android 17 APEX EROFS mounts work.
 
 ### ROM-side Module Bind-Mount — **COMPLETE & PUSHED**
-- Repo/Branch: `<workspace>/duo-de`, branch **`dev-17-kernel`** at the time (commit `ba29d72`, pushed to `origin`); later merged into `dev-17` and `dev-17-kernel` deleted (final ROM HEAD `06a07a5`).
+- Repo/Branch: `<workspace>/kuu`, branch **`dev-17-kernel`** at the time (commit `ba29d72`, pushed to `origin`); later merged into `dev-17` and `dev-17-kernel` deleted (final ROM HEAD `06a07a5`).
 - Patch: `patches/duo/device_phh_treble/0030-Duo-bind-mount-system-lib-modules-uname-r-over-vendo.patch` (early `post-fs` bind-mount of `/system/lib/modules/$(uname -r)` over `/vendor/lib/modules`).
 - (`dev-17` / `main-17` were kept untouched during bring-up; at the user's request `dev-17-kernel` was final-merged into `dev-17` and deleted; `main-17` remains untouched.)
 
@@ -298,7 +298,7 @@
 - **ROM (updated in §13 to `f33dc7c`)**: `duo-de`, branch **`dev-17`**, **HEAD `06a07a5` at §12 (now `f33dc7c`)**, pushed to
   `origin` (`draumaz/kuu`); `dev-17-kernel` was merged fast-forward and
   **deleted** locally and on `origin`. `main-17` and `upstream` untouched.
-- **System image (flashed)**: `duo-de/builds/aosp-arm64-ab-gapps-17.0-20261215.img`
+- **System image (flashed)**: `kuu/builds/aosp-arm64-ab-gapps-17.0-20261215.img`
   sha256 `87cc79b3719d768efb004e53945c059e078364a061bb0ccf60adf8a8a3fed240`
   (includes product density 320, init permissive patch, media dir perms, H2B,
   SLPI SSR related, SystemUI flashlight tile fix, and Wi-Fi module installed at
@@ -489,7 +489,7 @@ module install; `34c5b95` density 320; `ba29d72` module bind-mount.
   257→585 MHz, releases after 2s to 257 MHz. Verified transitions in
   `devfreq/trans_stat` and user confirmed swipe performance is much better.
 - Final release `v2026.12.15` (auto-install update): system image
-  `duo-de/builds/aosp-arm64-ab-gapps-17.0-20261215.img` sha256
+  `kuu/builds/aosp-arm64-ab-gapps-17.0-20261215.img` sha256
   `6641e7e1104011472a547952f8e6c64ce4284ba0d75fb412ec16b1134687e50d`
   (`.img.xz` sha256 `65540205e564db2247fb47f9662ba53981dbaf56573049a5455e1d699dd2739a`);
   verified dirty-flash stock 4.14 -> auto-install -> 5.4 with `/data` intact
@@ -516,7 +516,7 @@ module install; `34c5b95` density 320; `ba29d72` module bind-mount.
   with mirrored preview semantics on the folded-left panel even though saved
   photos were oriented correctly.
 - AOSP `device/phh/treble` commit `cc92a2f` / exported patch
-  `duo-de/patches/duo/device_phh_treble/0039-Duo-fix-PaneManager-folded-detection-and-active-panel.patch`
+  `kuu/patches/duo/device_phh_treble/0039-Duo-fix-PaneManager-folded-detection-and-active-panel.patch`
   switches folded detection to the short side (`min(width,height) <= panel`),
   reports one folded pane with stock id/rect selected from
   `Settings.Global duo_display_composition` (`0`=left `10001`, `1`=right

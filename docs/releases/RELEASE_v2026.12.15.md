@@ -6,7 +6,7 @@
 - **Surface Duo 5.4 kernel integration (system side):**
   - **5.4 kernel bundled in the image and installed automatically:** the matched 5.4 boot image is packed at `/system/etc/duo/boot.img`; on first boot after flashing the system image, `rw-system.sh` writes it to the active `boot<slot>` partition, records its SHA-256 in `/metadata/duo_boot_sha256`, and triggers one automatic reboot into 5.4. No secondary `fastboot flash boot_a` step is needed. Devices already running the matching 5.4 boot image simply record the marker; a manually flashed stock 4.14 fallback or custom boot image is preserved after installation.
   - **Matched 5.4 `qca_cld3_wlan.ko` staging:** installs the 5.4-built Wi-Fi module into `/system/etc/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko` and exposes it early via the `/system/lib/modules/<uname -r>` bind-mount, avoiding `module_layout` failures from the stock 4.14 module.
-  - **Reproducible module staging:** the WLAN module is now tracked in `duo-de/prebuilts/modules/` with a hash-verified staging script for fresh builds.
+  - **Reproducible module staging:** the WLAN module is now tracked in `kuu/prebuilts/modules/` with a hash-verified staging script for fresh builds.
 - **Dual-screen / UI fixes:**
   - **Stock 400 dpi default restored:** removed the custom 320 dpi product density default.
   - **Quick Settings Flashlight tile:** Click now toggles the binary rear torch state (previously ignored when torch strength was binary).
@@ -18,7 +18,7 @@
   - **SLPI restart level:** set to `RELATED` instead of resetting the SoC on a fatal SLPI error.
   - **SELinux permissive boot flag:** user-build init honors `androidboot.selinux=permissive`.
   - **H2B queueBuffer compatibility:** restored legacy HIDL 1.0 buffer queue conversion for camera/video paths.
-  - **GMS / 4.14 compatibility:** standalone privileged `DuoGmsCoreVic` remains installed from the Google APEX payload (no EROFS dependency); its patch is now synced with the `duo-de` patch set.
+  - **GMS / 4.14 compatibility:** standalone privileged `DuoGmsCoreVic` remains installed from the Google APEX payload (no EROFS dependency); its patch is now synced with the `kuu` patch set.
 
 ## 5.4 Kernel Boot Image Notes (`boot_54_live_android.img`)
 This release embeds the 5.4 kernel boot image directly in the system image at `/system/etc/duo/boot.img` (same bytes as `boot_54_live_android.img`) and installs it automatically on first boot:
