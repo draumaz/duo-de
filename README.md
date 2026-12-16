@@ -1,18 +1,18 @@
-# Surface-duo Dual Experience [duo-de][A17]
+# Kuu — Surface-duo Dual Experience [A17]
 
 
-<img align="left" width="120" height="auto" alt="" src="images/delogo.svg"/>
+<img align="left" width="120" height="auto" alt="" src="images/kuu-logo.png"/>
 The Surface Duo, Microsoft's dual-screen Android device, aimed to redefine mobile productivity by offering a unique form factor that combined the versatility of two screens with the familiarity of the Android operating system. Although Microsoft officially ceased updates and support for the Surface Duo line in early 2023, with AOSP GSI and the help of the open-source community, it is time to give a second life to this awesome and unique hardware.
 
-DUO-DE is a GSI variant Android ROM created for Microsoft Surface Duo devices, offering a clean AOSP experience. This build combines gapps/vanila variants of the GSI ROM from [ponces](https://github.com/ponces/treble_aosp) with desktop mode enabled + various tweaks to make it nice and smooth with the help of [thain](https://github.com/thai-ng) tweaks. All credit goes to the respective developers.
+Kuu is a GSI variant Android ROM created for Microsoft Surface Duo devices, offering a clean AOSP experience. This build combines gapps/vanila variants of the GSI ROM from [ponces](https://github.com/ponces/treble_aosp) with desktop mode enabled + various tweaks to make it nice and smooth with the help of [thain](https://github.com/thai-ng) tweaks. All credit goes to the respective developers.
 Before you proceed, please take a moment to read [this announcement](https://github.com/Archfx/duo-de/discussions/52) regarding this project. By using this ROM, you are agreeing to the [`DISCLAIMER`](#disclaimer).
 
 
-![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/archfx/duo-de/total?style=for-the-badge&label=duo-de%20Downloads&color=%2333cc33)
+![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/archfx/duo-de/total?style=for-the-badge&label=kuu%20Downloads&color=%2333cc33)
 ![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/archfx/duo-de/sync.yml?style=for-the-badge&label=TrebleDroid%20Sync)
 
 <p align="center">
-<img src="images/duo-de-main.gif" alt="drawing" style="width:640px;"/> </p>
+<img src="images/kuu-main.gif" alt="drawing" style="width:640px;"/> </p>
 
 ## Posture Engine and Dual Modes
 
@@ -49,7 +49,7 @@ Both options will prompt you to open the second application to share the screen.
 
 ## Surface Duo 2 Status
 
-DUO-DE works smoothly on both [Surface Duo (Gen1)](https://support.microsoft.com/en-us/surface/surface-duo-1st-gen-features-and-specs-13f2bba9-2b5d-8802-b021-abf26539eef8) and [Surface Duo 2](https://support.microsoft.com/en-us/surface/surface-duo-2-features-01e772a5-3272-4e2f-b0cd-53b5b73e8d21). The additional Surface Duo 2 functionalities, including support for its ultrawide and zoom camera sensors and Surface Pen wireless charging, have been implemented.
+Kuu works smoothly on both [Surface Duo (Gen1)](https://support.microsoft.com/en-us/surface/surface-duo-1st-gen-features-and-specs-13f2bba9-2b5d-8802-b021-abf26539eef8) and [Surface Duo 2](https://support.microsoft.com/en-us/surface/surface-duo-2-features-01e772a5-3272-4e2f-b0cd-53b5b73e8d21). The additional Surface Duo 2 functionalities, including support for its ultrawide and zoom camera sensors and Surface Pen wireless charging, have been implemented.
 
 The Surface Duo 2 reverse-engineering effort was led by [Ethanol10](https://github.com/Ethanol10), with several significant contributions from [mkostersitz](https://github.com/mkostersitz). Thanks to their efforts, the previously outstanding Duo 2 issues have been resolved. Discussions and technical details about the reverse-engineering work are available [here](https://github.com/Archfx/duo-de/discussions/54).
 
@@ -60,16 +60,16 @@ These results are just for reference (for people who enjoy numbers) to compare t
 
 <div style="text-align: center;">
   
-| Comparison | duo-de Results |
+| Comparison | Kuu Results |
 |-------|------|
-| ![Duo1 CPU](images/duo1-geekbench-6-cpu.svg) | [duo-de cpu](https://browser.geekbench.com/v6/cpu/7437614) |
-| ![Duo1 GPU](images/duo1-geekbench-6-gpu.svg) | [duo-de gpu](https://browser.geekbench.com/v6/compute/2640466) |
+| ![Duo1 CPU](images/duo1-geekbench-6-cpu.svg) | [Kuu cpu](https://browser.geekbench.com/v6/cpu/7437614) |
+| ![Duo1 GPU](images/duo1-geekbench-6-gpu.svg) | [Kuu gpu](https://browser.geekbench.com/v6/compute/2640466) |
 
 </div>
 
 ## Security
 
-All DUO-DE releases are signed with [release keys](https://source.android.com/docs/core/ota/sign_builds), ensuring protection against malicious OTA updates and unauthorized system application replacements. Additionally, DUO-DE passes [play integrity checks](https://developer.android.com/google/play/integrity/overview), safeguarding against malicious applications. For more details about the security of GSI images like DUO-DE, visit [this post](https://archfx.me/posts/2024/12/androidsecurity/).
+All Kuu releases are signed with [release keys](https://source.android.com/docs/core/ota/sign_builds), ensuring protection against malicious OTA updates and unauthorized system application replacements. Additionally, Kuu passes [play integrity checks](https://developer.android.com/google/play/integrity/overview), safeguarding against malicious applications. For more details about the security of GSI images like Kuu, visit [this post](https://archfx.me/posts/2024/12/androidsecurity/).
 
 
 ## Flashing steps
@@ -123,7 +123,7 @@ fastboot reboot
 > - Force activities to be resizable
 > - Enable freeform windows
 > - Enable non-resizable in multi-window
-7. Once you flash a **duo-de** version using the above steps, subsequent updates will be received using OTA. You can check updates using ``settings -> system -> system updates``.
+7. Once you flash a **Kuu** version using the above steps, subsequent updates will be received using OTA. You can check updates using ``settings -> system -> system updates``.
    > If prompted to select the default updater, select `PHH treble updater` for always.
 8. Enable the ideal `Treble Settings` as outlined [here](https://github.com/Archfx/duo-de/discussions/81). 
 9. If Notifications are not showing up in Peek mode, run the following command through ADB.
@@ -146,7 +146,7 @@ This method is successfully tested on both Duo1 and Duo2 consistantly. However d
 # Boot to fastboot 
 adb reboot fastboot
 
-# Delete all partitions that DUO-DE resides on
+# Delete all partitions that Kuu resides on
 fastboot delete-logical-partition system_ext_a
 fastboot delete-logical-partition system_ext_b
 fastboot delete-logical-partition product_a

@@ -64,7 +64,7 @@ applyPatches() {
     bash $BUILD_ROOT/patch.sh $BUILD_ROOT personal
     echo
 
-    echo "--> Applying DUO-DE patches"
+    echo "--> Applying Kuu patches"
     bash $BUILD_ROOT/patch.sh $BUILD_ROOT duo
     echo
 

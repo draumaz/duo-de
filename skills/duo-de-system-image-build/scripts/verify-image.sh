@@ -1,5 +1,5 @@
 #!/bin/bash
-# Verify the Duo-DE AOSP 17 system image before flashing.
+# Verify the Kuu AOSP 17 system image before flashing.
 #
 # Usage: verify-image.sh [AOSP_ROOT] [IMAGE_PATH]
 #   AOSP_ROOT   default: $PWD
@@ -108,7 +108,7 @@ else
 fi
 
 # 6. Embedded 5.4 boot image (auto-installed to boot<slot> on first boot)
-EXPECTED_BOOT=5ee04c04a28011f180c172b18c141a21754a1ec282f2b4e17b9baf825b06f56b
+EXPECTED_BOOT=4dca3e3827dfb4942ba19329be10f7310934d88fe060332ec7d57bde3767c62c
 debugfs -R "dump /system/etc/duo/boot.img $tmp/duo_boot.img" "$IMG" 2>/dev/null || true
 [ -s "$tmp/duo_boot.img" ] || fail "embedded 5.4 boot image missing at /system/etc/duo/boot.img"
 BOOT_SHA="$(sha256sum "$tmp/duo_boot.img" | awk '{print $1}')"

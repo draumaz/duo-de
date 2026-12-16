@@ -66,7 +66,7 @@ applyPatches() {
     bash $BUILD_ROOT/patch.sh $BUILD_ROOT personal
     echo
 
-    echo "--> Applying DUO-DE patches"
+    echo "--> Applying Kuu patches"
     bash $BUILD_ROOT/patch.sh $BUILD_ROOT duo
     echo
 
@@ -79,7 +79,7 @@ applyPatches() {
 }
 
 stageWifiModule() {
-    local ver="5.4.302-duo-de-5.4+"
+    local ver="5.4.302-kuu-5.4+"
     local src="$SCRIPT_DIR/prebuilts/modules/$ver/qca_cld3_wlan.ko"
     local dst="$PWD/vendor/surface/prebuilts/modules/$ver/qca_cld3_wlan.ko"
     if [ -f "$src" ] && [ -d "$PWD/vendor/surface" ]; then

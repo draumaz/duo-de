@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the Duo-DE AOSP 17 system image.
+# Build the Kuu AOSP 17 system image.
 #
 # Usage: build-image.sh [AOSP_ROOT] [fast|clean|installclean]
 #   AOSP_ROOT     default: $PWD

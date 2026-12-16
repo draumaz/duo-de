@@ -1,10 +1,10 @@
-# Duo-DE AOSP 17 (`v2026.12.07`)
+# Kuu AOSP 17 (`v2026.12.07`)
 
-First hardware-verified **Android 17 (`android-17.0.0_r2` / `CP4A.261205.010`, SDK 37)** release of Duo-DE for the **Microsoft Surface Duo**!
+First hardware-verified **Android 17 (`android-17.0.0_r2` / `CP4A.261205.010`, SDK 37)** release of Kuu for the **Microsoft Surface Duo**!
 
 ## What's Included
 - **Base:** AOSP 17 (`CP4A.261205.010`, `user` build, SELinux **Enforcing**, `ro.adb.secure=1`) with integrated GApps (`arm64-ab-gapps`).
-- **Full Duo-DE Feature Parity:** Dual-screen posture handling (`PostureProcessor`), `DisplayMask` / `PaneManager` (`com.microsoft.device` + `-private`), Surface Duo overlays, `Launcher3QuickStep` Duo modifications, `libms_pen_charger`, and `TrebleApp`.
+- **Full Kuu Feature Parity:** Dual-screen posture handling (`PostureProcessor`), `DisplayMask` / `PaneManager` (`com.microsoft.device` + `-private`), Surface Duo overlays, `Launcher3QuickStep` Duo modifications, `libms_pen_charger`, and `TrebleApp`.
 - **Android 17 Compatibility Fixes for Legacy 4.14 Kernel / API 30 Vendor:**
   - Restored legacy `/vendor/ueventd.rc` & `/odm/ueventd.rc` imports (`system/core`).
   - Restored `/dev/ion` (`ion_device`) SELinux label, `29.0`/`30.0` SELinux compat mappings, and VINTF compatibility matrices `5` & `6`.

@@ -1,6 +1,6 @@
-# Duo-DE AOSP 17 (`v2026.12.09`)
+# Kuu AOSP 17 (`v2026.12.09`)
 
-Updated **Android 17 (`android-17.0.0_r2` / `CP4A.261205.010`, SDK 37)** release of Duo-DE for the **Microsoft Surface Duo** with a critical cgroup/scheduler fix for the 4.14 kernel.
+Updated **Android 17 (`android-17.0.0_r2` / `CP4A.261205.010`, SDK 37)** release of Kuu for the **Microsoft Surface Duo** with a critical cgroup/scheduler fix for the 4.14 kernel.
 
 ## What's New Since `v2026.12.07`
 - **Fixed cgroup v2 / `cpuctl` / `cpuset` mounting on Linux 4.14 (`libprocessgroup`):**
@@ -11,7 +11,7 @@ Updated **Android 17 (`android-17.0.0_r2` / `CP4A.261205.010`, SDK 37)** release
 
 ## Base & Included Features
 - **Base:** AOSP 17 (`CP4A.261205.010`, `user` build, SELinux **Enforcing**, `ro.adb.secure=1`) with integrated GApps (`arm64-ab-gapps`).
-- **Full Duo-DE Feature Parity:** Dual-screen posture handling (`PostureProcessor`), `DisplayMask` / `PaneManager` (`com.microsoft.device` + `-private`), Surface Duo overlays, `Launcher3QuickStep` Duo modifications, `libms_pen_charger`, and `TrebleApp`.
+- **Full Kuu Feature Parity:** Dual-screen posture handling (`PostureProcessor`), `DisplayMask` / `PaneManager` (`com.microsoft.device` + `-private`), Surface Duo overlays, `Launcher3QuickStep` Duo modifications, `libms_pen_charger`, and `TrebleApp`.
 - **Legacy 4.14 Kernel / API 30 Vendor Compatibility:** Legacy `/vendor/ueventd.rc` & `/odm/ueventd.rc`, `/dev/ion` SELinux label, `29.0`/`30.0` SELinux compat mappings, VINTF compatibility matrices `5` & `6`, non-EROFS APEX compatibility, BPF-less kernel workarounds, and binder freeze-state `-ENOSYS` handling.
 
 ## Flashing Notes

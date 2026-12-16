@@ -1,11 +1,11 @@
-# Duo-DE AOSP 17 (`v2026.12.15`)
+# Kuu AOSP 17 (`v2026.12.15`)
 
-**Android 17 (`android-17.0.0_r2` / `CP4A.261205.010`, SDK 37)** release of Duo-DE for the **Microsoft Surface Duo**, continuing the native 5.4 kernel port and dual-screen polish from `v2026.12.13`.
+**Android 17 (`android-17.0.0_r2` / `CP4A.261205.010`, SDK 37)** release of Kuu for the **Microsoft Surface Duo**, continuing the native 5.4 kernel port and dual-screen polish from `v2026.12.13`.
 
 ## What's New Since `v2026.12.13`
 - **Surface Duo 5.4 kernel integration (system side):**
   - **5.4 kernel bundled in the image and installed automatically:** the matched 5.4 boot image is packed at `/system/etc/duo/boot.img`; on first boot after flashing the system image, `rw-system.sh` writes it to the active `boot<slot>` partition, records its SHA-256 in `/metadata/duo_boot_sha256`, and triggers one automatic reboot into 5.4. No secondary `fastboot flash boot_a` step is needed. Devices already running the matching 5.4 boot image simply record the marker; a manually flashed stock 4.14 fallback or custom boot image is preserved after installation.
-  - **Matched 5.4 `qca_cld3_wlan.ko` staging:** installs the 5.4-built Wi-Fi module into `/system/etc/modules/5.4.302-duo-de-5.4+/qca_cld3_wlan.ko` and exposes it early via the `/system/lib/modules/<uname -r>` bind-mount, avoiding `module_layout` failures from the stock 4.14 module.
+  - **Matched 5.4 `qca_cld3_wlan.ko` staging:** installs the 5.4-built Wi-Fi module into `/system/etc/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko` and exposes it early via the `/system/lib/modules/<uname -r>` bind-mount, avoiding `module_layout` failures from the stock 4.14 module.
   - **Reproducible module staging:** the WLAN module is now tracked in `duo-de/prebuilts/modules/` with a hash-verified staging script for fresh builds.
 - **Dual-screen / UI fixes:**
   - **Stock 400 dpi default restored:** removed the custom 320 dpi product density default.
@@ -23,9 +23,9 @@
 ## 5.4 Kernel Boot Image Notes (`boot_54_live_android.img`)
 This release embeds the 5.4 kernel boot image directly in the system image at `/system/etc/duo/boot.img` (same bytes as `boot_54_live_android.img`) and installs it automatically on first boot:
 - **SHA-256:** `5ee04c04a28011f180c172b18c141a21754a1ec282f2b4e17b9baf825b06f56b`
-- **Kernel:** `5.4.302-duo-de-5.4+`, HEAD `2f72bb9ce` (`surfaceduo: add MSE dual-pack charging/battery protection and quiet boot log spam`)
+- **Kernel:** `5.4.302-kuu-5.4+`, HEAD `2f72bb9ce` (`surfaceduo: add MSE dual-pack charging/battery protection and quiet boot log spam`)
 - **DTB SHA-256:** `2b10269970b1e35d7cfd88050f8ef4c37a398052ceb51ee0568e473e64694435` (`sm8150-v2.dtb`)
-- **WLAN module SHA-256:** `8e9de1bf3b2fc2fda5f117198ab59e0ed6f22bcd3b38955e2f78bbe00500800b` (`5.4.302-duo-de-5.4+` vermagic)
+- **WLAN module SHA-256:** `8e9de1bf3b2fc2fda5f117198ab59e0ed6f22bcd3b38955e2f78bbe00500800b` (`5.4.302-kuu-5.4+` vermagic)
 - **Included kernel fixes since `v2026.12.13`:**
   - Volume Up PMIC GPIO IRQ fix (`2ca981b22`).
   - Thermal ADC-TM legacy `"thr-int-en"` IRQ fallback so brightness reaches 100% and thermal zones report real temperatures (`06da1ff4e`).

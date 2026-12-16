@@ -1,0 +1,25 @@
+From 90d34a4c88aeeb40222294fc99fade917ff88baa Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 15 Dec 2026 23:59:04 -0800
+Subject: [PATCH] Kuu: update Surface Pen source branding comment
+
+---
+ surface-pen/src/com/duode/pen/PenState.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/surface-pen/src/com/duode/pen/PenState.java b/surface-pen/src/com/duode/pen/PenState.java
+index 4e1f662..c148bf3 100644
+--- a/surface-pen/src/com/duode/pen/PenState.java
++++ b/surface-pen/src/com/duode/pen/PenState.java
+@@ -147,7 +147,7 @@ final class PenState {
+         if (!isDuo2() || !new File(CHARGER).exists()) return false;
+         boolean on = chargeEnabled(c) && (!pluggedOnly(c) || plugged);
+         try (FileOutputStream out = new FileOutputStream(CHARGER, true)) {
+-            // The node is inverted (as in duo-de's libms_pen_charger): 0 charges, 1 stops.
++            // The node is inverted (as in Kuu's libms_pen_charger): 0 charges, 1 stops.
+             out.write((on ? "0\n" : "1\n").getBytes(StandardCharsets.US_ASCII));
+             return true;
+         } catch (IOException | SecurityException e) {
+-- 
+2.56.1
+

@@ -1,6 +1,6 @@
-# Duo-DE AOSP 17 (`v2026.12.13`)
+# Kuu AOSP 17 (`v2026.12.13`)
 
-**Android 17 (`android-17.0.0_r2` / `CP4A.261205.010`, SDK 37)** release of Duo-DE for the **Microsoft Surface Duo**, with native dual-screen taskbar/split-screen polish, posture-aware power & brightness fixes, standalone privileged GMS for 4.14 kernels, and built-in Circle to Search.
+**Android 17 (`android-17.0.0_r2` / `CP4A.261205.010`, SDK 37)** release of Kuu for the **Microsoft Surface Duo**, with native dual-screen taskbar/split-screen polish, posture-aware power & brightness fixes, standalone privileged GMS for 4.14 kernels, and built-in Circle to Search.
 
 ## What's New Since `v2026.12.09`
 - **Dual-Screen Home, Dock, Taskbar & Split-Screen Polish:**
@@ -9,7 +9,7 @@
   - **Native all-icons taskbar scaling:** Integrates `duo-de-taskbarallicons` natively into `Launcher3QuickStep` — all pinned dock apps stay visible and uniformly scale to fit single-panel portrait without Xposed.
   - **Split-screen handles & unfold snap:** Restores split handles/status bar visibility and snaps unfold transitions cleanly to the hinge.
 - **Native GPU Touch Boost (Surface Duo 1):**
-  - Integrates `duo-gsi-touch-boost` natively as a system service (`duo_touch_boost`), raising Adreno 640's minimum GPU clock (`585 MHz`) and GPU↔DDR bus floor (`5161`) while fingers/pen are touching the screen (with a 2s release hold) to eliminate portrait dual-pane frame drops. Controlled via **Settings → DUO-DE Treble Settings → DUO-DE Features → Performance → GPU Touch Boost** (default **ON**).
+  - Integrates `duo-gsi-touch-boost` natively as a system service (`duo_touch_boost`), raising Adreno 640's minimum GPU clock (`585 MHz`) and GPU↔DDR bus floor (`5161`) while fingers/pen are touching the screen (with a 2s release hold) to eliminate portrait dual-pane frame drops. Controlled via **Settings → Kuu Treble Settings → Kuu Features → Performance → GPU Touch Boost** (default **ON**).
 - **Surface Pen Support (forward-ported from upstream `#323` & `#328`):**
   - Includes the built-in **Surface Pen** settings app and single-screen floating Pen Menu (`DuoPen`), plus native tail-button shortcut routing (single/double/hold press + screenshot) on both Surface Duo 1 and Surface Duo 2, while retaining the wireless pen-charger boot preference on Duo 2.
 - **Posture-Aware Power & Brightness Fixes:**

@@ -1,0 +1,25 @@
+From d397f10e1a786d7d89b1357e46da6c0b69c07d49 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Tue, 15 Dec 2026 23:23:49 -0800
+Subject: [PATCH] Kuu: use 5.4.302-kuu-5.4+ kernel module path
+
+---
+ config.mk | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/config.mk b/config.mk
+index cbffffa..243311e 100644
+--- a/config.mk
++++ b/config.mk
+@@ -3,7 +3,7 @@ PRODUCT_PACKAGES += \
+     PostureProcessor
+ 
+ PRODUCT_COPY_FILES += \
+-    vendor/surface/prebuilts/modules/5.4.302-duo-de-5.4+/qca_cld3_wlan.ko:$(TARGET_COPY_OUT_SYSTEM)/etc/modules/5.4.302-duo-de-5.4+/qca_cld3_wlan.ko
++    vendor/surface/prebuilts/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko:$(TARGET_COPY_OUT_SYSTEM)/etc/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko
+ 
+ PRODUCT_COPY_FILES += \
+     vendor/surface/prebuilts/boot/5.4/boot.img:$(TARGET_COPY_OUT_SYSTEM)/etc/duo/boot.img \
+-- 
+2.56.1
+
