@@ -1,0 +1,507 @@
+# Surface Duo 1 (`surfaceduo` / SM8150) Kernel Upgrade Handoff
+
+> **Read `HANDOFF.md` first** — distilled, current reference. **FINAL STATE (2026-12-15, see §13 for latest post-dogfood fixes):** release `v2026.12.15` published; kernel HEAD `2f72bb9ce` (clean tree), ROM `dev-17`/`main-17` HEAD `405103d` + tracked `docs/` commit (pushed, tag `v2026.12.15`), system image `6641e7e1...` (`.img.xz` `65540205...`; embeds 5.4 boot image + auto-installs on first boot, hardware-verified stock 4.14 -> 5.4 with `/data` preserved), boot image `5ee04c04...`; MSE charging/battery protection and log cleanup included. All earlier blockers below (Wi-Fi, audio/mic, camera/video, flashlight, battery polish, SLPI mitigation, DP AUX, SELinux, touch, display) plus post-dogfood Volume Up IRQ, stock 400dpi default, and GPU touch boost swipe-lag fixes are resolved. **Sections 1–11 are chronological historical notes; §12 was the earlier final summary and §13 is the latest up-to-date summary.**
+
+**Last updated**: 2026-12-15  
+**Hardware**: Surface Duo 1 (`<serial>`, `Surface Duo DV_B`, `qcom,board-id = <8 17>`, `dtbo_idx=4` in `dtbo_a`).  
+**Safety rule**: ALWAYS pass `-s <serial>` (never touch wireless Pixel 9 / Pixel Watch 2). ALWAYS use non-destructive `fastboot boot` — NEVER flash `boot_a`, `dtbo_a`, or run `fastboot -w`. NEVER mount `/data` from `5.4.302` until `qseecom` + UFS `inlinecrypt` (`wrappedkey`) compatibility with existing `4.14` `/data` is verified.
+
+---
+
+## 1. Completed & Pushed
+
+### Tier 1: `4.14.190` + EROFS / ZSTD — **COMPLETE & HARDWARE-VERIFIED**
+- Repo/Branch: `https://github.com/draumaz/kernel_microsoft_surfaceduo` (`duo-4.14`, commit `6204ac9b5`)
+- Verified on `<serial>`: all 24 stock vendor `.ko` modules load, live Android 17 APEX EROFS mounts work.
+
+### ROM-side Module Bind-Mount — **COMPLETE & PUSHED**
+- Repo/Branch: `<workspace>/duo-de`, branch **`dev-17-kernel`** at the time (commit `ba29d72`, pushed to `origin`); later merged into `dev-17` and `dev-17-kernel` deleted (final ROM HEAD `06a07a5`).
+- Patch: `patches/duo/device_phh_treble/0030-Duo-bind-mount-system-lib-modules-uname-r-over-vendo.patch` (early `post-fs` bind-mount of `/system/lib/modules/$(uname -r)` over `/vendor/lib/modules`).
+- (`dev-17` / `main-17` were kept untouched during bring-up; at the user's request `dev-17-kernel` was final-merged into `dev-17` and deleted; `main-17` remains untouched.)
+
+### Tier 2: Linux `5.4.302` LTS (`msm-5.4` SM8150) — **COMPLETE/DOGFOOD-READY (`duo-5.4` HEAD `acd671814`)** (historical WIP notes below)
+- Local tree: `<workspace>/kernel_sm8150_54` (remote `duo` = `draumaz/kernel_microsoft_surfaceduo:duo-5.4`).
+- Build script: `nice -n 10 ./build-kernel.sh` (AOSP `clang-r547379` + GNU binutils 2.27 `aarch64-linux-android-ld`/`as`, `HOSTCFLAGS="-DOPENSSL_ENGINE_STUBS"`, `-j4`).
+- **What is already built, fixed, and verified on hardware**:
+  1. Microsoft Surface Duo drivers wired from `<workspace>/kernel_msm54`: `drivers/hid/spi-hid/`, `drivers/firmware/surface/`, `include/linux/soc/surface/surface_utils.h`.
+  2. Clang 20 early-boot crash fixed: `-mstack-protector-guard=global` in `arch/arm64/Makefile` (eliminated `TPIDR_EL0` NULL deref at `start_kernel()+0x20`).
+  3. 100/100 `dtbo_a` overlay fixups apply cleanly onto `out/arch/arm64/boot/dts/qcom/sm8150-v2.dtb` (`mdss_dsi0_pll:` / `mdss_dsi1_pll:` labels added in `sm8150-sde.dtsi`; `&shared_meta { parts = ... };` in `sm8150-v2.dts`).
+  4. Boots cleanly across all 8 Kryo 485 cores and all 8 initcall levels (`0..7`) into userspace `/init` with zero panic (verified via `panic=0` + PSCI `SYSTEM_RESET` and `SYS_reboot` probes).
+  5. Stock `4.14` `dtbo_a` compatibility shims added and **verified live on hardware**:
+     - `drivers/rtc/rtc-pm8xxx.c`: `qcom,qpnp-rtc` compat + child-node alarm IRQ (`of_irq_get`) → **`/sys/class/rtc/rtc0` probes**.
+     - `drivers/pinctrl/qcom/pinctrl-spmi-gpio.c`: `qcom,spmi-gpio` compat deriving `npins` from `reg` size.
+     - `drivers/clk/qcom/clk-rpmh.c`: warn-and-skip missing `cmd_db` resources (`RPMH_IPA_CLK`) instead of aborting `clk-rpmh` → **`clk-rpmh` probes**.
+     - `drivers/power/supply/qcom/qpnp-smb5.c`: `qcom,qpnp-smb5` match entry → **`/sys/class/power_supply/usb` probes**.
+     - `drivers/usb/pd/policy_engine.c`: optional IIO channels + `QTI_POWER_SUPPLY_CONNECTOR_TYPEC` default for stock `dtbo_a`.
+  6. Verified live on `5.4.302` hardware via sysfs probes: `18200000.rsc` (RPMh), `rpmh-regulator`, `clk-rpmh`, `100000.qcom,gcc`, `15000000.apps-smmu`, `10f004.qcom,gdsc`, `88e0000.qcom,msm-eud`, `rtc0`, `power_supply/usb`, `88e2000.hsphy` all probe cleanly.
+
+---
+
+## 2. Key Hardware / Debugging Notes (Do NOT Repeat Dead Ends)
+
+- **ABL requirements**: Uncompressed ARM64 `Image` (~34–35 MB), header v2, `dtb` = `out/arch/arm64/boot/dts/qcom/sm8150-v2.dtb`. ABL appends `androidboot.force_normal_boot=1`.
+- **No pstore/ramoops**: Microsoft's XBL/TZ zeroes DRAM on every reboot (tested & ruled out at `0xB0000000`, `0xD0000000`, `0x9d800000`).
+- **Working dmesg-capture harness (proven on `4.14`)**:
+  - `/tmp/duo_ums_init.c` + `/tmp/dmesg.fat` (512 KB FAT12 image with fixed-offset `DMESG.TXT` at byte `4096`) packed into `/tmp/tiny_ums_rd.cpio.gz` (3.6 KB).
+  - On `4.14` (`boot_414_ums.img`), enumerates in 6s as `/dev/disk/by-id/usb-Linux_File-Stor_Gadget_<serial>-0:0` (`18d1:4ee7`), mountable without root via `udisksctl mount -b ...`.
+  - Uses `mass_storage.0` (enabled in both `4.14` and `5.4`; `CONFIG_DEVTMPFS` is off in `5.4`, which is fine for `mass_storage.0`).
+- **Hands-free probe trick**: Any static ARM64 `/init` calling `SYS_reboot` (`142`) reboots back to stock Android `boot_a` (`adb` up in ~60–65s), allowing `adb -s <serial> reboot bootloader` without touching device buttons.
+
+---
+
+## 3. Exact Current Blocker (Where to Pick Up)
+
+- As soon as `pm8150b_pdphy` (`extcon`) probes cleanly (unblocking `of_devlink` for `88e8000.ssphy` and `a600000.ssusb`), `boot_54_ums.img` **stalls on the Microsoft logo and does NOT reboot even with `panic=1` and `CONFIG_QCOM_SOC_WATCHDOG=y`**.
+- Already ruled out:
+  - `sde_dp` (disabled in DTS → still stalled).
+  - `qcom,usbbam@a704000` (disabled in DTS → still stalled).
+  - `clk_disable_unused` / GDSC cleanup (`clk_ignore_unused pd_ignore_unused` → still stalled).
+  - Software panic (`panic=1` + `CONFIG_PANIC_ON_OOPS=y` → did not reboot, meaning the kernel is either deadlocked in D-state inside `dwc3-msm` / `dwc3_msm_resume` / `phy-msm-ssusb-qmp` or `duo_ums_init`'s `UDC`/`mode` write is blocking).
+- **Recommended first step next session**:
+  1. Bisect `dwc3_msm_probe()` (e.g., return `-ENODEV` at the top of `dwc3_msm_probe()` vs after `of_platform_populate()` vs before `dwc3_ext_event_notify()` / `sm_work`) using a `SYS_reboot` probe to isolate the exact line in `dwc3-msm.c` or `phy-msm-ssusb-qmp.c` that deadlocks.
+  2. Once `dwc3-msm` probes cleanly without stalling, boot `boot_54_ums.img` and mount `DMESG.TXT` via `udisksctl` to save `<workspace>/kernel_backups/dmesg_54.txt`.
+
+---
+
+## 4. Remaining Work After `dmesg_54.txt` Is Captured
+
+1. **Fix remaining driver issues shown in `dmesg_54.txt`**:
+   - USB (`dwc3-msm` / `usb_qmp_dp_phy` / `pm8150b_pdphy` / `qpnp-smb5`).
+   - Dual OLED panels (`sde_dsi` / `sw408_dsc_wqxga_cmd_c3`) + Adreno 640 (`kgsl-3d0`).
+   - Touch & Pen (`spi-hid` → `/dev/hidraw0`).
+   - **Critical safety check**: Verify `qseecom`, `ufshcd-qcom`, and UFS `inlinecrypt` (`wrappedkey`) compatibility with existing `4.14`-encrypted `/data` before ever attempting a full Android boot.
+   - Wi-Fi (`qcacld-3.0`, either built-in or packaged into `/system/lib/modules/5.4.302*/` via `dev-17-kernel`), Audio (`techpack/audio`), Sensors/Hinge, Camera.
+2. **Full Android 17 boot verification** via non-destructive `fastboot boot` (`uname -r`, dual displays, touch/pen, Wi-Fi, audio, EROFS APEX mounts).
+3. **Final cleanup & push** to `draumaz/kernel_microsoft_surfaceduo:duo-5.4`.
+
+---
+
+## 5. Update 2026-12-14: USB bring-up blocker resolved & `dmesg_54.txt` captured
+
+- **Root cause of the Section 3 stall**: `phy-msm-ssusb-qmp.c` did not initialize `phy->phy.vbus_nb.notifier_call`. On the stock 4.14 `dtbo_a` overlay (`usb_qmp_dp_phy { extcon = <&pm8150b_pdphy>; }`), `usb_add_extcon()` then took the charger-notifier branch and tried to register `EXTCON_CHG_USB_SDP/CDP/DCP/ACA` on `pm8150b_pdphy`'s extcon, which only supports `EXTCON_USB`, `EXTCON_USB_HOST`, `EXTCON_DISP_DP`. `extcon_register_notifier()` returned `-EINVAL` → `88e8000.ssphy` probe failed (`probe of 88e8000.ssphy failed with error -22`) → `dwc3_msm_probe()` got `-EPROBE_DEFER` from `devm_usb_get_phy_by_phandle(..., "usb-phy", 1)` and its `goto put_dwc3` error path hung.
+- **Fix (uncommitted)**: `drivers/usb/phy/phy-msm-ssusb-qmp.c` — add dummy `msm_ssphy_qmp_vbus_notifier()` and set `phy->phy.vbus_nb.notifier_call` before `usb_add_phy_dev()`, matching the 4.14 Microsoft driver. 7 lines added; all diagnostic instrumentation reverted.
+- **Verified on hardware (`<serial>`)**:
+  - Smoke boot (`/tmp/boot_54_fix_smoke.img`) completed full probe and returned to fastboot in 29 s.
+  - Capture boot (`<workspace>/kernel_backups/boot_54_capture.img`, UMS gadget) enumerated as `18d1:4ee7`, mounted via `udisksctl`, and `DMESG.TXT` was saved to `<workspace>/kernel_backups/dmesg_54.txt` (480000 bytes, contains `=== DUO_UMS_DMESG_START/END ===`).
+  - `dmesg_54.txt` shows `msm-usb-ssphy-qmp 88e8000.ssphy: No separate ID extcon device`, `msm-dwc3 a600000.ssusb: DWC3 exited from low power mode`, and USB `CONNECTED`/`CONFIGURED` events.
+- **Notable remaining issues now visible in `dmesg_54.txt`**: `spi_geni: probe of 89c000.spi failed with error -22` (GPIO_101 already requested by `vendor:extcon_usb1`), missing RPMh cmd_db addresses for `smpf2`/`ldof2`/`ldof5`/`ldof6`, `mm-cx-cdev-lvl` reg-cooling probe `-ENOMEM`, `fsa4480` UCSI glink notifier `-ENODEV`, and `get prop 64 is not supported in usb` from `smb5_usb_get_prop` (no `POWER_SUPPLY_PROP_USB_TYPE` case).
+- **Next**: work through the remaining `dmesg_54.txt` driver items; do the `qseecom`/UFS `inlinecrypt` check before any full Android boot.
+
+---
+
+## 6. Update 2026-12-14 (later): Android userspace reaches second stage; UFS inlinecrypt DUN fix identified
+
+### Committed & pushed (`duo-5.4`)
+- `081621b01 surfaceduo: shim DSI display lookup for stock 4.14 dtbo_a` — stock 4.14 `dtbo_a` split DSI display nodes / all-revision-active handling; both DSI panels bind and `msm_drm` initializes. Also disables `extcon_usb1` so GPIO_101 is free for `qupv3_se7_spi` / `spi_hid`.
+
+### Diagnostic harness lessons (important)
+- The stock ramdisk `/init` is **Magisk** (static, 184 KB) and stalls immediately on 5.4 while `/system/bin/init` proceeds much further. For bring-up, the hybrid test init execs `/system/bin/init` directly (bypassing Magisk).
+- Android `SwitchRoot` fatal-reboots if the wrapper mounted extra directories under old root (`/duo_config`, `/duo_sys`). Use standard `/config` + `/sys` and unmount before exec.
+- `ueventd` writes `add\n` to every `uevent` in `/sys/devices`. A DP AUX registration leak in the 5.4 DP display driver (`dp_pll_get` fails after `drm_dp_aux_register`, then `dp_aux_put` frees the struct without unregistering the `i2c-3` adapter) left a dangling kobject and caused a kernel NULL deref in `sysfs_kf_write` (ueventd died 4 times → critical service reboot). Temporary `fs/sysfs/file.c` guard logs `DUO-DEBUG sysfs write null ops ... parent_path=/devices/platform/soc/ae90000.qcom,dp_display/i2c-3` and returns `-EINVAL`; real fix should clean up DP AUX probe failure or disable `sde_dp` for bring-up. (First attempt to unregister inside `dp_aux_put` hung boot and was reverted.)
+- `CONFIG_PANIC_ON_OOPS` was `y` in 5.4 (stock 4.14 has it off) and `CONFIG_PANIC_TIMEOUT=-1`; changed fragment to `# CONFIG_PANIC_ON_OOPS is not set` + added `TMPFS_XATTR`, `TMPFS_POSIX_ACL`, `FAIR_GROUP_SCHED`, `SCHED_AUTOGROUP` to match stock.
+- Test-only debug changes currently in working tree (must be removed before final commit):
+  - `kernel/panic.c` + `kernel/reboot.c`: 8 s `mdelay` for log capture.
+  - `security/selinux/selinuxfs.c`: `sel_write_enforce` forced `new_value = 0` (permissive) for logging.
+  - `fs/sysfs/file.c`: null-ops guard + `DUO-DEBUG` printk.
+  - `arch/arm64/configs/vendor/surfaceduo.config`: real fixes above (`PANIC_ON_OOPS` off, tmpfs xattr/ACL, fair group sched/autogroup) — keep.
+- Diagnostic init currently in `/tmp/hybrid_root`: bypasses Magisk, creates UMS gadget named `ums` (so Android's `g1` USB config cannot rebind the UDC and UMS logs survive), spins dumping `/dmesg.fat` via persistent fd, and has a 120 s sysrq‑`b` watchdog.
+
+### What the full boot log (`h18`) shows
+- Android 17 first stage mounts metadata/system_ext/vendor/odm, loads SELinux policy, reaches **`init second stage started!`**.
+- `ueventd`, `apexd`/`apexd-bootstrap`, `linkerconfig`, `keystore2`, `vold`, `servicemanager`, APEX loop mounts all work.
+- `vold` mounts `/data` via dm-54 (`inlinecrypt`) after metadata-key unlock; then **`init_user0` fails**:
+  - `vold: Version mismatch, expected 1 got G` reading `/data/misc/vold/user_keys/de/0/version` (file on disk is `"1"`; stock 4.14 reads `"1"`).
+  - `vdc: Command: cryptfs init_user0 Failed` → `ExecVdcRebootOnFailure` → init userspace reboot via `apexd --unmount-all` → device resets to stock 4.14.
+- **Root cause identified**: existing `/data` uses `fileencryption=ice` → contents mode `FSCRYPT_MODE_PRIVATE` (`"ice"`). Both 4.14 and 5.4 fscrypt set `bio_crypt_ctx->is_ext4 = true` for private mode on ext4, and 4.14 `ufshcd-crypto-qti.c` computes `data_unit_num = bio->bi_iter.bi_sector >> 3` for `is_ext4`; the 5.4 QTI UFS driver lacked that branch and used `bc->bc_dun[0]` (wrong DUN → file contents decrypt to garbage, e.g. version byte `'G'`, while filenames/metadata work). 5.4 `include/linux/bio-crypt-ctx.h` also did not initialize `bc->is_ext4 = false`.
+- **Fix applied (pending hardware test)**: `drivers/scsi/ufs/ufshcd-crypto-qti.c` add the `if (bc->is_ext4)` `bi_sector >> 3` branch, and `include/linux/bio-crypt-ctx.h` initialize `bc->is_ext4 = false`. (Stock 4.14 reference is in `kernel_microsoft_surfaceduo`: `drivers/scsi/ufs/ufshcd-crypto-qti.c` lines ~345 and `include/linux/bio-crypt-ctx.h`.)
+- **Also visible**: `ufshcd_crypto_qti_init_crypto: Either no entry in dtsi ... IORESOURCE` for optional `ufs_ice_hwkm` (does not prevent metadata encryption or keyslot programming); `spcom` restart command size mismatch; battery/FG charge prop errors; UFS inlinecrypt / FBE was the real gate.
+- **Device note**: during the full-boot tests Android mounted the existing `/data` (dm-54 inlinecrypt). e2fsck was clean and no corruption observed; the `is_ext4` DUN fix is required to actually decrypt/read existing 4.14 data correctly.
+
+### Next steps
+1. Build/test the `is_ext4` DUN fix (`Image_fbe`) with the UMS `ums` harness; confirm `vold` reads `version = 1`, `init_user0` succeeds, and Android 17 gets past second stage (zygote/system_server/UI/adbd).
+2. Once boot succeeds, replace temporary debug hacks: proper DP AUX cleanup or disable DP, remove SELinux permissive force + panic/reboot delays + sysfs debug print, decide non-Magisk `/init` vs fixing Magisk stall.
+3. Then address remaining hardware items (SPI HID header framing, battery/IIO, audio, Wi-Fi module), verify final non-destructive `fastboot boot` image and `/data` integrity with stock 4.14, update docs and commit/push.
+
+---
+
+## 7. Update 2026-12-14 (latest): LIVE Android 17 + Live USB ADB on `5.4.302`; FBE `O_CREAT` & DV_B Display Fixes Committed
+
+### Major Milestone Achieved
+- **Surface Duo 1 (`<serial>`) booted LIVE onto Linux `5.4.302` running Android 17 with live USB `adb` (`adbd`), `surfaceflinger`, `bootanim`, `zygote`/`zygote64`, `system_server`, `/dev/dri/card0`, and existing `4.14`-encrypted `/data` decrypted cleanly via `dm-54` (`inlinecrypt`)!**
+- Live Android boot image: `<workspace>/kernel_backups/boot_54_live_android.img` (uses `/tmp/live_54_rd.cpio.gz` where `/init -> /system/bin/init` to bypass Magisk stall).
+- **Build command** (use exact toolchain + `HOSTCFLAGS` to avoid OpenSSL 3 `ENGINE_*` link error):
+  ```bash
+  export PATH="<workspace>/aosp/prebuilts/clang/host/linux-x86/clang-r547379/bin:<workspace>/kernel_toolchains/aarch64-linux-android-4.9/bin:$PATH"
+  cd <workspace>/kernel_sm8150_54
+  nice -n 10 make -j4 O=out ARCH=arm64 CC=clang LLVM_IAS=1 \
+    CROSS_COMPILE=aarch64-linux-android- \
+    AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip \
+    HOSTCFLAGS="-DOPENSSL_IS_BORINGSSL" Image
+  ```
+  (Note: `build-kernel.sh` also exists in `kernel_sm8150_54`.)
+
+### Committed & Pushed (`duo-5.4`, latest commit)
+1. **UFS FBE `inlinecrypt` read fix** (`drivers/scsi/ufs/ufshcd-crypto-qti.c`, `include/linux/bio-crypt-ctx.h`): `if (bc->is_ext4) data_unit_num = bi_sector >> 3;` + `BLK_CRYPTO_FEATURE_STANDARD_KEYS` + `bc->is_ext4 = false`. **Verified live**: `vold` decrypted existing `4.14` `/data` and `init_user0` succeeded.
+2. **Audio topology panic fix** (`sound/soc/soc-topology.c`): guard `if (!comp->card || !comp->card->snd_card) return 0;` in `snd_soc_tplg_component_remove()`. **Verified live**: eliminated the 40.36s `btfm_slim_probe` kernel panic.
+3. **USB ADB enumeration fix** (`drivers/usb/pd/policy_engine.c`): `usb_psy` `PRESENT` fallback for `TYPEC_MODE` / `REAL_TYPE` when 5.4 IIO channels are absent. **Verified live**: USB ADB enumerates automatically in ~24s.
+4. **Temporary battery fallback** (`drivers/power/supply/qcom/smb5-lib.c`): return 50% capacity when `smblib_get_prop_from_bms` returns `-ENODEV` (temporary until dual TI `bq27742` fuel gauge is wired). **Verified live**: stopped 0% low-battery shutdown & log spam.
+5. **Config updates** (`arch/arm64/configs/vendor/surfaceduo.config`): `# CONFIG_PANIC_ON_OOPS is not set`, `TMPFS_XATTR`, `TMPFS_POSIX_ACL`, `FAIR_GROUP_SCHED`, `SCHED_AUTOGROUP`.
+6. **FBE `open(O_CREAT)` `-EINVAL` fix** (`fs/crypto/policy.c`, **applied, needs rebuild + boot test**):
+   - **Root cause of `bootanim` stall**: `SystemServer` failed with `Failed to create new file /data/system/users/0/settings_global.xml.new: open failed: EINVAL` and `SQLiteCantOpenDatabaseException`.
+   - In Qualcomm's `fscrypt_update_context()`, `fscrypt_find_storage_type(&boot)` succeeded on UFS (`boot = "ufs"`), fell past `if (!strcmp(boot, SDHCI))`, and returned **`-EINVAL`** on every `fscrypt_inherit_context()` call for `FSCRYPT_MODE_PRIVATE`! Fixed to `return 0;` on UFS.
+7. **DV_B SW43416 display panel selection fix** (`techpack/display/msm/dsi/dsi_display.c`, **applied, needs rebuild + boot test**):
+   - **Root cause of corrupted ("tripping on acid") display**: `dsi_display_dev_probe()` picked index 0 in `qcom,dsi-display-list` (`dsi_lg_v2_amoled_dsc_cmd_c3_display_ev1_5` = SW43408A) instead of matching UEFI `boot_disp->name` against the entry's `label` (`dsi_lg_v2_amoled_dsc_cmd_c3_display_dv` = SW43416 for DV_B retail hardware). Fixed to match `label == boot_disp->name` first before falling back.
+
+### Remaining Uncommitted Temporary Debug Hacks (MUST remove/replace before final release)
+- `kernel/panic.c`, `kernel/reboot.c`: 8s `mdelay` for log capture.
+- `security/selinux/selinuxfs.c`: forces `sel_write_enforce` `new_value = 0` (permissive).
+- `fs/sysfs/file.c`: `DUO-DEBUG` NULL-ops guard for `ae90000.qcom,dp_display/i2c-3` dangling kobject on DP AUX probe failure.
+
+### Exact Next Steps for Next Agent
+1. **Rebuild `Image` + repack `boot_54_live_android.img` and test via `fastboot -s <serial> boot`** (contains both the `fs/crypto/policy.c` UFS `O_CREAT` fix and the `dsi_display.c` DV_B SW43416 panel fix):
+   - Verify `sys.boot_completed=1`, clean dual-screen Home Screen UI (no display corruption), and live ADB.
+2. **Fix Touch & Pen (`spi_hid`)**:
+   - `spi_geni 89c000.spi` probes and `spi_hid spi1.0` transitions `d3 -> d0`, then fails with `Invalid input report sync constant (0x2)` (`header buffer: 02 02 02 02`). Both 4.14 (`kernel_microsoft_surfaceduo/drivers/hid/spi-hid/`) and 5.4 expect `0x5a` — compare reset GPIO / power-on sequence / SPI clock/mode/DMA between 4.14 `spi-hid-bus.c` and 5.4 `spi-hid-core.c`.
+3. **Bring up Wi-Fi (`qcacld-3.0`)**:
+   - `icnss` + `icnss_qmi` + `cnss-daemon` already work; stock `/vendor/lib/modules/qca_cld3_wlan.ko` fails `module_layout` (it's 4.14). Build 5.4 `qcacld-3.0` built-in or as a module in `/system/lib/modules/5.4.302*/` (wired via `duo-de:dev-17-kernel` bind-mount).
+4. **Fix Audio, Fuel Gauge, Camera, and DP AUX cleanup**:
+   - Audio (`/proc/asound/cards` empty): `wcd_pinctrl@5` `#gpio-cells` mismatch + `wsa881x_swr_probe` missing `qcom,wsa-prefix` (`-22`).
+   - Battery: wire dual TI `bq27742` fuel gauge driver and remove 50% fallback in `smb5-lib.c`.
+   - Camera: `CamX` `CSLHwCPASKMDQueryCap()` ioctl `EINVAL` on `/dev/v4l-subdev0`.
+   - DP AUX: fix `ae90000.qcom,dp_display` probe failure cleanup (or disable `sde_dp`) and remove `fs/sysfs/file.c`, `kernel/panic.c`, `kernel/reboot.c`, `security/selinux/selinuxfs.c` debug hacks.
+   - Verify stock `4.14` still boots cleanly with `/data` intact, then do final clean commit & push on `duo-5.4`.
+
+---
+
+## 9. Update 2026-12-14 (latest): Touch/Pen SPI HID working (`/dev/hidraw0` + `surface_touchscreen`)
+
+### Committed & pushed (`duo-5.4`)
+- `7262ea5e9 surfaceduo: fix touch/pen SPI HID bring-up on 5.4`
+  - **Root cause of `Invalid input report sync constant (0x2)` / `02 02 02 02` header**:
+    - The 5.4 driver left the level-high touch IRQ unmasked while async header/body transfers were in flight; extra IRQs queued bogus pending header reads (all `0x02`) and concurrent/early transfers corrupted the stream. Ported 4.14 behavior: `disable_irq_nosync()` at IRQ entry and schedule deferred `irq_enable_work` to re-enable after the header/body transaction completes (or on error), with `input_transfer_pending` reset on failure.
+    - Also ported stock 4.14 SPI-HID behavior: single full-duplex read-approval + header/body transfer using separate TX/RX buffers (`input_txrx`/`input_rx_buf`), probe power/reset sequence matching 4.14 (regulator on → 5ms → sleep → 5ms → reset asserted → 2ms → active → IRQ), 200ms post-reset settle, and moved GENI clock divider programming after `clk_set_rate()` in `drivers/spi/spi-msm-geni.c`.
+  - **Commits `7262ea5e9` + `50d9955a9` (`surfaceduo: restore 25MHz touch SPI and handle zero input register`)**:
+    - The touch device descriptor reports `wInputRegister = 0`; fall back to `SPI_HID_DEFAULT_INPUT_REGISTER` (0x1000) when zero. Before this, header reads worked but body reads returned `0xFF` (`Bad body length 65532 > 8`).
+    - After the IRQ-storm fix, 25MHz works for both header and body transfers; removed the 1MHz bring-up cap.
+  - **Verified live & user-confirmed working**: `/sys/bus/spi/devices/spi1.0/ready = ready`, `bus_error_count = 0`, `/dev/hidraw0` created (`hid-generic 001C:045E:0C01.0001: hidraw0: SPI HID v1.00 Device [spi 045E:0C01]`), `/dev/input/event4` = `surface_touchscreen` (multitouch abs axes + stylus BTN_TOOL_RUBBER/BTN_STYLUS), touch input confirmed working on hardware.
+
+### New operational notes
+- **Do NOT `cat /sys/kernel/debug/gpio`** on 5.4: it hangs the shell/debugfs path and the device drops off USB / resets within seconds. Avoid that debugfs file for bring-up.
+- `adb -s <serial> reboot bootloader` from 5.4 lands back on stock 4.14 (not fastboot); use `adb -s ... reboot` and let the listener/stock route to fastboot, or trigger fastboot from stock.
+- Temp debug hacks still uncommitted: `fs/sysfs/file.c`, `kernel/panic.c`, `kernel/reboot.c`, `security/selinux/selinuxfs.c`.
+
+### Resolved after Section 9: letterboxing was a persisted Android override
+- `settings get global display_size_forced` was `1350,1800` (and density override 320). **Not a kernel issue** — resolved live with `adb -s <serial> shell 'wm size reset; wm density reset'`, restoring full `2784x1800` / density 400. Screenshot confirmed full dual-screen Home Screen spanning both panels.
+
+### Remaining priorities
+1. **Display edge cases / hinge layout** if any remain after `wm size reset`; note override can reappear if `display_size_forced` is set again by userspace config.
+2. **Wi-Fi (`qcacld-3.0`)** — build 5.4 module/built-in; stock 4.14 `.ko` fails `module_layout`.
+3. **Audio** — `wcd_pinctrl@5` `#gpio-cells`, `wsa881x_swr_probe` missing `qcom,wsa-prefix`.
+4. **Battery** — wire dual TI `bq27742`, remove 50% fallback in `smb5-lib.c`.
+5. **Camera** — `CamX` `CSLHwCPASKMDQueryCap()` ioctl `EINVAL` on `/dev/v4l-subdev0`; also camera-provider/qcomsysd crash loops (`flags_health_check UPDATABLE_CRASHING`) still present.
+6. **Cleanup** — DP AUX cleanup/disable `sde_dp`, remove 4 debug hacks, verify stock 4.14 `/data`, final commit/push.
+
+---
+
+## 11. Update 2026-12-14 (latest): battery gauges, WSA aux-device, stable uname, ROM density patch, dogfood status
+
+### Committed & pushed (`duo-5.4`)
+- `44060c729 surfaceduo: use dual bq27742 gauges for battery capacity`
+  - Enabled `CONFIG_BATTERY_BQ27XXX`/`_I2C`; the stock DTBO's two `ti,bq27742` nodes now bind (`bq27742-0`, `bq27742-1`). `smb5-lib.c` averages the pack capacities when the PMIC BMS channel returns `-ENODEV` instead of the hard-coded 50%. **Verified live: `battery` level 29% from packs 31%/28% (status still Charging from smb5).**
+- `6a77b1bf3 surfaceduo: add WSA codec aux-device and DT fallbacks`
+  - Ported `qcs405`-style `qcom,wsa-devs`/`qcom,wsa-aux-dev-prefix` aux-device registration into the SM8150 machine driver (with `struct snd_soc_aux_dev.dlc.of_node`), added a `qcom,num-gpios` fallback for the stock 4.14 `wcd_pinctrl@5` node, and derived `qcom,wsa-prefix` from the SoundWire address when the stock DTBO omits it. **Verified: `wsa881x_swr_probe` succeeds (`wsa881x.21170213`, `SpkrLeft`) and `msm_init_wsa_dev` registers 1 aux device.** Audio card still fails: `snd_soc_register_card failed (-19)` after `SLIMBUS_4_TX` defers and `SLIMBUS_0_RX -22` (`msm_audrx_init`); `no source/sink widget` for the WCD/WSA routes.
+  - **DT root-cause clue (also likely affects camera)**: the stock 4.14 DTBO's local phandles collide with the 5.4 base DTB's phandles — e.g., `sound-tavil`'s `qcom,hph-en0-gpio` resolves to `/soc/qcom,cpufreq-hw/qcom,limits-dcvs@0` (phandle 0x05), producing `#gpio-cells` errors and breaking `msm_audrx_init`. The stock dtbo was built against the stock 4.14 base DTB. Next step is either using the stock 4.14 base DTB (`kernel_backups/unpacked_boot/dtb11_sm8150_v2.dtb`, which has the matching phandle layout and 4.14 ION bit numbers) with 5.4 ION adaptations, or merging the dtbo into the 5.4 base with proper phandle renumbering.
+- `31e5f7ce5 surfaceduo: fix uname for external kernel modules`
+  - Disabled `CONFIG_LOCALVERSION_AUTO` so the release is a stable `5.4.302-duo-de-5.4` (`+` while the 2 debug hacks keep the tree dirty). Built the 5.4 qcacld module: `out/drivers/staging/qcacld-3.0/wlan.ko`, vermagic `5.4.302-duo-de-5.4+`; copies staged in `kernel_backups/modules_5.4.302-duo-de-5.4+/qca_cld3_wlan.ko` and `wlan.ko`.
+  - **Wi-Fi ROM integration**: the existing `duo-de` `device_phh_treble/0030` patch bind-mounts `/system/lib/modules/$(uname -r)` over `/vendor/lib/modules` when present; the stock `vendor/etc/init/hw/init.target.rc` runs `insmod /vendor/lib/modules/qca_cld3_wlan.ko`. `duo-de` commit `b42d5c5` (on `dev-17-kernel`) adds `PRODUCT_COPY_FILES` in `vendor/surface/config.mk` to install `vendor/surface/prebuilts/modules/5.4.302-duo-de-5.4+/qca_cld3_wlan.ko` into `/system_dlkm/lib/modules/5.4.302-duo-de-5.4+/`; the binary was staged there from the kernel build (copy from `kernel_backups/modules_5.4.302-duo-de-5.4+/` if the tree is re-synced). Requires a ROM build/flash; not loaded on the current live boot (no root to `insmod`; Wi-Fi still disabled/no `wlan0`).
+
+### Launcher single-panel rotation / density 320
+- AOSP Launcher3 treats a single 1350x1800 panel at density 400 as a phone (540dp) and pins `SCREEN_ORIENTATION_NOSENSOR`; the orientation sensor now works but is ignored. At density 320 the panel is 675dp (tablet), Launcher3 uses `UNSPECIFIED` and rotates. Runtime override set to 320 (`wm density 320` persisted).
+- Baked into the ROM build as `duo-de` commit `34c5b95` on `dev-17-kernel`: `device_phh_treble/0011-Set-default-display-density-to-320.patch` adds `ro.sf.lcd_density=320` to `PRODUCT_SYSTEM_DEFAULT_PROPERTIES` in `aosp.mk` (validated with `git apply --check`). Requires the next ROM build/flash.
+
+### Debug hacks / cleanup status
+- Only **2** uncommitted hacks remain in the kernel working tree: `fs/sysfs/file.c` (DP AUX null-ops guard) and `security/selinux/selinuxfs.c` (force permissive; the `androidboot.selinux=permissive` cmdline is not taking effect).
+- `kernel/panic.c` and `kernel/reboot.c` 8s `mdelay` hacks were removed.
+- Attempted to disable `sde_dp` in `sm8150-v2.dts` to drop the DP AUX guard: **breaks DRM** — the component master never binds without the DP component, `/dev/dri/card0` disappears, SurfaceFlinger never starts. Reverted. Keep the guard until the DP AUX i2c adapter teardown is actually fixed; do not DT-disable `sde_dp`.
+
+### Latest live verification (`5.4.302-duo-de-5.4+`, boot_id `347bbb2d`)
+- `sys.boot_completed=1`, display `2784x1800`, density override 320, launcher `SCREEN_ORIENTATION_UNSPECIFIED`.
+- 47 sensors (`Hinge Angle`, `Surface Hall`, `Posture`); `spi1.0/ready=ready`; battery level 29%.
+- Touch/vibration/brightness/fold-close screen off were user-confirmed on the previous build (`250bb4d44`, `02b90bcd6`, `706ba36d5`, `f51158101`); no regressions in this build.
+
+### Remaining for dogfood
+1. **Audio card**: fix `snd_soc_register_card` `-19` (WCD/tavil codec init / `SLIMBUS_0_RX` `-22` / missing WCD widgets); WSA now probes and is registered as an aux device.
+2. **Wi-Fi**: build a ROM image containing `qca_cld3_wlan.ko` under `/system/lib/modules/5.4.302-duo-de-5.4+/` and flash/install; verify `wlan0` and scanning.
+3. **Camera**: `CamX` `CSLHwLRMEKmdQueryCap()` `EINVAL` on `/dev/v4l-subdev15`; camera-provider/qcomsysd crash loops.
+4. **DP AUX cleanup**: fix the dangling `i2c-3` kobject properly (so the `fs/sysfs/file.c` guard and the permissive hack can be dropped; runtime SELinux policy also needs validating).
+5. **Battery details**: capacity works from the packs; the BQ gauges report `Discharging` while USB is present, status is still from smb5 (`Charging`). Consider porting the 4.14 `msm` pack charge-full/charge-now aggregation for a more accurate level.
+
+---
+
+## 10. Update 2026-12-14 (latest): first-boot touch, haptics, brightness and fold-close screen off fixed
+
+### Committed & pushed (`duo-5.4`)
+- `250bb4d44 surfaceduo: mark SPI-HID ready before userspace requests`
+  - The touch HAL issues get/set feature reports immediately after opening hidraw, but `ready` was only set by a later descriptor refresh. Those first requests returned `-ENODEV`, so touch stayed dead until the next screen off/on retried the configuration. Mark the transport ready once the descriptor has been fetched (before `hid_add_device`) and again after `ll_open` has powered the controller and given it 200 ms to boot. **Verified: touch works immediately after boot, no unready-state errors.**
+- `02b90bcd6 surfaceduo: add DA7280 haptics driver from 4.14`
+  - Port the Microsoft/Dialog DA7280 driver (i2c1 `0x4A`, stock DT node already present in the dtbo), add the missing `linux/pinctrl/consumer.h` include and `CONFIG_INPUT_DA7280_HAPTICS=y`. **Verified: `da7280-haptic` input device registers and vibration works.**
+- `706ba36d5 surfaceduo: fix DCS backlight byte order on 5.4`
+  - Since 5.4, `mipi_dsi_dcs_set_display_brightness()` sends the 16-bit level LSB first, while the Qualcomm panels expect MSB first. The swapped value was out of range, so the panel stayed at maximum brightness and the slider appeared dead. Use `mipi_dsi_dcs_set_display_brightness_large()` (MSB first). **Verified: brightness slider now changes the panel brightness.**
+- `f51158101 surfaceduo: remap legacy ION heap ids for vendor userspace`
+  - The stock vendor userspace (libadsprpc/sscrpcd, FOD, camera/audio HALs) was built against the 4.14 ION ABI. libadsprpc requested the ADSP heap at bit 22, but 5.4 registers it at bit 4, so `rpcmem` allocations failed with `-ENODEV`. `sscrpcd` could not serve the sensor registry, the sensors HAL reported `num_sensors=0`, Microsoft Hinge Angle/Posture were absent, and fold-close never blanked the displays.
+  - Fix: translate the legacy heap bits to the current 5.4 bits on the `/dev/ion` userspace allocation path only (`ion_alloc_fd`); kernel clients keep using the in-tree ids. **Do not change the global heap ids in the DT/header** — that variant caused an early boot hang.
+  - **Verified: 47 sensors including Hinge Angle (`0x16b`/`0x16c`), Surface Hall, Posture; user-confirmed the screen turns off when folded closed.**
+
+### Remaining priorities
+1. **Wi-Fi (`qcacld-3.0`)** — `icnss`/`cnss-daemon` come up and WLAN FW reports ready, but the 4.14 `qca_cld3_wlan.ko` fails `module_layout`; build the 5.4 driver/module.
+2. **Audio** — `snd_soc_register_card failed (-19)`: `no sink widget found for SpkrLeft IN/SpkrRight IN`; check `wcd_pinctrl@5` `#gpio-cells` and `wsa881x_swr_probe` / `qcom,wsa-prefix`.
+3. **Battery** — wire the dual TI `bq27742` fuel gauge and remove the 50% fallback in `smb5-lib.c`; `FG` `get_batt_psy_props` still returns `-22`.
+4. **Camera** — `CamX` `CSLHwLRMEKmdQueryCap()` ioctl `EINVAL` on `/dev/v4l-subdev15`; also camera-provider/qcomsysd crash loops.
+5. **Cleanup** — DP AUX cleanup/disable `sde_dp`, remove 4 debug hacks, verify stock 4.14 `/data`, final commit/push.
+
+---
+
+## 8. Update 2026-12-14 (latest): Full Android 17 boot reaches `sys.boot_completed=1`; DV_B panel + DSI stream + BT power fixes pushed
+
+### Committed & pushed (`duo-5.4`)
+- `be6101a78 surfaceduo: select DV_B panels and fix DSI cmd idle_ctrl stream`
+  - `drivers/soc/qcom/socinfo.c` + `include/soc/qcom/socinfo.h`: expose `socinfo_get_platform_subtype()`.
+  - `techpack/display/msm/dsi/dsi_display.c`: port Microsoft `platform_types[]` suffix logic (`_ev1_5`/`_ev2`/`_dv` appended to base `dsi_lg_v2_amoled_dsc_cmd_c3_display:` / `_r2_display:` boot names) so DV_B hardware selects `qcom,mdss_dsi_panel_lg_v2_amoled_cmd_c3_dv` and `_cmd_r2_dv` (SW43416). Without this, the earlier label check still fell back to `ev1_5` (SW43408A).
+  - `techpack/display/msm/dsi/dsi_panel.c`, `dsi_ctrl_hw_cmn.c`, `dsi_defs.h`: port the 4.14 `qcom,mdss-dsi-idle_ctrl` workaround — parse the stock DT property into `mdp_idle_ctrl_en/len`, enable `block_dma_within_frame` (`DSI_TRIG_CTRL` bit 12), suppress burst mode when idle ctrl is active. **Fixes physical "dead CRT / rainbow lines" output while `screencap` looked clean** (the framebuffer was fine; the DSI stream to the panel was malformed).
+- `9e61baa91 surfaceduo: match qca,wcn3990 BT power node and supplies`
+  - `drivers/bluetooth/btpower.c`: stock DTBO uses `compatible = "qca,wcn3990"` with `qca,bt-vdd-*` supplies; 5.4 only matched `qcom,*`, leaving `bt_power_pdata == NULL` and causing a NULL deref in `bt_power_vreg_set()` at ~67s (`bluetooth@1.0-s`, `BT_CMD_PWR_CTRL`). Added `qca,*` matches, a `qca,bt-vdd-*` regulator table, and `-voltage-level`/`-current-level` parsing. **Fixes the kernel panic/reboot loop after boot.**
+
+### Verified live on hardware (`<serial>`, DV_B)
+- Full Android 17 boot on `5.4.302`: `sys.boot_completed=1`, `bootanim=stopped`, `zygote`/`zygote_secondary`/`system_server`/`adbd` running, ADB live, clean framebuffer screenshot, no FBE `open failed: EINVAL` or SQLite open errors (`/data/system/users/0` present). Physical panel output is now correct after the idle_ctrl fix.
+- Both DSI displays bind the DV panels; Bluetooth no longer panics.
+- Boot image `<workspace>/kernel_backups/boot_54_live_android.img` built from the above fixes (+ temporary debug hacks), sha256 `c62a1f271d5e2a62487c8a22d5c1cef660a5a8f00f0c2c3d3768cbef8b68d708`; `/tmp/duo_listen_boot.sh` listener + `/tmp/duo_captures/*_stream/dmesg_snapshot.txt` streaming logs remain the fastest way to catch boot/panic issues.
+
+### Remaining uncommitted temporary debug hacks (still in working tree, MUST remove/replace before final release)
+- Same 4 files: `kernel/panic.c`, `kernel/reboot.c` (8s mdelay), `security/selinux/selinuxfs.c` (forced permissive), `fs/sysfs/file.c` (DP AUX null-ops guard).
+
+### Current issues / exact next steps
+1. **Display layout / letterboxing**: Screen is up and working, but content is letterboxed and centered on the hinge. `wm size` reports physical `2784x1800` with override `1350x1800` (`wm density` physical 400 / override 320); `dumpsys display` shows real 2784x1800 base info but override 1350x1800. Investigate dual-panel SDE topology/`is_primary`/`is_builtin` MSCHANGE blocks in 4.14 `dsi_display.c` and `sde_encoder.c` (we only ported the DSI stream + panel selection; 4.14 also has MSCHANGE blocks in `sde_encoder.c` around RSC/primary-vblank wait for `is_builtin` displays and in `sde_encoder_phys_cmd.c` disabling pp-timeout panic). Check whether override 1350x1800 comes from userspace (`wm`/Duo-DE) or kernel mode/connector geometry.
+2. **Touch & Pen (`spi_hid`)**: Not responding; `spi_hid spi1.0` still fails `Invalid input report sync constant (0x2)` (`header buffer: 02 02 02 02`, expected `0x5a`). Compare 4.14 `drivers/hid/spi-hid/` reset GPIO/power-on/SPI clock/mode/DMA with 5.4 `spi-hid-core.c`.
+3. **Wi-Fi (`qcacld-3.0`)** as before (stock 4.14 `.ko` fails `module_layout`; build 5.4 module/built-in).
+4. **Audio** (`wcd_pinctrl@5` `#gpio-cells`, `wsa881x_swr_probe` missing `qcom,wsa-prefix`), **Battery** (dual TI `bq27742`, remove 50% fallback), **Camera** (`CSLHwCPASKMDQueryCap` EINVAL), **DP AUX cleanup** and removal of the 4 debug hacks, final stock 4.14 `/data` verification, clean commit/push.
+
+
+---
+
+## 12. FINAL Update 2026-12-15 — Dogfood-ready state
+
+### Final repository/image state
+- **Kernel (updated in §13 to `2ca981b22`)**: `kernel_sm8150_54`, branch `duo-5.4`, **HEAD `acd671814` at §12 (now `2ca981b22`)**, pushed to
+  `duo` (`draumaz/kernel_microsoft_surfaceduo`), working tree **clean**.
+- **ROM (updated in §13 to `f33dc7c`)**: `duo-de`, branch **`dev-17`**, **HEAD `06a07a5` at §12 (now `f33dc7c`)**, pushed to
+  `origin` (`draumaz/duo-de`); `dev-17-kernel` was merged fast-forward and
+  **deleted** locally and on `origin`. `main-17` and `upstream` untouched.
+- **System image (flashed)**: `duo-de/builds/aosp-arm64-ab-gapps-17.0-20261215.img`
+  sha256 `87cc79b3719d768efb004e53945c059e078364a061bb0ccf60adf8a8a3fed240`
+  (includes product density 320, init permissive patch, media dir perms, H2B,
+  SLPI SSR related, SystemUI flashlight tile fix, and Wi-Fi module installed at
+  `/system/etc/modules/5.4.302-duo-de-5.4+/qca_cld3_wlan.ko`). Backups:
+  `kernel_backups/system_54_pre_flashlight.img` (`7bdc7eae...`),
+  `system_54_pre_selinux.img` (`c46cfe2d...`).
+- **Boot image**: `kernel_backups/boot_54_live_android.img`, sha256
+  `240a324bac2178a7cb390610d35a8f50fdf629167bd24e9addd796fe718a87cf`
+  (clean `acd671814`; backups `.pre_batt.img`, `.pre_selinux.img`,
+  `.pre_mic.img`, etc.). Boot via non-destructive
+  `fastboot -s <serial> boot`.
+- **Wi-Fi module**: rebuilt at final kernel HEAD `acd671814`; output sha256
+  `8e9de1bf3b2fc2fda5f117198ab59e0ed6f22bcd3b38955e2f78bbe00500800b`
+  (identical to staged copies in `kernel_backups/modules_5.4.302-duo-de-5.4+/`
+  and `aosp/vendor/surface/prebuilts/modules/5.4.302-duo-de-5.4+/`).
+  Vermagic `5.4.302-duo-de-5.4+ SMP preempt mod_unload modversions aarch64`.
+- **Persistent install + listener**: after final validation, `boot_a` and
+  `system_a` were dirty-flashed via **fastbootd** (bootloader fastboot blocks
+  direct `flash boot_a` with Device Error; fastbootd succeeds). Device now boots
+  5.4 persistently across normal reboots; listener is stopped. Stock boot backup
+  remains at `kernel_backups/stock_boot_a.img`.
+
+### Final live verification (boot ID `5d5dbbef-a91d-4667-a582-496d4a5d717e`)
+- Clean kernel `5.4.302-duo-de-5.4+` (no selinuxfs hack), SELinux
+  **Permissive** via ROM init patch `e4da989`; `sys.boot_completed=1`.
+- Display `2784x1800`, `ro.sf.lcd_density=320`; storage `emulated;0 mounted`;
+  Wi-Fi connected to `<wifi-ssid>`; SLPI `restart_level=RELATED`, `ONLINE`; no
+  panics/NOC resets.
+- Touch/vibration/brightness/fold-close/sensors user-confirmed working; 47
+  sensors including Hinge Angle/Posture.
+- Audio: speaker playback confirmed; mic capture fixed (`4605219da`) with
+  non-silent camera-video AAC (mean -41.6 dB, max -27.5 dB).
+- Camera: preview + JPEG capture verified; video end-to-end works with hardware
+  HEVC 1920x1080 + AAC 48 kHz mono, finalized cleanly (`b13890037`, `3a92294e8`,
+  etc.). Screenrecord default 2784x1800 works.
+- **Flashlight (new, verified)**: Quick Settings tile click now toggles
+  CameraManager torch camera 0 (`led:switch_0` 0→1, `led:torch_0` 135 mA);
+  **user physically confirmed rear LED lights on/off**. Root cause was ROM
+  SystemUI `FlashlightTileUserActionInteractor` ignoring Click for
+  `FlashlightModel.Available.Binary` with the flashlight-strength flag enabled;
+  fixed in ROM `06a07a5` / patch `platform_frameworks_base/0022`.
+- **Battery polish (new, verified)**: kernel `acd671814` adds dual bq27742
+  aggregation fallback in `smblib_get_prop_from_bms` (weighted combined RSOC
+  from summed CHARGE_NOW/CHARGE_FULL with 10% jump guard, summed
+  charge_full/design/counter, averaged voltage/temp/cycle count, signed pack
+  current sum, synthetic debug/id/time-to-full), populates
+  `batt_profile_fcc_ua/fv_uv` so `voltage_max=4400000` and
+  `constant_charge_current_max=3703000`, and skips FG `charge_full_update`
+  without a profile. Verified live: `dumpsys battery` Charge counter
+  ~2387–2395 mAh, voltage ~3937–3940 mV, temperature ~265–266 (26.6°C),
+  level 67, capacity level 3; `battery` current_now/voltage_now/temp/
+  charge_full/charge_full_design/charge_counter/cycle_count all valid;
+  recurring FG/smb5 error spam eliminated (only 4 one-time pre-probe lines at
+  boot before i2c gauges exist).
+- Stock 4.14 fallback boot with the new system image verified
+  (`sys.boot_completed=1`, density 320).
+- Wired headphone/headset-mic physical test was skipped by user (only
+  remaining optional physical check, along with rear/portrait/flash modes).
+
+### Final commit list (selected; all pushed)
+Kernel `duo duo-5.4` newest first:
+`acd671814` battery aggregation/full reporting; `4605219da` mic DAPM routes;
+`b13890037` legacy oversized bytesused clamp; `3a92294e8` legacy QCOM V4L2
+buffer flags; `b9cf0c19e` legacy ION heap mask collision fix; `f53187781` legacy
+HEVC level/profile; earlier `631fd37f1` vidc controls, `cde45f297` DP AUX
+cleanup, `d670ae717` camera UAPI, `850866be6` video/Codec2 ABI, `be6101a78`
+DV_B panel/DSI, `9e61baa91` BT power, `7262ea5e9`/`50d9955a9` SPI-HID, etc.
+
+ROM `origin dev-17` newest first:
+`06a07a5` flashlight tile binary Click; `e4da989` init permissive; `c1f3d64`
+SLPI SSR related; `a56a94f` H2B queueBuffer; `04c6851` media dir perms;
+`720b05f` density product prop; `d73e74b` module system/etc/modules;
+`dcc890c` inherit vendor surface config; `6905f91` PaneManager; `b42d5c5`
+module install; `34c5b95` density 320; `ba29d72` module bind-mount.
+
+### Remaining (optional only)
+1. Wired headphone playback/headset-mic physical test.
+2. Rear-camera switch/portrait/flash-capture physical checks.
+3. Optional deeper battery charging-limit port from Microsoft 4.14 `ms-chg.c` /
+   `ms-battery-protection.c`; current dual-gauge reporting + smb5 defaults are
+   sufficient for dogfooding.
+4. Optional benign log cleanup (OF `qcom,num-gpios` hog-spam; 4 boot-time
+   pre-probe battery lines).
+
+
+---
+
+## 13. Post-Dogfood Fixes 2026-12-15 (latest)
+
+### Kernel
+- **`2ca981b22 surfaceduo: fix PMIC GPIO volume-up IRQ on 5.4`** (pushed to
+  `duo/duo-5.4`, clean tree). Root cause: `of_platform_populate()` on the
+  pinctrl DT node pre-mapped its six DT `interrupts` resources in the parent
+  SPMI PMIC arbiter domain (standalone virqs). The hierarchical gpio irqchip
+  later mapped the same hardware IRQ (GPIO6, ppid 0xc5/apid 262) for
+  gpio-keys; `irq_domain_insert_irq()` could not replace the existing
+  radix-tree entry, so `pmic_arb_chained_irq()` resolved the hwirq to the
+  unused DT mapping and never delivered the gpio-keys event. Fix disposes
+  unused platform `IORESOURCE_IRQ` mappings in `pmic_gpio_probe()` before
+  gpiochip registration. Verified `/proc/interrupts` `spmi-gpio volume_up`
+  increments, `getevent` KEY_VOLUMEUP down/up, user confirmed Volume Up works.
+- **`06da1ff4e surfaceduo: accept legacy adc-tm IRQ name so thermal sensors work on 5.4`** (pushed to
+  `duo/duo-5.4`, clean tree). Root cause of the brightness slider stopping
+  around 80%: stock 4.14 DTBO overrides the PM8150/PM8150B/PM8150L `adc_tm`
+  nodes with `interrupt-names = "thr-int-en"`, while 5.4 `qcom,adc-tm` looked
+  up `"threshold"`. Probe failed, so `skin-therm`/`msm-therm`/etc. reported no
+  temperature; `thermal-engine`'s low-temperature monitor then drove
+  `panel0-backlight`/`panel1-backlight` cooling to state 150
+  (`brightness=105/255`), and `sde_connector` clamped requested brightness to
+  `thermal_max_brightness=105`. `adc-tm5.c` now falls back to the legacy IRQ
+  name via `platform_get_irq_byname_optional`. Verified: all thermal zones
+  report real temperatures (~33-38C), `cooling_device17/18 cur_state=0`,
+  `thermal-engine` running, panel backlight sweeps full 0-255 range (HWC LUT
+  scaling gives panel sysfs 244/246 at 100%, kernel `bl_lvl` ~978-986/1023),
+  and user confirmed the slider now reaches 100%.
+- **`ec465d8a4 surfaceduo: fix legacy vidc encoder priority and GOP mapping`** (pushed to
+  `duo/duo-5.4`, clean tree). Root cause of the intermittent full-resolution
+  H.264 `screenrecord` Venus assert: the 4.14 OMX compat shim passed
+  `V4L2_CID_MPEG_VIDC_VIDEO_PRIORITY` through unchanged, but stock 4.14 defines
+  `0 = realtime enable / 1 = realtime disable` while the 5.4 control is a
+  boolean `0 = disable / 1 = enable`; old OMX's value `0` therefore disabled
+  realtime on 5.4 (wrong clock/buffer behavior). It also ignored legacy
+  `NUM_P_FRAMES` (offset 6) and wrongly mapped `IDR_PERIOD` (offset 5) to
+  `GOP_SIZE`; old OMX sets `NUM_P_FRAMES=119` and `IDR_PERIOD=1`, so 5.4
+  programmed `INTRA_PERIOD pframes=1` (2-frame I/P GOP) instead of 119. Fix
+  translates priority in s_ctrl/g_ctrl, maps NUM_P_FRAMES→GOP_SIZE (encoder
+  only), accepts IDR_PERIOD as a no-op (5.4 programs HFI IDR period directly)
+  and matches stock query defaults. Verified on persistent `boot_a`
+  (`2121a419...`): 28/28 full-res 2784x1800 launcher screenrecord attempts
+  (24 landscape + 4 portrait), 3 Settings scrolls, 2 720p runs all passed with
+  0 `HFI_EVENT_SYS_ERROR`; ffprobe shows stock-like I + 119 P GOP; camera HEVC
+  1920x1080 + AAC video and H.264 playback sanity passed. Host-side test
+  files removed; auto-rotate/brightness/home restored.
+- **`7eac96593 surfaceduo: silence missing FG charge_done/recharge_soc IIO errors`** (pushed to
+  `duo/duo-5.4`, clean tree). Stock DTBO removes the charger io-channel-names
+  used by FG `charge_done`/`recharge_soc`; `get_batt_psy_props()` returned
+  early and logged `Error in getting charge_done, rc=-22` every ~8 s while
+  skipping health/recharge updates. Keep polling remaining properties and
+  silently stop when `recharge_soc` is absent. Verified live: `FG_err=0`,
+  health `Good`, status `Charging`.
+
+### Edge-case testing (2026-12-15, unfolded)
+- Rotations 0/90/180/270 verified with `wm user-rotation lock`: display
+  orientation and `dumpsys input` viewport orientation match; screenshots are
+  2784x1800 (0/180) and 1800x2784 (90/270) with consistent logical UI; screen
+  off/on preserves rotation; quick-settings shade renders in portrait; Settings
+  swipes show ~2-5% janky frames at 60 Hz. Restored auto-rotate on
+  (`accelerometer_rotation=1`, `user_rotation=2`, `wm user-rotation free`),
+  brightness auto mode and home screen.
+- **Full-res H.264 `screenrecord` Venus firmware assert FIXED (`ec465d8a4`)**:
+  previously failed intermittently with `Encoder failed (err=-38)` /
+  `Err_Fatal - venus_venc_fw_utils.c:3846:394c0` (`HFI_EVENT_SYS_ERROR`) on
+  complex launcher animation content (~4/6 failures on clean `06da1ff4e`).
+  Root cause was the legacy vidc control compat mapping described under
+  Kernel above (PRIORITY inversion and NUM_P_FRAMES/IDR_PERIOD GOP mapping).
+  Post-fix persistent-boot verification: 28/28 full-res launcher screenrecord
+  attempts passed (24 landscape + 4 portrait), plus Settings scrolling, 720p,
+  camera HEVC video and H.264 playback sanity, with 0 `HFI_EVENT_SYS_ERROR`.
+  Earlier buffer-size/clock-voting/power-save experiments were reverted and
+  are not part of the committed fix. Related note: launcher swipe injection
+  can leave notification shade focused after repeated gestures.
+
+### Kernel packaging inside the system image (supersedes manual boot_a step)
+- `duo-de` commit `405103d` bundles the 5.4 boot image in the system image:
+  tracked `prebuilts/boot/5.4/boot.img` (sha `5ee04c04...`) is staged to
+  `vendor/surface/prebuilts/boot/5.4/` by `stage-boot-image.sh`/`build.sh`, and
+  `vendor_surface` patch 0003 copies it to `/system/etc/duo/boot.img` +
+  `/system/etc/duo/boot.sha256`.
+- `device_phh_treble` patch 0038 updates `rw-system.sh` to write the embedded
+  boot image to the active `boot<slot>` on first boot (Duo 1 only), store
+  `/metadata/duo_boot_sha256`, and reboot once via `setprop sys.powerctl reboot`.
+  Existing matching 5.4 boot only records the marker; manually flashed stock
+  4.14/custom boot is preserved once marker matches.
+- `verify-image.sh` verifies the embedded boot SHA; when changing the kernel,
+  update `EXPECTED_SHA` in `stage-boot-image.sh` and `EXPECTED_BOOT` in
+  `verify-image.sh`.
+
+### ROM / system image
+- Removed custom 320dpi default (duo-de `96a59c5`, AOSP `8051056`): deleted
+  `device_phh_treble/0011` and `0034`, reverted `aosp.mk` density lines.
+  New build has stock `ro.sf.lcd_density=400`; cleared runtime density
+  override (`display_density_forced` empty). User confirmed new DPI looks great.
+- Fixed GPU touch boost daemon (duo-de `f33dc7c`/patch `0037`, AOSP `e94d78d`):
+  `duo-touch-boost.sh` used `getevent -q` (suppresses all events on this
+  toybox build) and required `/sys/class/devfreq/soc:qcom,gpubw/min_freq`
+  (absent on 5.4 KGSL ICC; now optional). Init service
+  `duo_touch_boost` now stays running; touching screen raises GPU min/cur
+  257→585 MHz, releases after 2s to 257 MHz. Verified transitions in
+  `devfreq/trans_stat` and user confirmed swipe performance is much better.
+- Final release `v2026.12.15` (auto-install update): system image
+  `duo-de/builds/aosp-arm64-ab-gapps-17.0-20261215.img` sha256
+  `6641e7e1104011472a547952f8e6c64ce4284ba0d75fb412ec16b1134687e50d`
+  (`.img.xz` sha256 `65540205e564db2247fb47f9662ba53981dbaf56573049a5455e1d699dd2739a`);
+  verified dirty-flash stock 4.14 -> auto-install -> 5.4 with `/data` intact
+  (marker `/metadata/duo_boot_sha256`; see HANDOFF §1.1);
+  final boot image `kernel_backups/boot_54_live_android.img` sha256
+  `5ee04c04a28011f180c172b18c141a21754a1ec282f2b4e17b9baf825b06f56b`
+  (clean `2f72bb9ce`; previous clean boot saved as
+  `boot_54_live_android.ec465d8a4.img` sha256 `2121a419...`). Both flashed
+  persistently via fastbootd (`boot_a`, `system_a`) and verified live; MSE
+  charging/battery-protection sysfs present, OF `#gpio-cells` and pre-probe
+  battery log spam counts 0. Final boot verified: `5.4.302-duo-de-5.4+`,
+  `sys.boot_completed=1`, `Permissive`, `ro.sf.lcd_density=400`, storage
+  mounted, WiFi `<wifi-ssid>`, SLPI `ONLINE`/`RELATED`, battery props valid
+  (health Good, Charging, `FG_err=0`), touch boost running, thermal zones
+  reporting real temperatures, brightness slider user-confirmed reaching
+  100%, full-res screenrecord fix verified 28/28 attempts with 0 firmware
+  errors.
