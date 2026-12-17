@@ -1,0 +1,91 @@
+From 4af22ac73e15487b89ee2527463df1ddbf120a3d Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Thu, 17 Dec 2026 07:08:37 -0800
+Subject: [PATCH] Duo: center splash icon on right panel when unfolded
+
+On a Surface Duo unfolded across both panels the splash screen icon is centered
+on the whole display, so the hinge cuts through it. Use DuoPanelGeometry to
+place the icon at the center of the right panel when the display spans both
+panels (spanned or gapless); single-panel/folded and non-Duo displays keep the
+default centered position.
+
+Change-Id: I7c07e041b6fce4748197a6f4568dab3742b635a7
+---
+ .../java/android/window/SplashScreenView.java | 38 +++++++++++++++++++
+ 1 file changed, 38 insertions(+)
+
+diff --git a/core/java/android/window/SplashScreenView.java b/core/java/android/window/SplashScreenView.java
+index 789624d16..5a68ac93d 100644
+--- a/core/java/android/window/SplashScreenView.java
++++ b/core/java/android/window/SplashScreenView.java
+@@ -42,8 +42,10 @@ import android.os.Trace;
+ import android.util.AttributeSet;
+ import android.util.Log;
+ import android.view.AttachedSurfaceControl;
++import android.view.Display;
+ import android.view.Gravity;
+ import android.view.LayoutInflater;
++import android.view.Surface;
+ import android.view.SurfaceControlViewHost;
+ import android.view.SurfaceView;
+ import android.view.View;
+@@ -56,6 +58,7 @@ import android.widget.ImageView;
+ import com.android.internal.R;
+ import com.android.internal.jank.InteractionJankMonitor;
+ import com.android.internal.policy.DecorView;
++import com.android.internal.policy.DuoPanelGeometry;
+ 
+ import java.io.Closeable;
+ import java.io.IOException;
+@@ -578,6 +581,7 @@ public final class SplashScreenView extends FrameLayout {
+     @Override
+     protected void onLayout(boolean changed, int l, int t, int r, int b) {
+         super.onLayout(changed, l, t, r, b);
++        positionIconForDuoPanels(r - l, b - t);
+ 
+         mBrandingImageView.getDrawingRect(mTmpRect);
+         final int brandingHeight = mTmpRect.height();
+@@ -614,6 +618,40 @@ public final class SplashScreenView extends FrameLayout {
+         // nothing need to adjust
+     }
+ 
++    /**
++     * On a Surface Duo unfolded across both panels, keep the splash icon centered in the right
++     * panel instead of in the middle of the display, where the hinge would cut through it.
++     * Single-panel (folded), rotated and non-Duo displays keep the default centered position.
++     */
++    private void positionIconForDuoPanels(int width, int height) {
++        if (mIconView == null) {
++            return;
++        }
++        final DuoPanelGeometry.Spec spec = DuoPanelGeometry.forDevice(Build.DEVICE);
++        if (spec == null || width <= 0 || height <= 0) {
++            return;
++        }
++        final int mode = DuoPanelGeometry.mode(spec, width, height);
++        if (mode != DuoPanelGeometry.MODE_SPANNED && mode != DuoPanelGeometry.MODE_GAPLESS) {
++            mIconView.setTranslationX(0f);
++            mIconView.setTranslationY(0f);
++            return;
++        }
++        final Display display = getDisplay();
++        final int rotation = display != null ? display.getRotation() : Surface.ROTATION_0;
++        final int[][] layout = DuoPanelGeometry.layout(spec, width, height, rotation);
++        if (layout == null) {
++            return;
++        }
++        final int[] panel = layout[DuoPanelGeometry.PANEL_1];
++        final float targetX = (panel[0] + panel[2]) / 2f;
++        final float targetY = (panel[1] + panel[3]) / 2f;
++        final float iconX = (mIconView.getLeft() + mIconView.getRight()) / 2f;
++        final float iconY = (mIconView.getTop() + mIconView.getBottom()) / 2f;
++        mIconView.setTranslationX(targetX - iconX);
++        mIconView.setTranslationY(targetY - iconY);
++    }
++
+     private void releaseAnimationSurfaceHost() {
+         if (mSurfaceHost != null && !mIsCopied) {
+             if (DEBUG) {
+-- 
+2.56.1
+

@@ -1,0 +1,433 @@
+From bae19be7e2bea83525a256d1f82da5d3a64c827f Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Thu, 17 Dec 2026 07:08:37 -0800
+Subject: [PATCH] SystemUI: fix screen recorder size selection and
+ start-failure cleanup
+
+createDecoderByType("video/avc") returns the legacy OMX AVC decoder whose
+XML-derived VideoCapabilities are clamped to 256x256 (empty profile/level list
+falls back to AVC Level 1 defaults). ScreenMediaRecorder scaled the screen to
+256x164 and then called getSupportedFrameRatesFor() unguarded, throwing
+IllegalArgumentException("unsupported size") so screen recording could not
+start.
+
+- scan MediaCodecList for a decoder whose real capabilities support the screen
+  (prefer hardware), treat getSupportedFrameRatesFor exceptions as unsupported,
+  require an encoder to accept the chosen size, add a scaling fallback ladder
+  and a 1280x720 fallback
+- pick a valid AVC level for the chosen resolution/frame rate instead of
+  always using AVCLevel3
+- release projection/recorder/surface/virtual display/temp files when start()
+  fails, and only keep the RecordingContext when startRecording() succeeds so
+  a failed start no longer leaves screen sharing active or saves an empty file
+
+Change-Id: I7f2e1452055c9f59d366762d1e00a464659dc3da
+---
+ .../screenrecord/ScreenMediaRecorder.java     | 295 ++++++++++++++----
+ .../service/ScreenRecordingService.kt         |  11 +-
+ 2 files changed, 236 insertions(+), 70 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/screenrecord/ScreenMediaRecorder.java b/packages/SystemUI/src/com/android/systemui/screenrecord/ScreenMediaRecorder.java
+index 858548679..e7c266cf6 100644
+--- a/packages/SystemUI/src/com/android/systemui/screenrecord/ScreenMediaRecorder.java
++++ b/packages/SystemUI/src/com/android/systemui/screenrecord/ScreenMediaRecorder.java
+@@ -34,6 +34,7 @@ import android.hardware.display.VirtualDisplay;
+ import android.media.AudioManager;
+ import android.media.MediaCodec;
+ import android.media.MediaCodecInfo;
++import android.media.MediaCodecList;
+ import android.media.MediaFormat;
+ import android.media.MediaMuxer;
+ import android.media.MediaRecorder;
+@@ -180,7 +181,8 @@ public class ScreenMediaRecorder {
+         mMediaRecorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
+         mMediaRecorder.setVideoEncodingProfileLevel(
+                 MediaCodecInfo.CodecProfileLevel.AVCProfileMain,
+-                MediaCodecInfo.CodecProfileLevel.AVCLevel3);
++                getSupportedAvcLevel(videoParameters.mWidth, videoParameters.mHeight,
++                        videoParameters.mRefreshRate));
+         mMediaRecorder.setVideoSize(videoParameters.mWidth, videoParameters.mHeight);
+         mMediaRecorder.setVideoFrameRate(videoParameters.mRefreshRate);
+         mMediaRecorder.setVideoEncodingBitRate(videoParameters.bitrate());
+@@ -243,79 +245,168 @@ public class ScreenMediaRecorder {
+      * If possible this will return the same values as given, but values may be smaller on some
+      * devices.
+      *
++     * Legacy OMX decoders may publish bogus (tiny) video capabilities, so scan the codec list for
++     * a decoder with real capabilities instead of trusting the first "video/avc" decoder, and
++     * only pick a size that an encoder also accepts.
++     *
+      * @param screenWidth  Actual pixel width of screen
+      * @param screenHeight Actual pixel height of screen
+      * @param refreshRate  Desired refresh rate
+      * @return returns {@link VideoParameters} for the screen recording.
+      */
+     private VideoParameters getSupportedSize(final int screenWidth, final int screenHeight,
+-            int refreshRate)
+-            throws IOException {
+-        String videoType = MediaFormat.MIMETYPE_VIDEO_AVC;
+-
+-        // Get max size from the decoder, to ensure recordings will be playable on device
+-        MediaCodec decoder = MediaCodec.createDecoderByType(videoType);
+-        MediaCodecInfo.VideoCapabilities vc = decoder.getCodecInfo().getCapabilitiesForType(
+-                        videoType)
+-                .getVideoCapabilities();
+-        decoder.release();
+-
+-        // Check if we can support screen size as-is
+-        int width = vc.getSupportedWidths().getUpper();
+-        int height = vc.getSupportedHeights().getUpper();
+-
+-        int screenWidthAligned = screenWidth;
+-        if (screenWidthAligned % vc.getWidthAlignment() != 0) {
+-            screenWidthAligned -= (screenWidthAligned % vc.getWidthAlignment());
+-        }
+-        int screenHeightAligned = screenHeight;
+-        if (screenHeightAligned % vc.getHeightAlignment() != 0) {
+-            screenHeightAligned -= (screenHeightAligned % vc.getHeightAlignment());
++            int refreshRate) throws IOException {
++        final int desiredRate = Math.min(Math.max(refreshRate, 1), VIDEO_FRAME_RATE);
++        MediaCodecInfo.VideoCapabilities vc = findAvcDecoderCapabilities(screenWidth, screenHeight);
++        if (vc == null) {
++            Slog.w(TAG, "No usable AVC decoder capabilities, using 1280x720");
++            return new VideoParameters(1280, 720, desiredRate);
+         }
++        final int widthAlignment = Math.max(vc.getWidthAlignment(), 2);
++        final int heightAlignment = Math.max(vc.getHeightAlignment(), 2);
+ 
+-        if (width >= screenWidthAligned && height >= screenHeightAligned
+-                && vc.isSizeSupported(screenWidthAligned, screenHeightAligned)) {
+-            // Desired size is supported, now get the rate
++        int screenWidthAligned = alignDown(screenWidth, widthAlignment);
++        int screenHeightAligned = alignDown(screenHeight, heightAlignment);
++
++        if (vc.isSizeSupported(screenWidthAligned, screenHeightAligned)) {
+             int maxRate = getSupportedFrameRateFor(vc, screenWidthAligned, screenHeightAligned);
+-
+-            if (maxRate < refreshRate) {
+-                refreshRate = maxRate;
++            if (maxRate > 0) {
++                int rate = Math.min(refreshRate, maxRate);
++                if (hasAvcEncoderFor(screenWidthAligned, screenHeightAligned, rate)) {
++                    VideoParameters parameters = new VideoParameters(
++                            /* mWidth= */ screenWidthAligned,
++                            /* mHeight= */ screenHeightAligned,
++                            /* mRefreshRate= */ rate
++                    );
++                    Slog.d(TAG, "Screen size supported with parameters: " + parameters);
++                    return parameters;
++                }
+             }
+-            VideoParameters parameters = new VideoParameters(
+-                    /* mWidth= */ screenWidthAligned,
+-                    /* mHeight= */ screenHeightAligned,
+-                    /* mRefreshRate= */ refreshRate
+-            );
+-            Slog.d(TAG, "Screen size supported with parameters: " + parameters);
+-            return parameters;
+         }
+ 
+         // Otherwise, resize for max supported size
+-        double scale = Math.min(((double) width / screenWidth),
+-                ((double) height / screenHeight));
+-
+-        int scaledWidth = (int) (screenWidth * scale);
+-        int scaledHeight = (int) (screenHeight * scale);
+-        if (scaledWidth % vc.getWidthAlignment() != 0) {
+-            scaledWidth -= (scaledWidth % vc.getWidthAlignment());
+-        }
+-        if (scaledHeight % vc.getHeightAlignment() != 0) {
+-            scaledHeight -= (scaledHeight % vc.getHeightAlignment());
++        double maxScale = Math.min((double) vc.getSupportedWidths().getUpper() / screenWidth,
++                (double) vc.getSupportedHeights().getUpper() / screenHeight);
++        for (double scale = Math.min(1.0, maxScale); scale > 0.25; scale *= 0.85) {
++            int scaledWidth = alignDown((int) Math.round(screenWidth * scale), widthAlignment);
++            int scaledHeight = alignDown((int) Math.round(screenHeight * scale), heightAlignment);
++            if (scaledWidth <= 0 || scaledHeight <= 0) {
++                break;
++            }
++            int maxRate = getSupportedFrameRateFor(vc, scaledWidth, scaledHeight);
++            if (maxRate <= 0) {
++                continue;
++            }
++            int rate = Math.min(refreshRate, maxRate);
++            if (hasAvcEncoderFor(scaledWidth, scaledHeight, rate)) {
++                VideoParameters parameters = new VideoParameters(
++                        /* mWidth= */ scaledWidth,
++                        /* mHeight= */ scaledHeight,
++                        /* mRefreshRate= */ rate
++                );
++                Slog.d(TAG, "Resized to parameters: " + parameters);
++                return parameters;
++            }
+         }
+ 
+-        // Find max supported rate for size
+-        int maxRate = getSupportedFrameRateFor(vc, scaledWidth, scaledHeight);
+-        if (maxRate < refreshRate) {
+-            refreshRate = maxRate;
+-        }
++        Slog.w(TAG, "No supported AVC recording size for " + screenWidth + "x" + screenHeight
++                + ", falling back to 1280x720");
++        return new VideoParameters(1280, 720, desiredRate);
++    }
+ 
+-        VideoParameters parameters = new VideoParameters(
+-                /* mWidth= */ scaledWidth,
+-                /* mHeight= */ scaledHeight,
+-                /* mRefreshRate= */ refreshRate
+-        );
+-        Slog.d(TAG, "Resized to parameters: " + parameters);
+-        return parameters;
++    private static int alignDown(int value, int alignment) {
++        if (alignment <= 1) {
++            return value;
++        }
++        return value - (value % alignment);
++    }
++
++    private static MediaCodecInfo.VideoCapabilities findAvcDecoderCapabilities(
++            int screenWidth, int screenHeight) {
++        final MediaCodecList codecList = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
++        MediaCodecInfo.VideoCapabilities hardwareFull = null;
++        MediaCodecInfo.VideoCapabilities softwareFull = null;
++        MediaCodecInfo.VideoCapabilities hardwareLargest = null;
++        long hardwareLargestArea = -1;
++        for (MediaCodecInfo info : codecList.getCodecInfos()) {
++            if (info.isEncoder()) {
++                continue;
++            }
++            MediaCodecInfo.VideoCapabilities vc;
++            try {
++                vc = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
++                        .getVideoCapabilities();
++            } catch (IllegalArgumentException e) {
++                continue;
++            }
++            if (vc == null) {
++                continue;
++            }
++            boolean hardware = info.isHardwareAccelerated();
++            int alignedWidth = alignDown(screenWidth, Math.max(vc.getWidthAlignment(), 1));
++            int alignedHeight = alignDown(screenHeight, Math.max(vc.getHeightAlignment(), 1));
++            if (vc.isSizeSupported(alignedWidth, alignedHeight)) {
++                if (hardware) {
++                    hardwareFull = vc;
++                    break;
++                } else if (softwareFull == null) {
++                    softwareFull = vc;
++                }
++            } else if (hardware) {
++                long area = (long) vc.getSupportedWidths().getUpper()
++                        * vc.getSupportedHeights().getUpper();
++                if (area > hardwareLargestArea) {
++                    hardwareLargestArea = area;
++                    hardwareLargest = vc;
++                }
++            }
++        }
++        if (hardwareFull != null) {
++            return hardwareFull;
++        }
++        if (softwareFull != null) {
++            return softwareFull;
++        }
++        return hardwareLargest;
++    }
++
++    private static boolean hasAvcEncoderFor(int width, int height, int frameRate) {
++        try {
++            MediaFormat format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC,
++                    width, height);
++            format.setInteger(MediaFormat.KEY_FRAME_RATE, frameRate);
++            format.setInteger(MediaFormat.KEY_BIT_RATE,
++                    width * height * frameRate / VIDEO_FRAME_RATE
++                            * VIDEO_FRAME_RATE_TO_RESOLUTION_RATIO);
++            format.setInteger(MediaFormat.KEY_COLOR_FORMAT,
++                    MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
++            return new MediaCodecList(MediaCodecList.REGULAR_CODECS)
++                    .findEncoderForFormat(format) != null;
++        } catch (RuntimeException e) {
++            Slog.w(TAG, "Failed to query AVC encoder for " + width + "x" + height, e);
++            return false;
++        }
++    }
++
++    private static int getSupportedAvcLevel(int width, int height, int frameRate) {
++        final long frameSize = (long) ((width + 15) / 16) * ((height + 15) / 16);
++        final long frameRateUnits = frameSize * Math.max(frameRate, 1);
++        if (frameSize <= 1620 && frameRateUnits <= 40500) {
++            return MediaCodecInfo.CodecProfileLevel.AVCLevel3;
++        }
++        if (frameSize <= 3600 && frameRateUnits <= 108000) {
++            return MediaCodecInfo.CodecProfileLevel.AVCLevel31;
++        }
++        if (frameSize <= 8192 && frameRateUnits <= 245760) {
++            return MediaCodecInfo.CodecProfileLevel.AVCLevel4;
++        }
++        if (frameSize <= 8704 && frameRateUnits <= 522240) {
++            return MediaCodecInfo.CodecProfileLevel.AVCLevel42;
++        }
++        if (frameSize <= 22080 && frameRateUnits <= 589824) {
++            return MediaCodecInfo.CodecProfileLevel.AVCLevel5;
++        }
++        return MediaCodecInfo.CodecProfileLevel.AVCLevel51;
+     }
+ 
+     /**
+@@ -323,17 +414,84 @@ public class ScreenMediaRecorder {
+      */
+     public void start() throws IOException, RemoteException, RuntimeException {
+         Slog.d(TAG, "start recording");
+-        prepare();
+-        if (mAudioSource == MIC) {
+-            mAudioHelper.setupBtScoIfNeeded();
++        try {
++            prepare();
++            if (mAudioSource == MIC) {
++                mAudioHelper.setupBtScoIfNeeded();
++            }
++            mMediaRecorder.start();
++        } catch (IOException | RemoteException | RuntimeException e) {
++            Slog.w(TAG, "Failed to start screen recording, releasing resources", e);
++            cleanupFailedStart();
++            throw e;
+         }
+-        mMediaRecorder.start();
+         mStartTimeMillis = System.currentTimeMillis();
+         mListener.onStarted();
+         recordInternalAudio();
+         mIsStarted.set(true);
+     }
+ 
++    /**
++     * Release everything acquired by a failed {@link #start()} so that no screen sharing
++     * projection, virtual display, encoder or temporary file is leaked.
++     */
++    private void cleanupFailedStart() {
++        try {
++            stopInternalAudioRecording();
++        } catch (Exception e) {
++            Slog.w(TAG, "Failed to stop internal audio recording", e);
++        }
++        if (mMediaRecorder != null) {
++            try {
++                mMediaRecorder.reset();
++            } catch (Exception e) {
++                Slog.w(TAG, "Failed to reset MediaRecorder", e);
++            }
++            try {
++                mMediaRecorder.release();
++            } catch (Exception e) {
++                Slog.w(TAG, "Failed to release MediaRecorder", e);
++            }
++            mMediaRecorder = null;
++        }
++        if (mInputSurface != null) {
++            try {
++                mInputSurface.release();
++            } catch (Exception e) {
++                Slog.w(TAG, "Failed to release input surface", e);
++            }
++            mInputSurface = null;
++        }
++        if (mVirtualDisplay != null) {
++            try {
++                mVirtualDisplay.release();
++            } catch (Exception e) {
++                Slog.w(TAG, "Failed to release virtual display", e);
++            }
++            mVirtualDisplay = null;
++        }
++        if (mMediaProjection != null) {
++            try {
++                mMediaProjection.stop(StopReason.STOP_ERROR);
++            } catch (Exception e) {
++                Slog.w(TAG, "Failed to stop media projection", e);
++            }
++            mMediaProjection = null;
++        }
++        try {
++            mMediaProjectionCallback.release();
++        } catch (Exception e) {
++            Slog.w(TAG, "Failed to release projection callback", e);
++        }
++        try {
++            mAudioHelper.clearBtScoIfNeeded();
++        } catch (Exception e) {
++            Slog.w(TAG, "Failed to clear BT SCO", e);
++        }
++        mIsStarted.set(false);
++        release();
++    }
++
+     /**
+      * End screen recording, throws an exception if stopping recording failed
+      */
+@@ -502,10 +660,15 @@ public class ScreenMediaRecorder {
+      */
+     private int getSupportedFrameRateFor(MediaCodecInfo.VideoCapabilities vc, int width,
+             int height) {
+-        int maxRate = vc.getSupportedFrameRatesFor(width,
+-                height).getUpper().intValue() / 2;
+-        // hard cap refresh rate at VIDEO_FRAME_RATE anyway
+-        return Math.min(maxRate, VIDEO_FRAME_RATE);
++        try {
++            int maxRate = vc.getSupportedFrameRatesFor(width,
++                    height).getUpper().intValue() / 2;
++            // hard cap refresh rate at VIDEO_FRAME_RATE anyway
++            return Math.min(maxRate, VIDEO_FRAME_RATE);
++        } catch (IllegalArgumentException e) {
++            Slog.w(TAG, "No supported frame rate for " + width + "x" + height + ": " + e);
++            return 0;
++        }
+     }
+ 
+     private static final class MediaProjectionCallback extends MediaProjection.Callback {
+diff --git a/packages/SystemUI/src/com/android/systemui/screenrecord/service/ScreenRecordingService.kt b/packages/SystemUI/src/com/android/systemui/screenrecord/service/ScreenRecordingService.kt
+index 5aa63181e..32dfb8919 100644
+--- a/packages/SystemUI/src/com/android/systemui/screenrecord/service/ScreenRecordingService.kt
++++ b/packages/SystemUI/src/com/android/systemui/screenrecord/service/ScreenRecordingService.kt
+@@ -122,16 +122,17 @@ open class ScreenRecordingService : ComponentService() {
+         return super.onUnbind(intent)
+     }
+ 
+-    private fun RecordingContext.startRecording() {
++    private fun RecordingContext.startRecording(): Boolean {
+         screenRecordingPreferenceRepository.setShouldShowTaps(shouldShowTaps)
+         if (shouldShowSeconds) {
+             screenRecordingPreferenceRepository.setShouldShowSeconds(shouldShowSeconds)
+         }
+-        try {
++        return try {
+             Slog.d(tag, "Starting screen recording user=$userId $this")
+             val notification = notificationInteractor.createRecordingNotification(audioSource)
+             startForeground(notificationId, notification)
+             recorder.start()
++            true
+         } catch (e: Exception) {
+             screenRecordingPreferenceRepository.maybeRestoreSetting()
+             Slog.e(tag, "Error starting screen recording", e)
+@@ -139,6 +140,7 @@ open class ScreenRecordingService : ComponentService() {
+             showToast(R.string.screenrecord_start_error)
+             stopForeground(STOP_FOREGROUND_DETACH)
+             stopSelf()
++            false
+         }
+     }
+ 
+@@ -243,8 +245,9 @@ open class ScreenRecordingService : ComponentService() {
+                             screenMediaRecorderListener,
+                         ),
+                 )
+-            context.startRecording()
+-            recordingContext = context
++            if (context.startRecording()) {
++                recordingContext = context
++            }
+         }
+     }
+ 
+-- 
+2.56.1
+

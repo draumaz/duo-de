@@ -187,6 +187,29 @@ packaging, root causes, and remaining work. **Read this first.**
   overlays removed on split exit. Device restored to home,
   `accelerometer_rotation=1`, `user_rotation=0`.
   Pending: physical fold/unfold after the 0024/0025/0026 divider changes.
+- Kuu dogfood system image (2026-12-17): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-dogfood.img`
+  sha256 `c4bbffdd76311eed5cf366b3c29cf92e126254f2b7a46b872cc25de3227bfddf`
+  (`IMAGE_OK`; built on `dev-17` `f08d4e5` with embedded boot `8029bf6f...`;
+  adds `platform_frameworks_base/0027` (SplashScreenView centers the splash
+  icon in the right Duo panel using `DuoPanelGeometry` when unfolded
+  spanned/gapless; unchanged folded/non-Duo), `0028` (SystemUI screen recorder:
+  scans MediaCodecList for a decoder with real capabilities instead of legacy
+  `OMX.qcom.video.decoder.avc`'s bogus 256x256 XML caps, guards
+  `getSupportedFrameRatesFor`, checks an AVC encoder accepts the size, picks a
+  valid AVC level, cleans up projection/recorder/temp files on start failure,
+  and only records the RecordingContext on success so no empty video is saved),
+  and `platform_packages_apps_Launcher3/0012` (gesture-nav overview enter uses
+  `EMPHASIZED_DECELERATE`/`FAST_OUT_SLOW_IN`/`LINEAR` instead of
+  `OVERSHOOT_1_2`; `OVERVIEW_SLIDE_IN_DURATION` 380 -> 480 ms; overview settle
+  velocity 0.8 -> 0.4 dp/ms). Flashed via fastbootd to `system_a` (`/data`
+  preserved) and hardware-verified on device: cold-start Settings splash icon
+  centroid at x=2108/2784 (right-panel center = 2109; no longer on the hinge),
+  QS Screen record at 2784x1800@30 produced a valid H.264 MP4 (31.4 s, 98
+  frames, 3.1 MB) with no error notifications and `dumpsys media_projection`
+  null after stop, and Launcher overview transition logged
+  `onStateTransitionStart/End: Overview` 08:59:54.602 -> 55.148 (~546 ms,
+  380 ms before). Pending human feel-check of the real swipe-up-and-hold
+  gesture and folded-device splash check.
 - Kuu VP9 drain-fix system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-batteryfix.img`
   sha256 `3f5306c3c46901f69a08d64e1a083dc4683e9aa3c0f99cd3595b0c94c4657158`
   (`IMAGE_OK`; built on `dev-17` `2da3b75`, so it includes the multi-split
