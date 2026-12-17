@@ -26,9 +26,9 @@ packaging, root causes, and remaining work. **Read this first.**
   push to `upstream` (`Archfx/duo-de`). `dev-17-kernel` was merged and deleted.
 - **Kuu rebrand (merged into `dev-17` and kernel `duo-5.4`; `-rebrand` branches deleted):** rebrands
   Duo-DE to **Kuu** without touching `main-17` or the released tag. Kernel
-  branch **`duo-5.4`** (current HEAD `a05ac72f1`, rebrand commit `6ec367ee5`, pushed to `duo/duo-5.4`) changes `CONFIG_LOCALVERSION` to `-kuu-5.4`
+  branch **`duo-5.4`** (current HEAD `4a60ad557`, rebrand commit `6ec367ee5`, pushed to `duo/duo-5.4`) changes `CONFIG_LOCALVERSION` to `-kuu-5.4`
   (`uname -r` = `5.4.302-kuu-5.4+`). Prebuilts: boot image sha256
-  `c618051f5a331add4350f60badeea633f1ca39d66347bbbc96b688cac91ff78e` (post-dogfood build `a05ac72f1`; prior rebrand image `4dca3e38...`);
+  `8029bf6fd53e5b7376e581ca501561342122e6e8ba634c68e9f4b1f68cf1674c` (VP9 crop fix `4a60ad557`; previous `a05ac72f1` image `c618051f...`; prior rebrand image `4dca3e38...`);
   WLAN module `prebuilts/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko` sha256
   `2c2c4624b81ac80b4b07974093d49def564ef0e536e1b5a5d8e3bf1e4531e225`.
   System-side: V07 Pocket Kuu boot animation
@@ -55,6 +55,22 @@ packaging, root causes, and remaining work. **Read this first.**
   the flashed `ad9360ab...` image (2026-12-16): Settings opens UpdaterActivity
   directly, rotation stays locked while folding shut, and side-of-finger touch
   works.
+- **VP9 YouTube battery-drain fix (2026-12-16, kernel `4a60ad557`):** 5.4
+  `vb2_fill_vb2_v4l2_buffer()` only copied `data_offset` for OUTPUT queues, so
+  the stock 4.14 OMX IL's per-buffer extradata slab offsets
+  (`v4l2_plane.reserved[1]` -> `data_offset`) were dropped on the decoder
+  capture queue. Every capture buffer's extradata plane mapped to slab offset
+  0, the SM8150 VP9 firmware wrote extradata to slice 0 only, and the OMX IL
+  fell back to the V4L2 reserved-field crop (a per-frame input tag), emitting
+  an invalid `OMX_IndexConfigCommonOutputCrop` every frame
+  (`Wrong cropped rect (0, N, 0, N)` / per-frame port reconfig / ACodec
+  format-change failures, codec+surface churn). Fix copies `data_offset` for
+  all multiplanar planes in
+  `drivers/media/common/videobuf2/videobuf2-v4l2.c`. Verified on kernel
+  `#140` (`fastboot boot`): IL logs `Read FBD crop from output extra data`,
+  0 reserved-field crops, 0 port-reconfig crop events, 0 `Wrong cropped rect` /
+  ACodec errors (old kernel `#134`: 1304 wrong-crop / 1264 ACodec errors in
+  20 s). Boot image sha256 `8029bf6f...`.
 - Kernel build must use the exact clang toolchain, `nice -n 10`, `-j4`,
   `HOSTCFLAGS="-DOPENSSL_IS_BORINGSSL"`.
 - Kernel working tree is **clean** (no remaining debug hacks). The old
@@ -93,8 +109,9 @@ packaging, root causes, and remaining work. **Read this first.**
   APEX extraction); `vendor/surface` config matches patches 0001/0002.
 - AOSP tree: `<workspace>/aosp`
 - Live/current boot image: `<workspace>/kernel_backups/boot_54_live_android.img`
-  (rebuilt from clean `a05ac72f1`; sha256
-  `c618051f5a331add4350f60badeea633f1ca39d66347bbbc96b688cac91ff78e`; prior pre-fix boot saved as
+  (rebuilt from clean `4a60ad557`; sha256
+  `8029bf6fd53e5b7376e581ca501561342122e6e8ba634c68e9f4b1f68cf1674c`; previous boot saved as
+  `boot_54_live_android.prev_vp9crop.img` sha256 `c618051f5a331add4350f60badeea633f1ca39d66347bbbc96b688cac91ff78e`; prior pre-touchfix boot saved as
   `boot_54_live_android.pre_touchfix.img` sha256 `4dca3e3827dfb4942ba19329be10f7310934d88fe060332ec7d57bde3767c62c`;
   previous Duo-DE clean boot saved as
   `boot_54_duode_live_android.img` sha256 `5ee04c04...`. Previous clean boot
@@ -170,6 +187,17 @@ packaging, root causes, and remaining work. **Read this first.**
   overlays removed on split exit. Device restored to home,
   `accelerometer_rotation=1`, `user_rotation=0`.
   Pending: physical fold/unfold after the 0024/0025/0026 divider changes.
+- Kuu VP9 drain-fix system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-batteryfix.img`
+  sha256 `3f5306c3c46901f69a08d64e1a083dc4683e9aa3c0f99cd3595b0c94c4657158`
+  (`IMAGE_OK`; built on `dev-17` `2da3b75`, so it includes the multi-split
+  patches `0023`-`0026` + Launcher3 `0011`; embeds the VP9 crop-fix boot image
+  `8029bf6f...` from kernel `4a60ad557`). Flashed via fastbootd to `system_a`
+  with `/data` preserved; `rw-system.sh` auto-installed `8029bf6f...` to
+  `boot_a` (one reboot) and a subsequent normal reboot comes up on
+  `5.4.302-kuu-5.4+ #140`. Post-flash YouTube 1080p verification: IL logs
+  `Read FBD crop from output extra data` (216), 0 reserved-field crops, 0
+  `Wrong cropped rect` / ACodec errors, 1 initial `PORT_RECONFIG` crop event,
+  `persist.sys.phh.duo.multisplit` still 1.
 - Kuu dogfood system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu.img`
   sha256 `ad9360ab365142be2655a2fbf6a75164a533e7792780fc08ec44ca2e4b4eea08` (built 2026-12-16 05:00 PST; `verify-image.sh`
   `IMAGE_OK`; embeds boot image `c618051f...`, rotation-pause overlay,
@@ -273,7 +301,7 @@ boot.
 
 **Packaging/build flow (Kuu `405103d`):**
 - Tracked boot image: `kuu/prebuilts/boot/5.4/boot.img` (sha256
-  `c618051f5a331add4350f60badeea633f1ca39d66347bbbc96b688cac91ff78e`), same
+  `8029bf6fd53e5b7376e581ca501561342122e6e8ba634c68e9f4b1f68cf1674c`), same
   bytes as `kernel_backups/boot_54_live_android.img`.
 - `kuu/prebuilts/boot/5.4/README.md` + `skills/duo-de-system-image-build/scripts/stage-boot-image.sh`
   stage it to `aosp/vendor/surface/prebuilts/boot/5.4/boot.img` and generate
@@ -284,7 +312,7 @@ boot.
 - `patches/duo/device_phh_treble/0038-Duo-install-5.4-boot-image-from-system-image-on-first.patch`
   extends `rw-system.sh` (runs `on post-fs` as root in `phhsu_daemon`).
 - `verify-image.sh` fails unless `/system/etc/duo/boot.img` matches
-  `EXPECTED_BOOT=c618051f…` and `boot.sha256` matches.
+  `EXPECTED_BOOT=8029bf6f…` and `boot.sha256` matches.
 - When updating the kernel: rebuild boot image, update
   `kuu/prebuilts/boot/5.4/boot.img`, update `EXPECTED_SHA` in
   `stage-boot-image.sh`, `EXPECTED_BOOT` in `verify-image.sh`, and the release
