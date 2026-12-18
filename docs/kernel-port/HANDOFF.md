@@ -1,6 +1,6 @@
 # Surface Duo 1 (surfaceduo, DV_B) Linux 5.4.302 Port — Distilled Handoff
 
-_Last updated: 2026-12-15 ~21:30 PST_
+_Last updated: 2026-12-17 ~17:15 PST_
 
 This file is the quick-reference distillation of the whole port session. Deeper
 history is in `PORT_HISTORY.md` (chronological porting log); this file is the
@@ -210,6 +210,37 @@ packaging, root causes, and remaining work. **Read this first.**
   `onStateTransitionStart/End: Overview` 08:59:54.602 -> 55.148 (~546 ms,
   380 ms before). Pending human feel-check of the real swipe-up-and-hold
   gesture and folded-device splash check.
+- Duo nested-split taskbar/recents backdrop fix (2026-12-17, committed, built,
+  flashed, hardware-verified): kuu commit `2fbfc34` (pushed to
+  `origin/dev-17`), AOSP `frameworks/base` commit `9620bc1fb`, exported patch
+  `kuu/patches/duo/platform_frameworks_base/0029-Duo-keep-nested-split-backdrop-black-during-taskbar-.patch`.
+  Root cause: the nested divider window (`DuoNestedDividerView` in
+  `StageCoordinator.java`) drew only the white handle on a transparent
+  `TYPE_NAVIGATION_BAR_PANEL` window and the split panes had no persistent
+  black surface behind them; when the transient-taskbar swipe started the
+  recents gesture, the stage dim layers were hidden/transformed and the pane
+  leashes were rounded, so wallpaper showed through the pane gap around the
+  nested handle and around the display corners until the gesture cancelled on
+  finger lift. Change: add an opaque black color layer (`"Duo nested backdrop"`,
+  layer `-1`) parented to the task display area leash
+  (`mRootTDAOrganizer.getDisplayAreaLeash(mDisplayId)`) below all tasks while
+  any Duo pane is nested; `updateDuoNestedDividers()` now also calls
+  `updateDuoNestedBackdrop()`, gated on
+  `isDuoMultiSplitEnabled() && mSplitLayout != null && mSplitRootTaskInfo != null
+  && isSplitActive() && isSplitScreenVisible() && !mKeyguardActive &&
+  isDuoNestedActive()` (deliberately not `mSplitRootTaskInfo.isVisible`, so it
+  stays up through taskbar/recents gestures); `removeDuoNestedDividers()`
+  releases it via `releaseDuoNestedBackdrop()`. Also give
+  `DuoNestedDividerView` `setBackgroundResource(R.color.split_divider_background)`
+  so the handle strip is black independently of the backdrop. Built
+  `systemimage` at 14:52 (239 steps, 28m35s) into
+  `aosp/out/target/product/tdgsi_arm64_ab/system.img` and flashed to the device
+  (build date 22:24 UTC 2026-12-17; live `dumpsys SurfaceFlinger` shows
+  `Duo nested backdrop#175` as the first child of `DefaultTaskDisplayArea#9`);
+  before/mid/after taskbar-gesture screenshots on a 3-pane split (left full
+  pane + right Kestrel/YouTube) show the nested strip/backdrop staying dark
+  with no wallpaper peeking around the handle or display corners. The image
+  has not yet been copied to `kuu/builds/` or given a recorded sha256.
 - Kuu VP9 drain-fix system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-batteryfix.img`
   sha256 `3f5306c3c46901f69a08d64e1a083dc4683e9aa3c0f99cd3595b0c94c4657158`
   (`IMAGE_OK`; built on `dev-17` `2da3b75`, so it includes the multi-split
@@ -886,6 +917,37 @@ Newest first:
 
 All current commits are pushed to `origin` (`draumaz/kuu`); never push to `upstream`.
 Newest first:
+- **`9773aff` docs: rewrite README for Kuu**
+  - Concise Kuu README for Surface Duo 1 (current features, installation,
+    documentation links, licensing); removed legacy README images except the
+    Kuu logo.
+- **`2fbfc34` Duo: keep nested split backdrop black during taskbar gestures**
+  - Adds `patches/duo/platform_frameworks_base/0029-...patch` (AOSP
+    `frameworks/base` `9620bc1fb`): TDA-level opaque black backdrop behind
+    nested multi-split panes while nested + opaque `split_divider_background`
+    on `DuoNestedDividerView`. See the 2026-12-17 bullet under "Key paths" for
+    root cause, build/flash and on-device verification.
+- **`f422b79` Duo: splash icon right panel, screen recorder fix, smoother overview (2026-12-17 dogfood)**
+  - Adds `0027` (SplashScreenView right-panel centering),
+    `0028` (SystemUI screen recorder decoder/level/cleanup fix) and
+    Launcher3 `0012` (gesture overview enter smoothing); records the flashed,
+    hardware-verified 20261217 dogfood image `c4bbffdd...` in HANDOFF.
+- **`2da3b75` Duo: free nested split placement, pane replacement, and recents fix**
+  - Adds `0025` (quarter snap ratios, 40dp nested handle), `0026` (free
+    placement, pane replacement, 100% dismiss) and Launcher3 `0011`
+    (nested-pane recents isolation/fractional bounds).
+- **`88d0e34` Duo: fix nested multi-split handling and add pane resize**
+  - Adds `0024`: nested counterpart resolution/hit-testing, Duo app-handle and
+    menu positions from task bounds, hinge-pinned panel divider, per-panel
+    nested divider handles, null-RemoteTransition fullscreen exit.
+- **`1be6c47` Duo: add nested multi-split for three and four panes**
+  - Adds `0023`: nested multi-split behind `persist.sys.phh.duo.multisplit`,
+    split-select nesting and `wm shell splitscreen moveToDuoPane`.
+- **`d88bbdd` Duo: VP9 crop fix boot image + rebuild system image (batteryfix)**
+  - Updated embedded 5.4 boot image to `8029bf6f...` (kernel `4a60ad557`),
+    CE batteryfix system image `3f5306c3...`.
+- **`f08d4e5` chore: drop legacy TrebleDroid A16 syncbot workflow and sync script**
+  - Removed the scheduled syncbot workflow/script (cleanup).
 - **`f33dc7c` Duo: add patch fixing GPU touch boost for 5.4 kernel**
   - Adds `patches/duo/device_phh_treble/0037-...patch` (matching AOSP
     `device/phh/treble` commit `e94d78d`): `duo-touch-boost.sh` now treats the
@@ -1233,6 +1295,17 @@ drop bogus `wsa-codec.1..4` entries, and set
 - Older detailed logs: `PORT_HISTORY.md` Sections 8–11.
 
 ## 11. Suggested Next Action After Compaction
+
+**Current (2026-12-17):** device is on the locally built `systemimage` from
+14:52 (`aosp/out/target/product/tdgsi_arm64_ab/system.img`, build date 22:24
+UTC; includes `platform_frameworks_base/0029` — kuu `2fbfc34`, AOSP `9620bc1fb`,
+nested-split black backdrop + divider background; see the 2026-12-17 bullet
+under "Key paths"). The fix is hardware-verified on a 3-pane split
+(before/mid/after taskbar-gesture screenshots; live SF layer
+`Duo nested backdrop#175`). Remaining housekeeping: copy that image into
+`kuu/builds/` with a recorded sha256 and update this file; the previous
+exported image is still `aosp-arm64-ab-gapps-17.0-20261217-kuu-dogfood.img`
+(sha `c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
 
 1. Release `v2026.12.15` is published on clean kernel `2f72bb9ce` + system
    image `6641e7e1...` (`.img.xz` `65540205...`; pushed kernel `duo-5.4`;

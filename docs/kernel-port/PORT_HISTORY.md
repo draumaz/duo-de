@@ -534,3 +534,64 @@ module install; `34c5b95` density 320; `ba29d72` module bind-mount.
   the built image. User physically verified all camera postures (folded-left,
   folded-right, unfolded) show correct orientation in both the viewfinder and
   the saved preview/image output.
+
+---
+
+## 14. Update 2026-12-17 (latest): dogfood image, overview/splash/recorder fixes, nested-split backdrop
+
+Detailed current state lives in `HANDOFF.md` (see "Key paths" image bullets and
+§5 ROM commits); this entry summarizes what changed since §13.
+
+### Kernel / system images
+- VP9 1080p crop-loop fix kernel `4a60ad557` packaged as boot image
+  `8029bf6f...` (embedded in the system image; live device reports
+  `5.4.302-kuu-5.4+ #140`). System image
+  `kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-batteryfix.img` sha256
+  `3f5306c3...` flashed via fastbootd and verified (YouTube 1080p: 0 reserved
+  crops / 0 `Wrong cropped rect`, 1 `PORT_RECONFIG`).
+- Dogfood image `kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-dogfood.img`
+  sha256 `c4bbffdd...` built on kuu `f08d4e5` with embedded boot `8029bf6f...`;
+  `IMAGE_OK`, flashed via fastbootd to `system_a` (`/data` preserved), and
+  hardware-verified for the fixes below.
+
+### ROM / framework / Launcher work (kuu `dev-17`, pushed)
+- `1be6c47` / `88d0e34` / `2da3b75` — Duo nested multi-split (3/4 panes):
+  `platform_frameworks_base/0023`-`0026` + Launcher3 `0011` (nested divider
+  handles, snap/fling/free placement, pane replacement/dismiss, split-pair
+  task ids, per-pane recents animation bounds).
+- `f422b79` — 2026-12-17 dogfood fixes: `0027` SplashScreenView right-panel
+  icon centering; `0028` SystemUI screen recorder decoder caps / AVC level /
+  start-failure cleanup; Launcher3 `0012` smoother gesture-nav overview enter.
+  Verified on device (right-panel splash centroid, 2784x1800@30 screen record
+  MP4, overview transition ~546 ms).
+- `9773aff` — README rewritten for Kuu (legacy images removed).
+- **`2fbfc34` — Duo: keep nested split backdrop black during taskbar gestures**
+  (AOSP `frameworks/base` `9620bc1fb`, exported patch
+  `kuu/patches/duo/platform_frameworks_base/0029-Duo-keep-nested-split-backdrop-black-during-taskbar-.patch`).
+  Root cause: `DuoNestedDividerView` painted only the white handle on a
+  transparent `TYPE_NAVIGATION_BAR_PANEL` window and the split panes had no
+  persistent black surface behind them; a transient-taskbar swipe starts the
+  recents gesture, which hides/transforms the stage dim layers and rounds the
+  pane leashes, exposing wallpaper in the pane gap around the nested handle
+  and at the display corners until the gesture cancels on finger lift.
+  Fix: in `StageCoordinator.java`, add an opaque black color layer
+  (`"Duo nested backdrop"`, layer `-1`) parented to the task display area
+  leash (`mRootTDAOrganizer.getDisplayAreaLeash(mDisplayId)`) below all tasks
+  while a Duo pane is nested; visibility is driven from
+  `updateDuoNestedDividers()` via `updateDuoNestedBackdrop()` using
+  `isDuoMultiSplitEnabled() && mSplitLayout != null && mSplitRootTaskInfo != null
+  && isSplitActive() && isSplitScreenVisible() && !mKeyguardActive &&
+  isDuoNestedActive()` (not `mSplitRootTaskInfo.isVisible`, so it stays up
+  through taskbar/recents gestures) and released from
+  `removeDuoNestedDividers()` via `releaseDuoNestedBackdrop()`. Also set
+  `setBackgroundResource(R.color.split_divider_background)` on
+  `DuoNestedDividerView` so the handle strip is black independently of the
+  backdrop.
+  Status: committed/pushed, built into
+  `aosp/out/target/product/tdgsi_arm64_ab/system.img` at 14:52 (239 steps),
+  flashed to the device, and hardware-verified on a 3-pane split:
+  `dumpsys SurfaceFlinger` shows `Duo nested backdrop#175` as the first child
+  of `DefaultTaskDisplayArea#9`, and before/mid/after taskbar-gesture
+  screenshots keep the nested divider strip/backdrop dark with no wallpaper
+  peeking around the handle or display corners. The image is not yet copied to
+  `kuu/builds/` and has no recorded sha256.
