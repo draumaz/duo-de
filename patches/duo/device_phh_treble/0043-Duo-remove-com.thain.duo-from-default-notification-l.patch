@@ -1,0 +1,23 @@
+From 6780d828ddfc45a253a36a28e886d4ba0b1352f5 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Fri, 18 Dec 2026 07:41:51 -0800
+Subject: [PATCH] Duo: remove com.thain.duo from default notification listeners
+
+---
+ overlay/frameworks/base/core/res/res/values/config.xml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/overlay/frameworks/base/core/res/res/values/config.xml b/overlay/frameworks/base/core/res/res/values/config.xml
+index f7a34a2..4300ac4 100644
+--- a/overlay/frameworks/base/core/res/res/values/config.xml
++++ b/overlay/frameworks/base/core/res/res/values/config.xml
+@@ -88,5 +88,5 @@
+ 
+     <!-- Colon separated list of package names that should be granted Notification Listener access, 
+ 		can be overrided by GMS Config! Add here for vanilla build users.  -->
+-    <string name="config_defaultListenerAccessPackages" translatable="false">com.android.launcher3:com.thain.duo</string>
++    <string name="config_defaultListenerAccessPackages" translatable="false">com.android.launcher3</string>
+ </resources>
+-- 
+2.56.1
+

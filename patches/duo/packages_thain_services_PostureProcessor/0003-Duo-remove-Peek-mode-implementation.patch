@@ -1,0 +1,1483 @@
+From e29decd6378768be817720ef1847aa37a68bbcf6 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Fri, 18 Dec 2026 07:39:56 -0800
+Subject: [PATCH] Duo: remove Peek mode implementation
+
+Delete the Peek overlay controller, notification listener service, rotated layout helper, battery box view, peek layouts/drawables, and related resources. Remove the notification listener service from the manifest, drop the now-unused constraintlayout/coroutines static libs, and remove Peek state/overlay calls from PostureProcessorService while keeping hardware Peek/Closed posture mappings, Closed composition=2, screen on/off touch receiver, posture lock preference, hall wake/sleep, and hinge forwarding intact.
+---
+ Android.bp                                    |   2 -
+ src/main/AndroidManifest.xml                  |   9 -
+ .../duo/PeekNotificationListenerService.kt    | 107 ------
+ .../com/thain/duo/PostureProcessorService.kt  |  71 +---
+ .../thain/duo/controllers/PeekController.kt   | 314 ------------------
+ .../thain/duo/controllers/RotatedLayout.kt    |  68 ----
+ .../duo/sources/ListenerNotificationSource.kt |  42 ---
+ .../com/thain/duo/views/BatteryBoxView.kt     | 305 -----------------
+ src/main/res/drawable/ic_peek_battery.xml     |  12 -
+ .../res/drawable/ic_peek_battery_charging.xml |  17 -
+ src/main/res/drawable/ic_peek_more.xml        |  11 -
+ src/main/res/drawable/peek_box_bg.xml         |   9 -
+ src/main/res/layout/peek_battery_box.xml      |  37 ---
+ src/main/res/layout/peek_mode.xml             |  94 ------
+ src/main/res/layout/peek_notif_box.xml        |  31 --
+ src/main/res/layout/peek_panel.xml            |  55 ---
+ src/main/res/layout/peek_strip.xml            |  43 ---
+ src/main/res/values/attrs.xml                 |   7 -
+ 18 files changed, 2 insertions(+), 1232 deletions(-)
+ delete mode 100644 src/main/kotlin/com/thain/duo/PeekNotificationListenerService.kt
+ delete mode 100644 src/main/kotlin/com/thain/duo/controllers/PeekController.kt
+ delete mode 100644 src/main/kotlin/com/thain/duo/controllers/RotatedLayout.kt
+ delete mode 100644 src/main/kotlin/com/thain/duo/sources/ListenerNotificationSource.kt
+ delete mode 100644 src/main/kotlin/com/thain/duo/views/BatteryBoxView.kt
+ delete mode 100644 src/main/res/drawable/ic_peek_battery.xml
+ delete mode 100644 src/main/res/drawable/ic_peek_battery_charging.xml
+ delete mode 100644 src/main/res/drawable/ic_peek_more.xml
+ delete mode 100644 src/main/res/drawable/peek_box_bg.xml
+ delete mode 100644 src/main/res/layout/peek_battery_box.xml
+ delete mode 100644 src/main/res/layout/peek_mode.xml
+ delete mode 100644 src/main/res/layout/peek_notif_box.xml
+ delete mode 100644 src/main/res/layout/peek_panel.xml
+ delete mode 100644 src/main/res/layout/peek_strip.xml
+ delete mode 100644 src/main/res/values/attrs.xml
+
+diff --git a/Android.bp b/Android.bp
+index 6f124d9..367e53f 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -7,8 +7,6 @@ android_app {
+     resource_dirs: ["src/main/res"],
+ 
+     static_libs: [
+-        "androidx-constraintlayout_constraintlayout",
+-        "kotlinx_coroutines",
+         "vendor.surface.displaytopology-V1.2-java",
+         "vendor.surface.touchpen-V1.0-java",
+         "vendor.surface.touchpen-V1.3-java"
+diff --git a/src/main/AndroidManifest.xml b/src/main/AndroidManifest.xml
+index 5c8df57..933911b 100644
+--- a/src/main/AndroidManifest.xml
++++ b/src/main/AndroidManifest.xml
+@@ -46,14 +46,5 @@
+ 			</intent-filter>
+ 		</service>
+ 
+-		<service
+-			android:name=".PeekNotificationListenerService"
+-			android:exported="true"
+-			android:label="DUO-DE Peek Notification Listener Service"
+-			android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+-			<intent-filter>
+-				<action android:name="android.service.notification.NotificationListenerService" />
+-			</intent-filter>
+-		</service>
+ 	</application>
+ </manifest>
+diff --git a/src/main/kotlin/com/thain/duo/PeekNotificationListenerService.kt b/src/main/kotlin/com/thain/duo/PeekNotificationListenerService.kt
+deleted file mode 100644
+index 280a7de..0000000
+--- a/src/main/kotlin/com/thain/duo/PeekNotificationListenerService.kt
++++ /dev/null
+@@ -1,107 +0,0 @@
+-package com.thain.duo
+-
+-import android.app.Notification
+-import android.app.NotificationManager
+-import android.content.ComponentName
+-import android.service.notification.NotificationListenerService
+-import android.service.notification.NotificationListenerService.Ranking
+-import android.service.notification.NotificationListenerService.RankingMap
+-import android.service.notification.StatusBarNotification
+-
+-/**
+- * Reads the device's active notifications and turns them into one [PeekNotification] per app:
+- * the app's small icon plus how many of its notifications are showing.
+- *
+- * Manifest: see the snippet in the README/chat. The system only binds this service once it has
+- * been granted notification access (see "Granting access" in the chat).
+- *
+- * Callbacks arrive on the main thread.
+- */
+-class PeekNotificationListenerService : NotificationListenerService() {
+-
+-    companion object {
+-        /** The one source PeekController reads from. Same process as this service. */
+-        val source = ListenerNotificationSource()
+-
+-        /**
+-         * Ongoing notifications (media players, foreground services, calls...) are left out
+-         * unless this is true.
+-         */
+-        var includeOngoing = false
+-    }
+-
+-    override fun onListenerConnected() = rebuild()
+-
+-    override fun onListenerDisconnected() {
+-        source.publish(emptyList())
+-        // Ask the system to bind us again. Only works while access is still granted.
+-        requestRebind(ComponentName(this, PeekNotificationListenerService::class.java))
+-    }
+-
+-    override fun onNotificationPosted(sbn: StatusBarNotification) = rebuild()
+-
+-    override fun onNotificationRemoved(sbn: StatusBarNotification) = rebuild()
+-
+-    // Importance, DND and other ranking changes can add or hide notifications without a post/remove.
+-    override fun onNotificationRankingUpdate(rankingMap: RankingMap) = rebuild()
+-
+-    private fun rebuild() {
+-        // Throws if we're not bound yet, so treat that as "nothing to show".
+-        val active = runCatching { activeNotifications }.getOrNull() ?: return
+-        val rankingMap = runCatching { currentRanking }.getOrNull() ?: return
+-
+-        // 1. Keep what Peek should show, with each notification's rank (0 = most important).
+-        val ranking = Ranking()
+-        val candidates = ArrayList<Pair<StatusBarNotification, Int>>()
+-        for (sbn in active) {
+-            if (!rankingMap.getRanking(sbn.key, ranking)) continue
+-            if (!shouldShow(sbn, ranking)) continue
+-            candidates += sbn to ranking.rank
+-        }
+-        candidates.sortBy { it.second }
+-
+-        // 2. Drop group summaries that have children in the list, so a group isn't counted twice.
+-        //    A lone summary (an app that posts only the summary) is kept.
+-        val groupsWithChildren = candidates
+-            .filter { !isGroupSummary(it.first) }
+-            .map { it.first.groupKey }
+-            .toSet()
+-        val notifs = candidates
+-            .map { it.first }
+-            .filter { !isGroupSummary(it) || it.groupKey !in groupsWithChildren }
+-
+-        // 3. One box per app, in order of its most important notification.
+-        val byApp = LinkedHashMap<String, MutableList<StatusBarNotification>>()
+-        for (sbn in notifs) byApp.getOrPut(sbn.packageName) { mutableListOf() } += sbn
+-
+-        val result = byApp.mapNotNull { (pkg, list) ->
+-            // Use the icon of the app's most important notification that has a loadable one.
+-            val icon = list.firstNotNullOfOrNull {
+-                runCatching { it.notification.smallIcon?.loadDrawable(this) }.getOrNull()
+-            } ?: return@mapNotNull null
+-            PeekNotification(key = pkg, icon = icon, count = list.size)
+-        }
+-
+-        source.publish(result)
+-    }
+-
+-    private fun isGroupSummary(sbn: StatusBarNotification) =
+-        (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+-
+-    @Suppress("DEPRECATION") // SUPPRESSED_EFFECT_STATUS_BAR is deprecated but still set by the system
+-    private fun shouldShow(sbn: StatusBarNotification, ranking: Ranking): Boolean {
+-        // Peek is visible without unlocking, so never show secret notifications. Private ones are
+-        // fine: Peek only shows the app icon and a count, never the content.
+-        if (sbn.notification.visibility == Notification.VISIBILITY_SECRET) return false
+-
+-        if (!includeOngoing && sbn.isOngoing) return false
+-
+-        // Silent-and-hidden notifications (the "minimized" ones) don't get a status bar icon either.
+-        if (ranking.importance < NotificationManager.IMPORTANCE_LOW) return false
+-        if ((ranking.suppressedVisualEffects and
+-                NotificationManager.Policy.SUPPRESSED_EFFECT_STATUS_BAR) != 0
+-        ) return false
+-
+-        return true
+-    }
+-}
+\ No newline at end of file
+diff --git a/src/main/kotlin/com/thain/duo/PostureProcessorService.kt b/src/main/kotlin/com/thain/duo/PostureProcessorService.kt
+index 5ca9090..bd2202b 100644
+--- a/src/main/kotlin/com/thain/duo/PostureProcessorService.kt
++++ b/src/main/kotlin/com/thain/duo/PostureProcessorService.kt
+@@ -35,8 +35,6 @@ import android.view.WindowManagerGlobal
+ import android.view.View
+ import android.util.Log
+ 
+-import kotlinx.coroutines.runBlocking
+-
+ import vendor.surface.displaytopology.V1_2.IDisplayTopology
+ 
+ import vendor.surface.touchpen.V1_0.ITouchPen as ITouchPenV1_0
+@@ -75,13 +73,6 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+ 
+     private var postureLockVal: PostureLockSetting = PostureLockSetting.Dynamic
+ 
+-    private var pluggedInIntentFilter: IntentFilter? = null
+-    private var pluggedInBroadcastReceiver: PluggedInBroadcastReceiver? = null
+-
+-    private var isPeekMode: Boolean = false
+-    private var isPeekModeEnabled: Boolean = true
+-    private lateinit var peekController: PeekController
+-
+     private var screenStateIntentFilter: IntentFilter? = null
+     private var screenStateReceiver: ScreenStateBroadcastReceiver? = null
+ 
+@@ -210,19 +201,6 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+         powerManager = applicationContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+         connectHal()
+         
+-        // Setup PeekController
+-        val peekHingeGap: Int = if (isHingeDisabled) 0 else HINGE_GAP
+-        peekController = PeekController(this, userWm!!, PeekNotificationListenerService.source, peekHingeGap, 5)
+-
+-        //On plugged in event, we want to re-show the overlay
+-        pluggedInBroadcastReceiver = PluggedInBroadcastReceiver()
+-        pluggedInIntentFilter = IntentFilter().also{intentFilter -> 
+-            intentFilter.addAction("android.intent.action.ACTION_POWER_CONNECTED")
+-            intentFilter.addAction("android.intent.action.ACTION_POWER_DISCONNECTED")
+-            this.registerReceiver(pluggedInBroadcastReceiver, intentFilter)
+-            Log.d(TAG, "Broadcast Receiver registered for plugged in event!")
+-        }
+-
+         // Filter the screen on/off events to control touch interactivity
+         screenStateReceiver = ScreenStateBroadcastReceiver()
+         screenStateIntentFilter = IntentFilter().also{intentFilter -> 
+@@ -235,8 +213,6 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+     }
+ 
+     private fun updatePreferences(){
+-        isPeekModeEnabled = SystemProperties.get("persist.sys.phh.duo.peek_mode_enabled", "1") == "1"
+-
+         // Set the System setting in PHH to select from 3 Int vars, Dynamic (0), Right(1), Left(2)
+         try{
+             postureLockVal = PostureLockSetting.fromInt(SystemProperties.get("persist.sys.phh.duo.posture_lock", "0").toInt())
+@@ -391,8 +367,6 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+             connectHalIfNeeded()
+             Log.d(TAG, "Setting hinge angle ${angle}")
+             touchHalAngleSet(angle)       
+-            if (angle < 50) isPeekMode = true
+-            else isPeekMode = false
+         } catch (e: Throwable) {
+             Log.e(TAG, "Cannot set angle", e)
+         }
+@@ -410,10 +384,7 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+         userWm?.let {
+             it.removeView(postureOverlay)
+         }
+-        
+-        peekController?.hide()
+ 
+-        unregisterReceiver(pluggedInBroadcastReceiver)
+         unregisterReceiver(screenStateReceiver) 
+     }
+ 
+@@ -529,7 +500,7 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+     }
+ 
+     private fun processPosture(newPosture: Posture) {
+-        // Update in case the user wants to see changes on peek mode.
++        // Refresh posture lock preference.
+         updatePreferences()
+ 
+         when (newPosture.posture) {
+@@ -569,11 +540,6 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+ 
+         var pt = postureType(newPosture.posture)
+ 
+-        if (pt != 3 && pt != 4 && pt != 5){
+-            peekController.hide()
+-        }
+-
+-        
+         when (pt) {
+             0 -> {
+                 // Should only restart the launcher if the composition has changed.
+@@ -604,19 +570,11 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+                 systemWm?.clearForcedDisplaySize(DEFAULT_DISPLAY)
+                 displayManager?.setDisplayOffsets(DEFAULT_DISPLAY, 0, 0)
+                 setComposition(2)
+-                
+-                //Always show overlay in this posture. 
+-                if (isPeekMode && isPeekModeEnabled) peekController.show()
+             }
+ 
+-            //The overlay refuses to show on these ones on Duo2. Forcing Dual Display.
+-            4 -> {
+-                setComposition(2)
+-                if (isPeekMode && isPeekModeEnabled) peekController.show()
+-            }
++            4,
+             5 -> {
+                 setComposition(2)
+-                if (isPeekMode && isPeekModeEnabled) peekController.show()
+             }
+             else -> {
+                 Log.d(TAG, "Unhandled posture");
+@@ -877,31 +835,6 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+         }
+     }
+ 
+-    inner class PluggedInBroadcastReceiver: BroadcastReceiver() {
+-        override fun onReceive(context: Context, intent: Intent){     
+-            val action: String? = intent.getAction()
+-            if(action == "android.intent.action.ACTION_POWER_CONNECTED" || action == "android.intent.action.ACTION_POWER_DISCONNECTED" ){
+-                // Get the current posture, check if it's either Closed and then show if it is one of these.
+-                // No posture reading yet (boot, or sensors off while closed): nothing to decide.
+-                val posture = currentPosture ?: return
+-                val pt = postureType(posture.posture)
+-
+-                //Check if the posture is closed or are we a Duo2
+-                if(!isDuo2 || pt != 3){
+-                    return
+-                }
+-                
+-                // There shouldn't be any reason for the device to be active during a closed position,
+-                // This should show the overlay and then force the device to sleep after 5 seconds if we're in this position.
+-                if(isPeekMode && isPeekModeEnabled){
+-                    peekController.show()
+-                    Log.d(TAG, "Received action ${action} and posture is closed, showing Overlay")
+-                }
+-                
+-            }
+-        }
+-    }
+-
+     public fun setPosture(postureMode: Int) {
+         when (postureMode) {
+             0 -> {
+diff --git a/src/main/kotlin/com/thain/duo/controllers/PeekController.kt b/src/main/kotlin/com/thain/duo/controllers/PeekController.kt
+deleted file mode 100644
+index 90a089f..0000000
+--- a/src/main/kotlin/com/thain/duo/controllers/PeekController.kt
++++ /dev/null
+@@ -1,314 +0,0 @@
+-package com.thain.duo
+-
+-import android.content.BroadcastReceiver
+-import android.content.Context
+-import android.content.Intent
+-import android.content.IntentFilter
+-import android.content.pm.ActivityInfo
+-import android.graphics.PixelFormat
+-import android.graphics.drawable.Drawable
+-import android.os.BatteryManager
+-import android.os.Handler
+-import android.os.Looper
+-import android.view.Gravity
+-import android.view.LayoutInflater
+-import android.view.View
+-import android.view.ViewGroup
+-import android.view.WindowManager
+-import android.widget.GridLayout
+-import android.widget.ImageView
+-import android.widget.LinearLayout
+-import android.widget.TextView
+-import android.util.Log
+-
+-/**
+- * One notification type on the peek strip (typically one app).
+- *
+- * @param count how many notifications of this type there are. The hinge strip shows the number
+- *        on the box only when it is greater than 1.
+- */
+-data class PeekNotification(val key: String, val icon: Drawable, val count: Int = 1)
+-
+-/**
+- * Battery state shown on every battery box.
+- *
+- * @param charging actively charging: drives the moving wave and the gradient pulse
+- * @param pluggedIn on a charger (including full): drives the bolt icon
+- */
+-data class BatteryState(val percent: Int, val charging: Boolean, val pluggedIn: Boolean)
+-
+-/**
+- * Where notification data comes from.
+- * Prototype: a fake. AOSP: back this with the active-notifications state
+- * SystemUI already exposes (group by package to get one entry + count per app).
+- */
+-interface PeekNotificationSource {
+-    fun current(): List<PeekNotification>
+-    fun addListener(listener: (List<PeekNotification>) -> Unit)
+-    fun removeListener(listener: (List<PeekNotification>) -> Unit)
+-}
+-
+-/**
+- * Owns the Peek Mode window and its state.
+- *
+- * The whole overlay fades in when [show] is called and fades out when [hide] is called; the
+- * window is only removed once the fade-out finishes.
+- *
+- * The layout has two identical outer-edge panels plus a strip along the hinge on each screen
+- * (rotated 90 degrees: anticlockwise on the left screen, clockwise on the right). Each strip
+- * holds the clock, a battery box, then one box per notification type. All bind functions
+- * update every copy.
+- *
+- * Notification slots: at most [maxVisible] types are shown. If there are more, the next slot
+- * becomes an ellipsis icon. On the hinge strip that ellipsis box also shows how many
+- * notification TYPES are hidden (not how many notifications).
+- *
+- * @param hingeWidthPx hinge gap in RAW PIXELS within the single combined display
+- *        (66 for the target device). It is deliberately not converted from dp.
+- *        Kept as a parameter so it can be changed in one place.
+- * @param maxVisible how many notification types are drawn before the ellipsis slot.
+- */
+-class PeekController(
+-    private val context: Context,
+-    private val windowManager: WindowManager,
+-    private val notifications: PeekNotificationSource,
+-    private val hingeWidthPx: Int = DEFAULT_HINGE_GAP_PX,
+-    private val maxVisible: Int = 5,
+-) {
+-    companion object {
+-        /** Hinge gap of the only device this targets, in pixels. Since this is only 
+-         *  useful for Duo2, we leave it at duo2 defaults.
+-         */
+-        const val DEFAULT_HINGE_GAP_PX = 66
+-
+-        /**
+-         * The orientation Peek is always shown in, whatever the device's physical orientation.
+-         * The layout assumes the spanned display with a vertical hinge (left screen | hinge |
+-         * right screen), i.e. the wide orientation. If your device maps that to a different
+-         * rotation, change this one constant (e.g. SCREEN_ORIENTATION_REVERSE_LANDSCAPE).
+-         */
+-        const val FORCED_ORIENTATION = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+-
+-        /** Fade of the whole overlay when it becomes active / is deactivated. */
+-        const val FADE_IN_MS = 300L
+-        const val FADE_OUT_MS = 300L
+-        const val TAG = "PostureProcessorPeekController"
+-    }
+-
+-    private var peekView: View? = null
+-
+-    /** True between [show] and [hide]. The window can outlive this briefly while it fades out. */
+-    private var visible = false
+-
+-    private val handler = Handler(Looper.getMainLooper())
+-    private val autoHide = Runnable { hide() }
+-
+-    val isShowing: Boolean get() = visible
+-
+-    private var batteryState: BatteryState? = null
+-
+-    private val notifListener: (List<PeekNotification>) -> Unit = { bindNotifications(it) }
+-
+-    private val batteryReceiver = object : BroadcastReceiver() {
+-        override fun onReceive(c: Context, intent: Intent) = bindBattery(intent)
+-    }
+-
+-    /**
+-     * Fades the overlay in. Calling it while it is fading out brings it back.
+-     * @param timeoutMs auto-hide delay, or null to stay until [hide] is called.
+-     */
+-    fun show(timeoutMs: Long? = null) {
+-        val view = peekView ?: createWindow()
+-        if (!visible) {
+-            visible = true
+-
+-            // registerReceiver returns the last sticky battery broadcast: use it for first paint.
+-            val sticky = context.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+-            if (sticky != null) bindBattery(sticky) else applyBattery()
+-            notifications.addListener(notifListener)
+-            bindNotifications(notifications.current())
+-
+-            view.animate().cancel() // also cancels a pending fade-out removal
+-            view.animate().alpha(1f).setDuration(FADE_IN_MS).start()
+-        }
+-        handler.removeCallbacks(autoHide)
+-        timeoutMs?.let { handler.postDelayed(autoHide, it) }
+-    }
+-
+-    /** Fades the overlay out, then removes its window. */
+-    fun hide() {
+-        handler.removeCallbacks(autoHide)
+-        val view = peekView ?: return
+-        if (!visible) return
+-        visible = false
+-
+-        // Stop live updates now; the view just stays up while it fades.
+-        notifications.removeListener(notifListener)
+-        runCatching { context.unregisterReceiver(batteryReceiver) }
+-
+-        view.animate().cancel()
+-        // withEndAction only runs if the fade finishes; show() cancels it to bring the overlay back.
+-        view.animate().alpha(0f).setDuration(FADE_OUT_MS).withEndAction {
+-            view.visibility = View.INVISIBLE
+-            removeWindow(view)
+-        }.start()
+-    }
+-
+-    private fun createWindow(): View {
+-        val view = LayoutInflater.from(context).inflate(R.layout.peek_mode, null)
+-        view.findViewById<View>(R.id.peek_hinge_gap).layoutParams.width = hingeWidthPx
+-        view.alpha = 0f // faded in by show()
+-        peekView = view
+-
+-        // Outer panels: battery background rounded on all corners (strips keep top-only).
+-        panels().forEach {
+-            it.findViewById<BatteryBoxView>(R.id.peek_panel_battery).setRoundAllCorners(true)
+-        }
+-
+-        windowManager.addView(view, layoutParams())
+-        return view
+-    }
+-
+-    private fun removeWindow(view: View) {
+-        if (peekView === view && !visible) {
+-            runCatching { windowManager.removeView(view) }
+-            peekView = null
+-        }
+-    }
+-
+-    /** The two cloned outer panels. Child ids repeat inside each, so look them up per panel. */
+-    private fun panels(): List<View> {
+-        val view = peekView ?: return emptyList()
+-        return listOf(R.id.peek_panel_left, R.id.peek_panel_right)
+-            .mapNotNull { view.findViewById<View>(it) }
+-    }
+-
+-    /** The two cloned hinge strips (left screen, right screen). */
+-    private fun strips(): List<View> {
+-        val view = peekView ?: return emptyList()
+-        return listOf(R.id.peek_strip_left, R.id.peek_strip_right)
+-            .mapNotNull { view.findViewById<View>(it) }
+-    }
+-
+-    private fun bindBattery(intent: Intent) {
+-        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+-        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+-        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING // drives the wave + pulse
+-        val pluggedIn = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0 // drives the bolt icon
+-        val pct = if (level >= 0 && scale > 0) level * 100 / scale else 0
+-
+-        batteryState = BatteryState(pct, charging, pluggedIn)
+-        applyBattery()
+-    }
+-
+-    /** Pushes the current battery state (the test override if set, else the real one) into every box. */
+-    private fun applyBattery() {
+-        val state = batteryState ?: return
+-        // Every battery box (outer panels + hinge strips) is the same view: percent, icon,
+-        // level-colored fill animating up from 0, and the wave + gradient pulse while charging.
+-        panels().forEach {
+-            it.findViewById<BatteryBoxView>(R.id.peek_panel_battery)
+-                .setLevel(state.percent, state.charging, state.pluggedIn)
+-        }
+-        strips().forEach {
+-            it.findViewById<BatteryBoxView>(R.id.peek_strip_battery)
+-                .setLevel(state.percent, state.charging, state.pluggedIn)
+-        }
+-    }
+-
+-    private fun bindNotifications(list: List<PeekNotification>) {
+-        val density = context.resources.displayMetrics.density
+-        val size = (24 * density).toInt()
+-        val margin = (6 * density).toInt()
+-        val total = list.sumOf { it.count }
+-        val countLabel = when (total) {
+-            0 -> ""
+-            1 -> "1 notification"
+-            else -> "$total notifications"
+-        }
+-
+-        // Types that get their own slot, and how many TYPES spill into the ellipsis slot.
+-        val visibleTypes = list.take(maxVisible)
+-        val hiddenTypes = list.size - visibleTypes.size
+-
+-        // A Drawable instance shouldn't be shared between views, so every view gets its own copy.
+-        fun ownIcon(n: PeekNotification): Drawable =
+-            n.icon.constantState?.newDrawable()?.mutate() ?: n.icon
+-        fun moreIcon(): Drawable = context.getDrawable(R.drawable.ic_peek_more)!!
+-
+-        // Outer-edge panels: icon grid (ellipsis icon in the overflow slot) + total count
+-        panels().forEach { panel ->
+-            val grid = panel.findViewById<GridLayout>(R.id.peek_notif_icons)
+-            val countText = panel.findViewById<TextView>(R.id.peek_notif_count)
+-
+-            fun addIcon(drawable: Drawable) {
+-                val icon = ImageView(context).apply {
+-                    setImageDrawable(drawable)
+-                    setColorFilter(0xFFFFFFFF.toInt())
+-                }
+-                grid.addView(icon, GridLayout.LayoutParams().apply {
+-                    width = size; height = size
+-                    setMargins(margin, margin, margin, margin)
+-                })
+-            }
+-
+-            grid.removeAllViews()
+-            visibleTypes.forEach { addIcon(ownIcon(it)) }
+-            if (hiddenTypes > 0) addIcon(moreIcon())
+-
+-            countText.text = countLabel
+-            countText.visibility = if (total == 0) View.GONE else View.VISIBLE
+-        }
+-
+-        // Hinge strips: one rounded-top box per type. The number shows only when that type has
+-        // more than one notification. The overflow box is an ellipsis plus the hidden type count.
+-        val inflater = LayoutInflater.from(context)
+-        strips().forEach { strip ->
+-            val row = strip.findViewById<LinearLayout>(R.id.peek_strip_icons)
+-
+-            fun addBox(drawable: Drawable, number: String?) {
+-                val box = inflater.inflate(R.layout.peek_notif_box, row, false)
+-                box.findViewById<ImageView>(R.id.peek_box_icon).setImageDrawable(drawable)
+-                box.findViewById<TextView>(R.id.peek_box_count).apply {
+-                    if (number == null) {
+-                        visibility = View.GONE
+-                    } else {
+-                        text = number
+-                        visibility = View.VISIBLE
+-                    }
+-                }
+-                row.addView(box)
+-            }
+-
+-            row.removeAllViews()
+-            visibleTypes.forEach { n ->
+-                addBox(ownIcon(n), if (n.count > 1) n.count.toString() else null)
+-            }
+-            if (hiddenTypes > 0) addBox(moreIcon(), hiddenTypes.toString())
+-        }
+-    }
+-
+-    private fun layoutParams() = WindowManager.LayoutParams(
+-        ViewGroup.LayoutParams.MATCH_PARENT,
+-        ViewGroup.LayoutParams.MATCH_PARENT,
+-        // Prototype only (needs "draw over other apps"). In SystemUI use a window type
+-        // SystemUI is allowed to add, the same way other full-display SystemUI windows do.
+-        WindowManager.LayoutParams.TYPE_SYSTEM_ERROR,
+-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
+-        // Translucent (not OPAQUE) so fading the root view's alpha reveals what's underneath
+-        // instead of fading black into black. The content itself is still opaque black at alpha 1.
+-        PixelFormat.TRANSLUCENT
+-    ).apply {
+-        gravity = Gravity.TOP or Gravity.START
+-        layoutInDisplayCutoutMode =
+-            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+-        // Pin the display to one orientation while Peek is up, so the view never rotates with the device.
+-        screenOrientation = FORCED_ORIENTATION
+-        screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL
+-    }
+-}
+\ No newline at end of file
+diff --git a/src/main/kotlin/com/thain/duo/controllers/RotatedLayout.kt b/src/main/kotlin/com/thain/duo/controllers/RotatedLayout.kt
+deleted file mode 100644
+index 914b983..0000000
+--- a/src/main/kotlin/com/thain/duo/controllers/RotatedLayout.kt
++++ /dev/null
+@@ -1,68 +0,0 @@
+-package com.thain.duo
+-
+-import android.content.Context
+-import android.util.AttributeSet
+-import android.widget.FrameLayout
+-
+-/**
+- * Hosts ONE child laid out as a normal horizontal row, then rotates it 90 degrees
+- * (app:childRotation="90" for clockwise, "-90" for anticlockwise) so it runs vertically.
+- *
+- * Unlike android:rotation on the child, this swaps width/height for layout purposes: the
+- * parent sees a tall, thin view of (child height) x (available height), so ConstraintLayout can
+- * anchor it against an edge correctly. The child is measured as if it were lying along our
+- * height, which makes `match_parent` width mean "the full length of the strip".
+- */
+-class RotatedLayout @JvmOverloads constructor(
+-    context: Context,
+-    attrs: AttributeSet? = null,
+-) : FrameLayout(context, attrs) {
+-
+-    private val degrees: Float
+-
+-    init {
+-        clipChildren = false
+-        clipToPadding = false
+-        val a = context.obtainStyledAttributes(attrs, R.styleable.RotatedLayout)
+-        degrees = a.getFloat(R.styleable.RotatedLayout_childRotation, 90f)
+-        a.recycle()
+-    }
+-
+-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+-        val child = getChildAt(0)
+-        if (child == null || child.visibility == GONE) {
+-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+-            return
+-        }
+-        val lp = child.layoutParams
+-        // The child's width runs along OUR height, and its height along OUR width.
+-        child.measure(
+-            getChildMeasureSpec(heightMeasureSpec, 0, lp.width),
+-            getChildMeasureSpec(widthMeasureSpec, 0, lp.height),
+-        )
+-        setMeasuredDimension(
+-            resolveSize(child.measuredHeight, widthMeasureSpec),
+-            resolveSize(child.measuredWidth, heightMeasureSpec),
+-        )
+-    }
+-
+-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+-        val child = getChildAt(0) ?: return
+-        if (child.visibility == GONE) return
+-
+-        val w = right - left
+-        val h = bottom - top
+-        val cw = child.measuredWidth
+-        val ch = child.measuredHeight
+-
+-        // Lay the child out unrotated and centered, then rotate about its center.
+-        // Its unrotated box is wider than we are, but after the 90 degree turn it
+-        // exactly fills our (thin, tall) bounds.
+-        val cl = (w - cw) / 2
+-        val ct = (h - ch) / 2
+-        child.layout(cl, ct, cl + cw, ct + ch)
+-        child.pivotX = cw / 2f
+-        child.pivotY = ch / 2f
+-        child.rotation = degrees
+-    }
+-}
+diff --git a/src/main/kotlin/com/thain/duo/sources/ListenerNotificationSource.kt b/src/main/kotlin/com/thain/duo/sources/ListenerNotificationSource.kt
+deleted file mode 100644
+index 564726f..0000000
+--- a/src/main/kotlin/com/thain/duo/sources/ListenerNotificationSource.kt
++++ /dev/null
+@@ -1,42 +0,0 @@
+-package com.thain.duo
+-
+-/**
+- * A [PeekNotificationSource] fed by [PeekNotificationListenerService].
+- *
+- * The service and the PeekController live in the same process, so one shared instance
+- * ([PeekNotificationListenerService.source]) is enough. Everything runs on the main thread:
+- * NotificationListenerService delivers its callbacks there, and the controller touches views
+- * from the listener callback.
+- */
+-class ListenerNotificationSource : PeekNotificationSource {
+- 
+-    private val listeners = mutableSetOf<(List<PeekNotification>) -> Unit>()
+-    private var items: List<PeekNotification> = emptyList()
+-    private var signature: List<Pair<String, Int>> = emptyList()
+- 
+-    override fun current(): List<PeekNotification> = items
+- 
+-    override fun addListener(listener: (List<PeekNotification>) -> Unit) {
+-        listeners += listener
+-    }
+- 
+-    override fun removeListener(listener: (List<PeekNotification>) -> Unit) {
+-        listeners -= listener
+-    }
+- 
+-    /**
+-     * Called by the service whenever it has rebuilt the list.
+-     *
+-     * Ranking updates arrive for every notification event in the system, so most rebuilds
+-     * produce the same boxes. Skip those instead of redrawing the strip: two lists are "the
+-     * same" when they hold the same apps with the same counts, in the same order.
+-     */
+-    internal fun publish(newItems: List<PeekNotification>) {
+-        val newSignature = newItems.map { it.key to it.count }
+-        if (newSignature == signature) return
+-        signature = newSignature
+-        items = newItems
+-        listeners.toList().forEach { it(newItems) }
+-    }
+-}
+- 
+\ No newline at end of file
+diff --git a/src/main/kotlin/com/thain/duo/views/BatteryBoxView.kt b/src/main/kotlin/com/thain/duo/views/BatteryBoxView.kt
+deleted file mode 100644
+index 10c7ad7..0000000
+--- a/src/main/kotlin/com/thain/duo/views/BatteryBoxView.kt
++++ /dev/null
+@@ -1,305 +0,0 @@
+-package com.thain.duo
+-
+-import android.animation.ValueAnimator
+-import android.content.Context
+-import android.graphics.Canvas
+-import android.graphics.Color
+-import android.graphics.LinearGradient
+-import android.graphics.Paint
+-import android.graphics.Path
+-import android.graphics.Shader
+-import android.util.AttributeSet
+-import android.view.animation.AccelerateDecelerateInterpolator
+-import android.view.animation.DecelerateInterpolator
+-import android.view.animation.LinearInterpolator
+-import android.widget.FrameLayout
+-import android.widget.ImageView
+-import android.widget.TextView
+-import kotlin.math.PI
+-import kotlin.math.max
+-import kotlin.math.min
+-import kotlin.math.sin
+-
+-/**
+- * The battery box used in both the outer panels and the hinge strips (peek_battery_box.xml).
+- *
+- * - Rounded TOP corners, flat bottom (or all four corners via [setRoundAllCorners]).
+- * - Background is a bar filling the box horizontally from the left in proportion to the
+- *   battery level. Every time the view attaches (each time Peek is shown) the bar animates up
+- *   from 0 to the current level; later level changes animate smoothly from where it is.
+- * - Base color: green normally, orange below 30%, red below 15%. The color follows the real
+- *   level (not the animating bar) and cross-fades when it changes.
+- * - While charging:
+- *     * the bar's leading edge is a sine wave that keeps moving, and
+- *     * the bar pulses between a uniformly brighter version of the base color and a gradient
+- *       running from the base color to a lighter version of it (lighter green when green).
+- * - Shows the percent, and a battery icon that gains a lightning bolt while plugged in.
+- *
+- * Children: an ImageView with id peek_battery_icon and a TextView with id peek_battery_text.
+- *
+- * "Horizontally" and "top" are in this view's own frame. Inside the rotated hinge strip that
+- * means the fill grows along the strip and the rounded corners face away from the hinge.
+- */
+-class BatteryBoxView @JvmOverloads constructor(
+-    context: Context,
+-    attrs: AttributeSet? = null,
+-) : FrameLayout(context, attrs) {
+-
+-    private companion object {
+-        const val CORNER_DP = 10f           // keep equal to peek_box_bg.xml
+-        const val TRACK_COLOR = 0x26FFFFFF  // keep equal to peek_box_bg.xml
+-
+-        const val GREEN = 0xFF2E7D32.toInt()
+-        const val ORANGE = 0xFFEF6C00.toInt()
+-        const val RED = 0xFFC62828.toInt()
+-        const val ORANGE_BELOW = 30         // level < 30 -> orange
+-        const val RED_BELOW = 15            // level < 15 -> red
+-
+-        // Charging look, as how far each color is blended toward white
+-        const val BRIGHT_AMOUNT = 0.2f      // the solid "brighter base" end of the pulse
+-        const val LIGHT_AMOUNT = 0.45f      // the light end of the base -> lighter gradient
+-        const val PULSE_MS = 2000L          // one direction; a full cycle is twice this
+-
+-        const val WAVE_AMPLITUDE_DP = 3f
+-        const val WAVE_STEP_DP = 2f         // resolution of the wave outline
+-        const val WAVE_PERIOD_MS = 1800L    // time for the wave to travel one full period
+-
+-        const val FILL_MS = 1000L           // 0 -> current level
+-        const val COLOR_MS = 400L           // color cross-fade
+-    }
+-
+-    private val density = resources.displayMetrics.density
+-    private val corner = CORNER_DP * density
+-    private val waveAmplitude = WAVE_AMPLITUDE_DP * density
+-    private val waveStep = WAVE_STEP_DP * density
+-
+-    private val shape = Path()
+-    private val wavePath = Path()
+-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+-    private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+-
+-    // Cached so the gradient is only rebuilt when the bar's length or base color changes
+-    private var gradientShader: LinearGradient? = null
+-    private var gradientEdge = -1f
+-    private var gradientBase = 0
+-
+-    private var icon: ImageView? = null
+-    private var percentText: TextView? = null
+-
+-    private var targetLevel = 0   // the real battery level, 0..100
+-    private var shownLevel = 0f   // what is currently drawn, 0..100 (animated)
+-    private var shownColor = GREEN
+-    private var charging = false
+-    private var wavePhase = 0f    // radians
+-    private var pulse = 0f        // 0 = brighter solid base, 1 = base -> lighter gradient
+-
+-    private var fillAnimator: ValueAnimator? = null
+-    private var colorAnimator: ValueAnimator? = null
+-
+-    private val waveAnimator = ValueAnimator.ofFloat(0f, (2 * PI).toFloat()).apply {
+-        duration = WAVE_PERIOD_MS
+-        repeatCount = ValueAnimator.INFINITE
+-        interpolator = LinearInterpolator()
+-        addUpdateListener {
+-            wavePhase = it.animatedValue as Float
+-            invalidate()
+-        }
+-    }
+-
+-    private val pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+-        duration = PULSE_MS
+-        repeatCount = ValueAnimator.INFINITE
+-        repeatMode = ValueAnimator.REVERSE
+-        interpolator = AccelerateDecelerateInterpolator()
+-        addUpdateListener {
+-            pulse = it.animatedValue as Float
+-            invalidate()
+-        }
+-    }
+-
+-    init {
+-        setWillNotDraw(false) // ViewGroups skip onDraw by default
+-    }
+-
+-    override fun onFinishInflate() {
+-        super.onFinishInflate()
+-        icon = findViewById(R.id.peek_battery_icon)
+-        percentText = findViewById(R.id.peek_battery_text)
+-    }
+-
+-    /**
+-     * @param percent 0..100
+-     * @param isCharging true while actively charging: drives the wave and the gradient pulse
+-     * @param isPluggedIn true while on a charger (including full): shows the bolt icon
+-     */
+-    fun setLevel(percent: Int, isCharging: Boolean, isPluggedIn: Boolean) {
+-        targetLevel = percent.coerceIn(0, 100)
+-        charging = isCharging
+-        percentText?.text = "$targetLevel%"
+-        icon?.setImageResource(
+-            if (isPluggedIn) R.drawable.ic_peek_battery_charging else R.drawable.ic_peek_battery
+-        )
+-        updateColor(animate = isAttachedToWindow)
+-        updateChargingAnimations()
+-        // Before attach, onAttachedToWindow starts the 0 -> level animation instead.
+-        if (isAttachedToWindow) animateFill()
+-        invalidate()
+-    }
+-
+-    private fun colorForLevel(level: Int) = when {
+-        level < RED_BELOW -> RED
+-        level < ORANGE_BELOW -> ORANGE
+-        else -> GREEN
+-    }
+-
+-    private fun updateColor(animate: Boolean) {
+-        val to = colorForLevel(targetLevel)
+-        colorAnimator?.cancel()
+-        if (!animate || to == shownColor) {
+-            shownColor = to
+-            return
+-        }
+-        colorAnimator = ValueAnimator.ofArgb(shownColor, to).apply {
+-            duration = COLOR_MS
+-            addUpdateListener {
+-                shownColor = it.animatedValue as Int
+-                invalidate()
+-            }
+-            start()
+-        }
+-    }
+-
+-    private fun animateFill() {
+-        fillAnimator?.cancel()
+-        fillAnimator = ValueAnimator.ofFloat(shownLevel, targetLevel.toFloat()).apply {
+-            duration = FILL_MS
+-            interpolator = DecelerateInterpolator()
+-            addUpdateListener {
+-                shownLevel = it.animatedValue as Float
+-                invalidate()
+-            }
+-            start()
+-        }
+-    }
+-
+-    private fun updateChargingAnimations() {
+-        if (charging && isAttachedToWindow) {
+-            if (!waveAnimator.isStarted) waveAnimator.start()
+-            if (!pulseAnimator.isStarted) pulseAnimator.start()
+-        } else {
+-            waveAnimator.cancel()
+-            pulseAnimator.cancel()
+-        }
+-    }
+-
+-    override fun onAttachedToWindow() {
+-        super.onAttachedToWindow()
+-        shownLevel = 0f // always start from empty
+-        animateFill()
+-        updateChargingAnimations()
+-    }
+-
+-    override fun onDetachedFromWindow() {
+-        fillAnimator?.cancel()
+-        colorAnimator?.cancel()
+-        waveAnimator.cancel()
+-        pulseAnimator.cancel()
+-        super.onDetachedFromWindow()
+-    }
+-
+-    private var roundAll = false
+-
+-    /** Round all four corners (outer panels) instead of only the top two (hinge strips). */
+-    fun setRoundAllCorners(all: Boolean) {
+-        roundAll = all
+-        buildShape()
+-        invalidate()
+-    }
+-
+-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+-        super.onSizeChanged(w, h, oldw, oldh)
+-        buildShape()
+-    }
+-
+-    private fun buildShape() {
+-        shape.reset()
+-        val bottom = if (roundAll) corner else 0f
+-        // Radii order: top-left, top-right, bottom-right, bottom-left (x, y each).
+-        shape.addRoundRect(
+-            0f, 0f, width.toFloat(), height.toFloat(),
+-            floatArrayOf(corner, corner, corner, corner, bottom, bottom, bottom, bottom),
+-            Path.Direction.CW,
+-        )
+-    }
+-
+-    /**
+-     * The filled region with a sine-wave right edge: x(y) = edge + A * sin(k*y + phase).
+-     * One full period spans the box height, and the phase advances over time so the wave
+-     * travels. The amplitude fades out near empty/full so the bar never spills past the box.
+-     */
+-    private fun buildWavePath(edge: Float) {
+-        val w = width.toFloat()
+-        val h = height.toFloat()
+-        val fade = (min(edge, w - edge) / waveAmplitude).coerceIn(0f, 1f)
+-        val amp = waveAmplitude * fade
+-        val k = (2 * PI / h).toFloat()
+-
+-        fun edgeX(y: Float) = edge + amp * sin(k * y + wavePhase)
+-
+-        wavePath.reset()
+-        wavePath.moveTo(0f, 0f)
+-        var y = 0f
+-        while (y < h) {
+-            wavePath.lineTo(edgeX(y), y)
+-            y += waveStep
+-        }
+-        wavePath.lineTo(edgeX(h), h)
+-        wavePath.lineTo(0f, h)
+-        wavePath.close()
+-    }
+-
+-    /** Blends [color] toward white by [amount] (0 = unchanged, 1 = white). */
+-    private fun lighten(color: Int, amount: Float): Int {
+-        fun channel(c: Int) = c + ((255 - c) * amount).toInt()
+-        return Color.argb(255, channel(Color.red(color)), channel(Color.green(color)), channel(Color.blue(color)))
+-    }
+-
+-    /** Gradient from the base color at the bar's left to a lighter version of it at its edge. */
+-    private fun gradientFor(edge: Float, base: Int): LinearGradient {
+-        val cached = gradientShader
+-        if (cached != null && edge == gradientEdge && base == gradientBase) return cached
+-        return LinearGradient(
+-            0f, 0f, max(edge, 1f), 0f,
+-            base, lighten(base, LIGHT_AMOUNT),
+-            Shader.TileMode.CLAMP,
+-        ).also {
+-            gradientShader = it
+-            gradientEdge = edge
+-            gradientBase = base
+-        }
+-    }
+-
+-    override fun onDraw(canvas: Canvas) {
+-        // empty track
+-        paint.color = TRACK_COLOR
+-        canvas.drawPath(shape, paint)
+-
+-        val edge = width * shownLevel / 100f
+-        canvas.save()
+-        canvas.clipPath(shape)
+-        if (charging && edge > 0f) {
+-            buildWavePath(edge)
+-            // Pulse between a uniformly brighter base and a base -> lighter gradient. Painting the
+-            // gradient over the opaque brighter base at alpha = pulse is an exact cross-fade.
+-            paint.color = lighten(shownColor, BRIGHT_AMOUNT)
+-            canvas.drawPath(wavePath, paint)
+-            gradientPaint.shader = gradientFor(edge, shownColor)
+-            gradientPaint.alpha = (pulse * 255).toInt()
+-            canvas.drawPath(wavePath, gradientPaint)
+-        } else {
+-            paint.color = shownColor
+-            canvas.drawRect(0f, 0f, edge, height.toFloat(), paint)
+-        }
+-        canvas.restore()
+-    }
+-}
+\ No newline at end of file
+diff --git a/src/main/res/drawable/ic_peek_battery.xml b/src/main/res/drawable/ic_peek_battery.xml
+deleted file mode 100644
+index 08f8b87..0000000
+--- a/src/main/res/drawable/ic_peek_battery.xml
++++ /dev/null
+@@ -1,12 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Simple outlined battery (terminal on top). Put in res/drawable/. -->
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FFFFFFFF"
+-        android:fillType="evenOdd"
+-        android:pathData="M9,2h6v2h1.5c0.83,0 1.5,0.67 1.5,1.5v15c0,0.83 -0.67,1.5 -1.5,1.5h-9C6.67,22 6,21.33 6,20.5v-15C6,4.67 6.67,4 7.5,4H9z M8,6h8v14H8z" />
+-</vector>
+\ No newline at end of file
+diff --git a/src/main/res/drawable/ic_peek_battery_charging.xml b/src/main/res/drawable/ic_peek_battery_charging.xml
+deleted file mode 100644
+index 48681db..0000000
+--- a/src/main/res/drawable/ic_peek_battery_charging.xml
++++ /dev/null
+@@ -1,17 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Same battery as ic_peek_battery.xml, with a lightning bolt inside. Put in res/drawable/. -->
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <!-- battery outline -->
+-    <path
+-        android:fillColor="#FFFFFFFF"
+-        android:fillType="evenOdd"
+-        android:pathData="M9,2h6v2h1.5c0.83,0 1.5,0.67 1.5,1.5v15c0,0.83 -0.67,1.5 -1.5,1.5h-9C6.67,22 6,21.33 6,20.5v-15C6,4.67 6.67,4 7.5,4H9z M8,6h8v14H8z" />
+-    <!-- lightning bolt in the hollow -->
+-    <path
+-        android:fillColor="#FFFFFFFF"
+-        android:pathData="M13,7.2L9.6,13.2L11.5,13.2L11,18.8L14.4,12.2L12.5,12.2Z" />
+-</vector>
+\ No newline at end of file
+diff --git a/src/main/res/drawable/ic_peek_more.xml b/src/main/res/drawable/ic_peek_more.xml
+deleted file mode 100644
+index b9df65a..0000000
+--- a/src/main/res/drawable/ic_peek_more.xml
++++ /dev/null
+@@ -1,11 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Horizontal ellipsis (three dots) for the "more notifications" slot. Put in res/drawable/. -->
+-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:width="24dp"
+-    android:height="24dp"
+-    android:viewportWidth="24"
+-    android:viewportHeight="24">
+-    <path
+-        android:fillColor="#FFFFFFFF"
+-        android:pathData="M6,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM18,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z" />
+-</vector>
+\ No newline at end of file
+diff --git a/src/main/res/drawable/peek_box_bg.xml b/src/main/res/drawable/peek_box_bg.xml
+deleted file mode 100644
+index ba0c7dd..0000000
+--- a/src/main/res/drawable/peek_box_bg.xml
++++ /dev/null
+@@ -1,9 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!-- Notification box background: rounded TOP corners only. Keep radius/color equal to BatteryBoxView. -->
+-<shape xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:shape="rectangle">
+-    <solid android:color="#26FFFFFF" />
+-    <corners
+-        android:topLeftRadius="10dp"
+-        android:topRightRadius="10dp" />
+-</shape>
+\ No newline at end of file
+diff --git a/src/main/res/layout/peek_battery_box.xml b/src/main/res/layout/peek_battery_box.xml
+deleted file mode 100644
+index 588b50f..0000000
+--- a/src/main/res/layout/peek_battery_box.xml
++++ /dev/null
+@@ -1,37 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!--
+-  The battery box, shared by the outer panels (peek_panel.xml) and the hinge strips
+-  (peek_strip.xml). BatteryBoxView draws the box + level fill and fills in the icon and
+-  percent text below. The including layout supplies id, width, height and margins.
+--->
+-<com.thain.duo.BatteryBoxView
+-    xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:layout_width="wrap_content"
+-    android:layout_height="20dp"
+-    android:minWidth="80dp"
+-    android:paddingHorizontal="10dp">
+-
+-    <LinearLayout
+-        android:layout_width="wrap_content"
+-        android:layout_height="wrap_content"
+-        android:layout_gravity="center"
+-        android:gravity="center_vertical"
+-        android:orientation="horizontal">
+-
+-        <ImageView
+-            android:id="@+id/peek_battery_icon"
+-            android:layout_width="18dp"
+-            android:layout_height="18dp"
+-            android:src="@drawable/ic_peek_battery" />
+-
+-        <TextView
+-            android:id="@+id/peek_battery_text"
+-            android:layout_width="wrap_content"
+-            android:layout_height="wrap_content"
+-            android:layout_marginStart="3dp"
+-            android:textColor="#FFFFFF"
+-            android:textSize="15sp"
+-            android:textStyle="bold"
+-            android:text="80%"/>
+-    </LinearLayout>
+-</com.thain.duo.BatteryBoxView>
+\ No newline at end of file
+diff --git a/src/main/res/layout/peek_mode.xml b/src/main/res/layout/peek_mode.xml
+deleted file mode 100644
+index 77c767c..0000000
+--- a/src/main/res/layout/peek_mode.xml
++++ /dev/null
+@@ -1,94 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!--
+-  Peek Mode for a dual-screen display treated as ONE physical display:
+-  [ left screen ][ hinge gap ][ right screen ]
+-
+-  1. Outer edges: the same panel (peek_panel.xml), 1/3 of each screen's width.
+-  2. Hinge edges: the same clock + notification icons line (peek_strip.xml) on BOTH screens,
+-     running vertically along the hinge.
+-       - left screen:  rotated 90 degrees anticlockwise (reads bottom to top)
+-       - right screen: rotated 90 degrees clockwise     (reads top to bottom)
+--->
+-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:app="http://schemas.android.com/apk/res-auto"
+-    android:id="@+id/peek_root"
+-    android:layout_width="match_parent"
+-    android:layout_height="match_parent"
+-    android:background="#000000"
+-    android:orientation="horizontal">
+-
+-    <!-- LEFT SCREEN -->
+-
+-    <!-- HINGE GAP: 66 px preview default; PeekController sets the real value at runtime -->
+-    <androidx.constraintlayout.widget.ConstraintLayout
+-        android:layout_width="0dp"
+-        android:layout_height="match_parent"
+-        android:layout_weight="1">
+-
+-        <!-- outer-edge panel -->
+-        <include
+-            android:id="@+id/peek_panel_left"
+-            layout="@layout/peek_panel"
+-            android:layout_width="0dp"
+-            android:layout_height="0dp"
+-            app:layout_constraintBottom_toBottomOf="parent"
+-            app:layout_constraintStart_toStartOf="parent"
+-            app:layout_constraintTop_toTopOf="parent"
+-            app:layout_constraintWidth_percent="0.3333" />
+-
+-        <!-- hinge-edge strip, anticlockwise -->
+-        <com.thain.duo.RotatedLayout
+-            android:layout_width="wrap_content"
+-            android:layout_height="0dp"
+-            app:childRotation="-90"
+-            app:layout_constraintBottom_toBottomOf="parent"
+-            app:layout_constraintEnd_toEndOf="parent"
+-            app:layout_constraintTop_toTopOf="parent">
+-
+-            <include
+-                android:id="@+id/peek_strip_left"
+-                layout="@layout/peek_strip"
+-                android:layout_width="match_parent"
+-                android:layout_height="wrap_content" />
+-        </com.thain.duo.RotatedLayout>
+-    </androidx.constraintlayout.widget.ConstraintLayout>
+-
+-    <View
+-        android:id="@+id/peek_hinge_gap"
+-        android:layout_width="66px"
+-        android:layout_height="match_parent" />
+-
+-    <!-- RIGHT SCREEN -->
+-    <androidx.constraintlayout.widget.ConstraintLayout
+-        android:layout_width="0dp"
+-        android:layout_height="match_parent"
+-        android:layout_weight="1">
+-
+-        <!-- outer-edge panel -->
+-        <include
+-            android:id="@+id/peek_panel_right"
+-            layout="@layout/peek_panel"
+-            android:layout_width="0dp"
+-            android:layout_height="0dp"
+-            app:layout_constraintBottom_toBottomOf="parent"
+-            app:layout_constraintEnd_toEndOf="parent"
+-            app:layout_constraintTop_toTopOf="parent"
+-            app:layout_constraintWidth_percent="0.3333" />
+-
+-        <!-- hinge-edge strip, clockwise -->
+-        <com.thain.duo.RotatedLayout
+-            android:layout_width="wrap_content"
+-            android:layout_height="0dp"
+-            app:childRotation="90"
+-            app:layout_constraintBottom_toBottomOf="parent"
+-            app:layout_constraintStart_toStartOf="parent"
+-            app:layout_constraintTop_toTopOf="parent">
+-
+-            <include
+-                android:id="@+id/peek_strip_right"
+-                layout="@layout/peek_strip"
+-                android:layout_width="match_parent"
+-                android:layout_height="wrap_content" />
+-        </com.thain.duo.RotatedLayout>
+-    </androidx.constraintlayout.widget.ConstraintLayout>
+-</LinearLayout>
+\ No newline at end of file
+diff --git a/src/main/res/layout/peek_notif_box.xml b/src/main/res/layout/peek_notif_box.xml
+deleted file mode 100644
+index 19bdd5f..0000000
+--- a/src/main/res/layout/peek_notif_box.xml
++++ /dev/null
+@@ -1,31 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!--
+-  One notification box for the hinge strip: app icon + that app's notification count.
+-  Inflated once per notification by PeekController. Rounded top corners, flat bottom.
+--->
+-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+-    xmlns:app="http://schemas.android.com/apk/res-auto"
+-    android:layout_width="wrap_content"
+-    android:layout_height="20dp"
+-    android:layout_marginStart="8dp"
+-    android:background="@drawable/peek_box_bg"
+-    android:gravity="center"
+-    android:minWidth="64dp"
+-    android:orientation="horizontal"
+-    android:paddingHorizontal="10dp">
+-
+-    <ImageView
+-        android:id="@+id/peek_box_icon"
+-        android:layout_width="20dp"
+-        android:layout_height="20dp"
+-        app:tint="#FFFFFF" />
+-
+-    <TextView
+-        android:id="@+id/peek_box_count"
+-        android:layout_width="wrap_content"
+-        android:layout_height="wrap_content"
+-        android:layout_marginStart="6dp"
+-        android:textColor="#FFFFFF"
+-        android:textSize="16sp"
+-        android:textStyle="bold" />
+-</LinearLayout>
+\ No newline at end of file
+diff --git a/src/main/res/layout/peek_panel.xml b/src/main/res/layout/peek_panel.xml
+deleted file mode 100644
+index 562b4c3..0000000
+--- a/src/main/res/layout/peek_panel.xml
++++ /dev/null
+@@ -1,55 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!--
+-  One complete Peek panel (clock, date, battery, notification icons + count).
+-  peek_mode.xml includes this twice, once per outer screen edge.
+-  The include overrides width/height/constraints, so the values here are placeholders.
+--->
+-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:layout_width="match_parent"
+-    android:layout_height="match_parent"
+-    android:gravity="center"
+-    android:orientation="vertical"
+-    android:paddingHorizontal="12dp">
+-
+-    <TextClock
+-        android:id="@+id/peek_time"
+-        android:layout_width="wrap_content"
+-        android:layout_height="wrap_content"
+-        android:format12Hour="h:mm"
+-        android:format24Hour="HH:mm"
+-        android:textColor="#FFFFFF"
+-        android:textSize="48sp" />
+-
+-    <TextClock
+-        android:id="@+id/peek_date"
+-        android:layout_width="wrap_content"
+-        android:layout_height="wrap_content"
+-        android:layout_marginTop="4dp"
+-        android:format12Hour="EEE, MMM d"
+-        android:format24Hour="EEE, MMM d"
+-        android:textColor="#B3FFFFFF"
+-        android:textSize="16sp" />
+-
+-    <!-- Same battery box as the hinge strip -->
+-    <include
+-        android:id="@+id/peek_panel_battery"
+-        layout="@layout/peek_battery_box"
+-        android:layout_width="wrap_content"
+-        android:layout_height="40dp"
+-        android:layout_marginTop="24dp" />
+-
+-    <GridLayout
+-        android:id="@+id/peek_notif_icons"
+-        android:layout_width="wrap_content"
+-        android:layout_height="wrap_content"
+-        android:layout_marginTop="24dp"
+-        android:columnCount="3" />
+-
+-    <TextView
+-        android:id="@+id/peek_notif_count"
+-        android:layout_width="wrap_content"
+-        android:layout_height="wrap_content"
+-        android:layout_marginTop="8dp"
+-        android:textColor="#B3FFFFFF"
+-        android:textSize="14sp" />
+-</LinearLayout>
+\ No newline at end of file
+diff --git a/src/main/res/layout/peek_strip.xml b/src/main/res/layout/peek_strip.xml
+deleted file mode 100644
+index 799e5b0..0000000
+--- a/src/main/res/layout/peek_strip.xml
++++ /dev/null
+@@ -1,43 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<!--
+-  The hinge strip content, written as a normal horizontal line:
+-    clock | battery box | notification boxes...
+-  RotatedLayout turns it 90 degrees so it runs along the hinge. The row's "bottom" ends up
+-  against the hinge, so the boxes (rounded top corners, flat bottom) sit flush on it.
+-  peek_mode.xml includes this once per screen and supplies width/height.
+--->
+-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:layout_width="wrap_content"
+-    android:layout_height="wrap_content"
+-    android:gravity="bottom"
+-    android:orientation="horizontal"
+-    android:paddingStart="5dp"
+-    android:paddingEnd="5dp">
+-
+-    <TextClock
+-        android:id="@+id/peek_strip_time"
+-        android:layout_width="wrap_content"
+-        android:layout_height="wrap_content"
+-        android:layout_gravity="bottom|center_vertical"
+-        android:format12Hour="h:mm"
+-        android:format24Hour="HH:mm"
+-        android:textColor="#FFFFFF"
+-        android:textSize="15sp"
+-        android:layout_marginTop="-3dp"/>
+-
+-    <!-- First slot after the time: the shared battery box -->
+-    <include
+-        android:id="@+id/peek_strip_battery"
+-        layout="@layout/peek_battery_box"
+-        android:layout_width="wrap_content"
+-        android:layout_height="20dp"
+-        android:layout_marginStart="16dp" />
+-
+-    <!-- Notification boxes are added here by PeekController (peek_notif_box.xml) -->
+-    <LinearLayout
+-        android:id="@+id/peek_strip_icons"
+-        android:layout_width="wrap_content"
+-        android:layout_height="wrap_content"
+-        android:orientation="horizontal" />
+-</LinearLayout>
+- 
+\ No newline at end of file
+diff --git a/src/main/res/values/attrs.xml b/src/main/res/values/attrs.xml
+deleted file mode 100644
+index 9626646..0000000
+--- a/src/main/res/values/attrs.xml
++++ /dev/null
+@@ -1,7 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<resources>
+-    <declare-styleable name="RotatedLayout">
+-        <!-- Degrees to rotate the child about its center. Positive = clockwise. -->
+-        <attr name="childRotation" format="float" />
+-    </declare-styleable>
+-</resources>
+\ No newline at end of file
+-- 
+2.56.1
+
