@@ -1,6 +1,6 @@
 # Surface Duo 1 (surfaceduo, DV_B) Linux 5.4.302 Port — Distilled Handoff
 
-_Last updated: 2026-12-17 ~17:15 PST_
+_Last updated: 2026-12-17 ~22:30 PST_
 
 This file is the quick-reference distillation of the whole port session. Deeper
 history is in `PORT_HISTORY.md` (chronological porting log); this file is the
@@ -241,6 +241,24 @@ packaging, root causes, and remaining work. **Read this first.**
   pane + right Kestrel/YouTube) show the nested strip/backdrop staying dark
   with no wallpaper peeking around the handle or display corners. The image
   has not yet been copied to `kuu/builds/` or given a recorded sha256.
+- Kuu nested-split drop fixes system image (2026-12-17): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel5.img`
+  sha256 `fa4b70fea687396f5e8959eca9fffe2a722485535a0389919acb80c3065184c6`
+  (`IMAGE_OK`; build date 03:06:54 UTC 2026-12-18; embeds boot `8029bf6f...`;
+  includes `platform_frameworks_base/0029` and `0030`). Patch `0030`
+  (`kuu/patches/duo/platform_frameworks_base/0030-Duo-whole-panel-nested-replacement-and-existing-task.patch`,
+  kuu commit `d774871`, AOSP `frameworks/base` commit `61a1cf408`) adds a
+  20% center-band whole-panel replacement target for nested Duo panels with
+  matching full-panel highlight, accessibility label, controller wrappers,
+  and delayed old-task eviction so replacing both panes no longer dismisses
+  the split; makes nested divider windows `FLAG_NOT_TOUCHABLE` during drags
+  so center drops reach `DragLayout`; and handles drops of apps already open
+  in split stages (same-panel half swap, cross-panel task swap/move, source
+  panel collapse when moving an extra-pane task, and `allowExistingTask`
+  relocation), suppressing collapse during pending pane swaps. Dirty-flashed
+  via fastbootd to `system_a` (`/data` preserved); post-flash boot verified
+  `sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash-log
+  entries. Manual UI retest of whole-panel center drops and drops of apps
+  already open in split panes is still pending.
 - Kuu VP9 drain-fix system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-batteryfix.img`
   sha256 `3f5306c3c46901f69a08d64e1a083dc4683e9aa3c0f99cd3595b0c94c4657158`
   (`IMAGE_OK`; built on `dev-17` `2da3b75`, so it includes the multi-split
@@ -917,6 +935,12 @@ Newest first:
 
 All current commits are pushed to `origin` (`draumaz/kuu`); never push to `upstream`.
 Newest first:
+- **`d774871` Duo: whole-panel nested replacement and existing-task drops**
+  - Adds `patches/duo/platform_frameworks_base/0030-...patch` (AOSP
+    `frameworks/base` `61a1cf408`): 20% center-band whole-panel nested
+    replacement with full-panel highlight, delayed old-task eviction, divider
+    drag passthrough, and swaps/moves for apps already open in split stages.
+    See the `halfpanel5.img` bullet under "Key paths".
 - **`9773aff` docs: rewrite README for Kuu**
   - Concise Kuu README for Surface Duo 1 (current features, installation,
     documentation links, licensing); removed legacy README images except the
@@ -1296,16 +1320,17 @@ drop bogus `wsa-codec.1..4` entries, and set
 
 ## 11. Suggested Next Action After Compaction
 
-**Current (2026-12-17):** device is on the locally built `systemimage` from
-14:52 (`aosp/out/target/product/tdgsi_arm64_ab/system.img`, build date 22:24
-UTC; includes `platform_frameworks_base/0029` — kuu `2fbfc34`, AOSP `9620bc1fb`,
-nested-split black backdrop + divider background; see the 2026-12-17 bullet
-under "Key paths"). The fix is hardware-verified on a 3-pane split
-(before/mid/after taskbar-gesture screenshots; live SF layer
-`Duo nested backdrop#175`). Remaining housekeeping: copy that image into
-`kuu/builds/` with a recorded sha256 and update this file; the previous
-exported image is still `aosp-arm64-ab-gapps-17.0-20261217-kuu-dogfood.img`
-(sha `c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
+**Current (2026-12-17):** device is on `kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel5.img`
+sha256 `fa4b70fea687396f5e8959eca9fffe2a722485535a0389919acb80c3065184c6`
+(`IMAGE_OK`, build date 03:06:54 UTC 2026-12-18; includes
+`platform_frameworks_base/0029` + `0030` — kuu `d774871`, AOSP
+`frameworks/base` `61a1cf408`; see the 2026-12-17 bullets under "Key paths").
+Dirty-flashed via fastbootd to `system_a` (`/data` preserved); boot verified
+`sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash logs.
+Pending: physical UI retest of whole-panel center replacement and dragging
+apps already open in split panes. The previous exported image is
+`aosp-arm64-ab-gapps-17.0-20261217-kuu-dogfood.img` (sha `c4bbffdd...`,
+kernel `5.4.302-kuu-5.4+ #140`).
 
 1. Release `v2026.12.15` is published on clean kernel `2f72bb9ce` + system
    image `6641e7e1...` (`.img.xz` `65540205...`; pushed kernel `duo-5.4`;

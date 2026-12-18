@@ -595,3 +595,29 @@ Detailed current state lives in `HANDOFF.md` (see "Key paths" image bullets and
   screenshots keep the nested divider strip/backdrop dark with no wallpaper
   peeking around the handle or display corners. The image is not yet copied to
   `kuu/builds/` and has no recorded sha256.
+
+---
+
+## 15. Update 2026-12-17 (latest): nested center-panel replacement and existing split-app drops
+
+- AOSP `frameworks/base` commit `61a1cf408`; kuu patch commit `d774871`
+  (`patches/duo/platform_frameworks_base/0030-Duo-whole-panel-nested-replacement-and-existing-task.patch`).
+- Nested Duo whole-panel replacement: add a 20% center-band
+  `TYPE_DUO_REPLACE_PANEL` target with full-panel highlight and
+  `accessibility_split_replace_panel`; expose
+  `replaceDuoNestedPanelTask/Intent/Shortcut`; replace both panes of one
+  panel while leaving the other panel untouched; delay eviction of the old
+  base/extra tasks until the replacement appears so the split is not dismissed.
+- Drag/drop edge cases: make nested divider windows `FLAG_NOT_TOUCHABLE`
+  during drags so center drops pass through to `DragLayout`; detect pending
+  launches for apps already in Duo split stages and handle them by swapping
+  same-panel halves, swapping/moving across panels, collapsing the source
+  panel when moving an extra-pane task, or allowing an existing extra task to
+  move via `DuoPendingLaunch.allowExistingTask`; suppress collapse while a
+  pane swap is pending.
+- Image `kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel5.img`
+  sha256 `fa4b70fea687396f5e8959eca9fffe2a722485535a0389919acb80c3065184c6`
+  (`IMAGE_OK`, build date 03:06:54 UTC 2026-12-18, includes `0029` + `0030`).
+  Dirty-flashed via fastbootd to `system_a` (`/data` preserved); boot verified
+  `sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash-log
+  entries. Manual UI retest of the new drop paths is still pending.
