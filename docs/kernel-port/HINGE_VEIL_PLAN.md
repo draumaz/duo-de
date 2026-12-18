@@ -5,6 +5,7 @@
 Integrate the hardware-verified **HingeVeil** effect directly into the **Kuu** Android 17 GSI ROM for Surface Duo 1:
 - **Opening (`5° → 145°`)**: immediately covers the display in a solid black + heavy glassy Gaussian blur (`300 px` default) as the lid opens (masking the brief panel wake-up flash), then smoothly and progressively un-blurs (`inv^2.3`) and undarkens (`inv^1.8`) tied directly to the hinge angle until `145°` (`≥ 142°`) or movement stops (`600 ms`).
 - **Closing (`145° → 0°`)**: detects active downward closing below `143°` (`≥ 4°` drop within `500 ms`), seamlessly frosts/blurs/darkens to pure black toward `0°`, and holds dark near closed (`≤ 12°`) until the hall sensor turns the display off (or clears back to sharp if stopped mid-close or reopened).
+- **Rotation blocking while hinge is in motion**: suppress screen rotation throughout the entire hinge motion sweep (`0° ↔ 355°`, including slow opens/closes) without modifying the user's `ACCELEROMETER_ROTATION` setting, resuming rotation cleanly once the hinge stops moving.
 
 Unlike the standalone prototype (`<workspace>/hingeveil`), building this into `PostureProcessor` requires **zero Root, zero Shizuku, zero AccessibilityService, and zero third-party dependencies**.
 
@@ -35,6 +36,8 @@ Unlike the standalone prototype (`<workspace>/hingeveil`), building this into `P
 | AOSP Repo | Current HEAD | Patch Dir (`kuu/patches/duo/...`) | Next Patch |
 |---|---|---|---|
 | `aosp/packages/thain/services/PostureProcessor` | `e8db56a` | `packages_thain_services_PostureProcessor/` | Next available (`0002`+) |
+| `aosp/packages/thain/rro_overlays` | `6c35fde` | `packages_thain_rro_overlays/` | `0002` |
+| `aosp/frameworks/base` *(only if stationary hinge jitter blocks rotation)* | `9620bc1fb` | `platform_frameworks_base/` | Next available (`0030`+) |
 | `aosp/treble_app` *(optional settings toggle)* | `7f11f22` | `treble_app/` | Next available (`0005`+) |
 | `aosp/vendor/hardware_overlay` *(build artifact)* | `bb0bbb9` | *(copy rebuilt `TrebleApp.apk` to `TrebleApp/app.apk`)* | — |
 
@@ -42,7 +45,9 @@ Unlike the standalone prototype (`<workspace>/hingeveil`), building this into `P
 
 1. **Add** `aosp/packages/thain/services/PostureProcessor/src/main/kotlin/com/thain/duo/controllers/HingeVeilController.kt` (ported cleanly from `<workspace>/hingeveil/app/src/main/java/xyz/draumaz/hingeveil/VeilOverlayController.java`).
 2. **Modify** `aosp/packages/thain/services/PostureProcessor/src/main/kotlin/com/thain/duo/PostureProcessorService.kt`.
-3. **Modify** *(optional UI toggle)*:
+3. **Modify** `aosp/packages/thain/rro_overlays/DuoDisplayFeaturesOverlay/res/values/config.xml` (tune `DisplayRotation.FoldController` hinge rotation-pause thresholds).
+4. **Modify** *(optional, only if needed)* `aosp/frameworks/base/services/core/java/com/android/server/wm/DisplayRotation.java` (`FoldController.onHingeAngleChanged` motion-delta guard).
+5. **Modify** *(optional UI toggle)*:
    - `aosp/treble_app/app/src/main/res/xml/pref_duo.xml`
    - `aosp/treble_app/app/src/main/java/me/phh/treble/app/DuoSettings.kt`
    - `aosp/treble_app/app/src/main/java/me/phh/treble/app/Duo.kt`
@@ -52,6 +57,7 @@ Unlike the standalone prototype (`<workspace>/hingeveil`), building this into `P
 - **GSI safety**: gate activation on Surface Duo (`!isDuo2` or `Build.DEVICE == "duo"`, plus `persist.sys.phh.duo.hinge_veil` defaulting to `"1"` on Duo) so non-Duo GSI devices are completely untouched.
 - **No wakeups while closed**: keep `hingeSensor` unregistered when the lid is closed (`MSG_TURN_OFF_SENSORS` / `ACTION_SCREEN_OFF`). Use `SENSOR_DELAY_FASTEST` on the default `TYPE_HINGE_ANGLE` sensor **only while the screen is interactive** so closing/opening tracks smoothly with zero idle battery drain.
 - **Do not break Touch HAL or Hall sleep/wake**: keep `touchHalAngleSet(angle)`, `ScreenStateBroadcastReceiver` (`touchHalSetInteractive`), and `HallSensorListener` sleep/wake intact.
+- **Do NOT use `IWindowManager.freezeRotation()`**: `freezeRotation()` writes `Settings.System.ACCELEROMETER_ROTATION = 0`, toggling the user's Quick Settings auto-rotate tile and risking stuck rotation on crash. Use WindowManager's native `DisplayRotation.FoldController` (`config_windowManagerPauseRotationWhenUnfolding`) instead.
 - **Kuu hard rules**: always pass `-s <serial>` to `adb`/`fastboot`; never `git add -A` in `aosp/`; never push to `upstream` (`origin` only); verify with `verify-image.sh` (`IMAGE_OK`) before dirty-flashing `system` via `fastbootd`; never flash `dtbo` or `fastboot -w`.
 
 ---
@@ -114,7 +120,27 @@ Edit `aosp/packages/thain/services/PostureProcessor/src/main/kotlin/com/thain/du
 
 Commit in `aosp/packages/thain/services/PostureProcessor` (stage only the added/modified files).
 
-### Step 3 — Add Treble Settings Toggle (`aosp/treble_app`, optional)
+### Step 3 — Block Screen Rotation While Hinge Is in Motion (`packages/thain/rro_overlays` + `DisplayRotation.FoldController`)
+
+Kuu already enables WindowManager's native `DisplayRotation.FoldController` via `packages_thain_rro_overlays/0001` (`DuoDisplayFeaturesOverlay/res/values/config.xml`), which pauses sensor rotation in `DisplayRotation.java:2017–2029` (`onHingeAngleChanged`) without touching `Settings.System.ACCELEROMETER_ROTATION`. However, its current thresholds (`maxHingeAngle = 330`, `hingeEventTimeout = 400 ms`) leave two gaps:
+- Motion between `330°` and `355°` (folding/unfolding near single-screen) is unblocked.
+- Slow opens/closes (gaps `> 400 ms`) can still trigger a rotation mid-motion before HingeVeil's `600 ms` stop-motion timeout.
+
+1. **Tune `aosp/packages/thain/rro_overlays/DuoDisplayFeaturesOverlay/res/values/config.xml`**:
+   ```xml
+   <bool name="config_windowManagerPauseRotationWhenUnfolding">true</bool>
+   <integer name="config_pauseRotationWhenUnfolding_maxHingeAngle">355</integer>
+   <integer name="config_pauseRotationWhenUnfolding_hingeEventTimeout">700</integer>
+   <integer name="config_pauseRotationWhenUnfolding_displaySwitchTimeout">1000</integer>
+   ```
+   - `355°` covers the full active hinge sweep while still allowing normal rotation when resting folded-back (`356°–360°`).
+   - `700 ms` aligns with HingeVeil's `600 ms` stop-motion timeout (+ `100 ms` margin) so rotation never fires mid-unfold/mid-close and resumes right after the hinge comes to rest.
+2. **Optional motion-delta guard in `DisplayRotation.java:2017–2029` (only if stationary hinge jitter blocks rotation)**:
+   - On hardware, verify whether the Duo hinge sensor emits micro-jitter events (`< 0.5°`) while held still at `90°` or `180°`. If stationary jitter keeps `mShouldIgnoreSensorRotation = true`, gate `onHingeAngleChanged(float hingeAngle)` in `DisplayRotation.FoldController` on `Math.abs(hingeAngle - mLastHingeAngle) >= 0.5f` so only real hinge motion refreshes `mLastHingeAngleEventTime`.
+
+Commit in `aosp/packages/thain/rro_overlays` (and `aosp/frameworks/base` only if the jitter guard is needed).
+
+### Step 4 — Add Treble Settings Toggle (`aosp/treble_app`, optional)
 
 1. **`app/src/main/res/xml/pref_duo.xml`**: add a `SwitchPreference` under Surface Duo settings:
    - `android:key="key_duo_hinge_veil"`
@@ -160,7 +186,11 @@ Commit in `aosp/packages/thain/services/PostureProcessor` (stage only the added/
    - Veil does NOT trigger (`angle >= 140°`).
 4. **Lockscreen coverage**:
    - Works above Keyguard/lockscreen, status bar, and nav bar with zero AccessibilityService enabled.
-5. **Property & toggle checks**:
+5. **Rotation blocking while hinge is in motion**:
+   - Tilt the Duo 90° while actively opening (`0° → 145°`), closing (`145° → 0°`), or folding (`180° ↔ 355°`) -> screen rotation stays locked throughout the motion.
+   - Stop moving the hinge and wait `~700 ms` -> screen rotates normally to match orientation, and resting flat (`180°`) or folded-back (`360°`) rotates freely.
+   - Confirm Quick Settings auto-rotate toggle (`Settings.System.ACCELEROMETER_ROTATION`) is never modified, and `adb -s <serial> shell dumpsys window displays | grep -i -E "FoldController|mShouldIgnoreSensorRotation"` shows rotation pause toggling cleanly.
+6. **Property & toggle checks**:
    - Toggling **Hinge Blur Veil** off in Treble Settings (or `setprop persist.sys.phh.duo.hinge_veil 0`) disables the veil cleanly.
    - `dumpsys sensorservice` confirms `Hinge Angle` is unregistered while the lid is closed.
 
@@ -170,6 +200,8 @@ Commit in `aosp/packages/thain/services/PostureProcessor` (stage only the added/
 
 Export git-format patches to:
 - `kuu/patches/duo/packages_thain_services_PostureProcessor/NNNN-Duo-add-built-in-hinge-blur-veil-overlay.patch`
-- `kuu/patches/duo/treble_app/NNNN-Duo-add-Hinge-Blur-Veil-toggle.patch` *(if Step 3 is included)*
+- `kuu/patches/duo/packages_thain_rro_overlays/0002-Duo-extend-hinge-motion-rotation-pause-to-355deg-700.patch`
+- `kuu/patches/duo/platform_frameworks_base/NNNN-Duo-ignore-sub-degree-hinge-jitter-in-FoldController.patch` *(only if stationary jitter guard is needed)*
+- `kuu/patches/duo/treble_app/NNNN-Duo-add-Hinge-Blur-Veil-toggle.patch` *(if Step 4 is included)*
 
 Update `kuu/docs/kernel-port/HANDOFF.md` (Key paths image bullet, §5 ROM commits, `_Last updated_`) and `kuu/docs/kernel-port/PORT_HISTORY.md`, copy the verified image + `.sha256` to `kuu/builds/`, commit in `kuu`, and push `dev-17` to `origin` only.
