@@ -780,3 +780,45 @@ Detailed current state lives in `HANDOFF.md` (see "Key paths" image bullets and
   one-time "service not found" warning per boot/rebind; fresh `/data` will not
   have it. Device battery also appeared degraded/charging slowly (~100 mA AC)
   during this session.
+
+---
+
+## 21. Update 2026-12-18 (latest): span one app across both panels by dropping at the hinge
+
+- AOSP commit `e46f4d044` (`frameworks/base`) and kuu patch commit `6fc937a`:
+  - `patches/duo/platform_frameworks_base/0034-Duo-span-app-across-both-panels-on-hinge-drop.patch`
+- `SplitDragPolicy` adds a highest-priority `TYPE_DUO_SPAN` target covering a
+  20% center/hinge band on unfolded two-panel Duo displays (vertical band for
+  left/right split, horizontal band for top/bottom split). The target coexists
+  with the existing half-panel split targets and 20% nested whole-panel
+  replacement bands; dropping anywhere on the hinge replaces all open split /
+  nested sub-panels with one full-display app.
+- `DragLayout` highlights both drop-zone panels for the span target and
+  announces "Span across both panels". `SplitScreenController` exposes
+  `isDuoSpannedDisplay()` and `startDuoSpannedTask/Intent/Shortcut`.
+- `StageCoordinator` prepares the span transaction: if split is active it
+  exits split/nested stages (`EXIT_REASON_DRAG_TO_FULLSCREEN`), hides split
+  chrome, clears split pairs, and reparents split/extra tasks back to the
+  default task display area. Launch options are forced into the default spanned
+  `TaskDisplayArea` token with fullscreen windowing, empty launch bounds, and
+  `reparentLeafTaskToTda`, so tasks previously in a panel TDA also move to
+  span both panels. Shortcut launches resolve `ShortcutInfo` and launch via
+  WCT in the same `TRANSIT_OPEN` transition (direct LauncherApps fallback).
+  Fullscreen drag drops on an unfolded Duo use the same spanned launch path.
+- Unit tests in `SplitDragPolicyTest`: hinge hit geometry in left/right and
+  top/bottom splits, task/shortcut/intent hinge drops, unfolded-Duo fullscreen
+  drop routing, and coexistence with nested panel replacement targets.
+- Image `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hingespan.img`
+  sha256 `29fc1a6be05800f6c995d8e1a9a261a2ae52d4e971f4b664c4a7a218e1ed5853`
+  (`IMAGE_OK`; incremental siso build 17m16s; includes `0029`–`0034`,
+  Launcher3 `0013`, PostureProcessor `0002`–`0004`, treble_app `0005`, device
+  `0043`, vendor_gapps `0006`). Dirty-flashed via fastbootd to `system_a`
+  (`/data` preserved), booted cleanly on slot `_a` (`5.4.302-kuu-5.4+`, no
+  crash logs). Hardware-verified: dragging from the taskbar to the hinge from
+  fullscreen launched the app spanning `[0,0][2784,1800]`; from a 2-pane Shell
+  split with an existing task exited split (`SplitRoot` invisible) and brought
+  that task full-display; from a 3-pane nested split (`duo_side_extra` active)
+  reparented/evicted the extra pane, removed the nested divider overlay, and
+  launched the new app full-display (`Task 699` bounds `[0,0][2784,1800]`).
+  Pending: shortcut drop hardware check, 4-pane nested replacement (shared
+  path), and previous entry-point/nested-split regression checklist.

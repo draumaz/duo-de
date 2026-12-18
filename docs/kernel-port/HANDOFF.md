@@ -1,6 +1,6 @@
 # Surface Duo 1 (surfaceduo, DV_B) Linux 5.4.302 Port — Distilled Handoff
 
-_Last updated: 2026-12-18 ~09:30 PST_
+_Last updated: 2026-12-18 ~15:10 PST_
 
 This file is the quick-reference distillation of the whole port session. Deeper
 history is in `PORT_HISTORY.md` (chronological porting log); this file is the
@@ -9,37 +9,37 @@ packaging, root causes, and remaining work. **Read this first**, but only load
 the current snapshot, §0, §1/§1.1, the newest image bullet, §5 newest entries,
 and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
 
-## Current snapshot (2026-12-18 ~09:30 PST)
+## Current snapshot (2026-12-18 ~15:10 PST)
 
-- **Device:** final image for the Peek removal + Hall dedup work is
-  `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img`
-  sha256 `12d21d40226b897184ea12566316c1714625b30e6cd4e48d758f48a90641e333`
-  (`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0033`, Launcher3
+- **Device:** current image for the drag-to-hinge spanning feature is
+  `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hingespan.img`
+  sha256 `29fc1a6be05800f6c995d8e1a9a261a2ae52d4e971f4b664c4a7a218e1ed5853`
+  (`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0034`, Launcher3
   `0013`, PostureProcessor `0002`–`0004`, treble_app `0005`,
-  `device_phh_treble/0043`, and `vendor_gapps/0006`). Dirty-flashed via
-  fastbootd to `system_a` (`/data` preserved), booted cleanly, and
-  hardware-verified: closed-lid run showed exactly one `hall value: 1 -> 0` and
-  one `hall value: 0 -> 1` on reopen with zero repeated `hall value: 0` /
-  `Hall closed. Deregister sensors` spam; cracked-open <50° showed no Peek
-  overlay/window; `dumpsys package com.thain.duo` has no Peek service; TrebleApp
-  APK has no Peek settings; GApps/device default listener configs omit
-  `com.thain.duo`. Note: on this existing `/data`, NotificationManagerService
-  still re-writes the stale old approved listener entry
-  (`com.thain.duo/com.thain.duo.PeekNotificationListenerService`) from
-  `/data/system/notification_policy.xml`; the service is gone so it only logs a
-  one-time "service not found" warning per boot/rebind. Fresh `/data` or a
-  cleared approved-list will not carry it. PostureProcessor `0002` 300°/330°
-  hinge override and panel-launch/recents fixes remain verified.
-- **Repos:** `kuu` patch commit `e7c544a` is pushed to `origin/dev-17` (with
-  this docs follow-up): `packages_thain_services_PostureProcessor/0003` and
-  `0004`, `treble_app/0005`, `device_phh_treble/0043`, `vendor_gapps/0006`.
-  AOSP commits: PostureProcessor `e29decd` (remove Peek) + `c0f0261` (Hall
-  dedup), treble_app `7354ad7`, `device/phh/treble` `6780d82`, `vendor/gapps`
-  `f58fdc5`. Previous patches: `platform_frameworks_base/0033` (`a2b47603f`),
-  `0032` (`8d74d5145`), Launcher3 `0013` (`39f80bc`), PostureProcessor
-  `0002` (`6a90823`). AOSP changes are committed locally; remotes are
-  `android.googlesource.com`/TrebleDroid, so patches are distributed via
-  `kuu`.
+  `device_phh_treble/0043`, `vendor_gapps/0006`). Dirty-flashed via fastbootd
+  to `system_a` (`/data` preserved), booted cleanly, and hardware-verified:
+  dragging from the taskbar to the middle hinge band exits any split/nested
+  sub-panels and launches the dragged task/intent as one window spanning
+  `[0,0][2784,1800]`; tested from fullscreen, 2-pane Shell split, and 3-pane
+  nested split (extra `duo_side_extra` pane evicted, nested divider overlay
+  removed, new app full-display). Previous image `nopeek-hallfix.img`
+  (`12d21d40...`) remains hardware-verified for Peek removal + Hall dedup; the
+  stale approved Peek listener note for existing dirty
+  `/data/system/notification_policy.xml` is unchanged. PostureProcessor
+  `0002` 300°/330° hinge override and panel-launch/recents fixes remain
+  verified.
+- **Repos:** `kuu` patch commit `6fc937a` adds
+  `platform_frameworks_base/0034-Duo-span-app-across-both-panels-on-hinge-drop.patch`
+  (AOSP `frameworks/base` `e46f4d044`) and is pushed to `origin/dev-17` with
+  the docs follow-up. Previous `kuu` patch commit `e7c544a` has
+  `packages_thain_services_PostureProcessor/0003` and `0004`,
+  `treble_app/0005`, `device_phh_treble/0043`, `vendor_gapps/0006`; AOSP
+  commits PostureProcessor `e29decd` + `c0f0261`, treble_app `7354ad7`,
+  `device/phh/treble` `6780d82`, `vendor/gapps` `f58fdc5`. Prior patches:
+  `platform_frameworks_base/0033` (`a2b47603f`), `0032` (`8d74d5145`),
+  Launcher3 `0013` (`39f80bc`), PostureProcessor `0002` (`6a90823`). AOSP
+  changes are committed locally; remotes are `android.googlesource.com`/
+  TrebleDroid, so patches are distributed via `kuu`.
 - **Build host:** Docker builder `duo-de-a17-builder` + incremental
   `siso ninja` with JDK 25 and `--local_jobs 4`; 16G `/swapfile-duo` is active
   (8G zram + 16G file swap) because Soong OOMs without it.
@@ -163,15 +163,16 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   `.pre_brightness.img` (`850a11f8...`), `.pre_batt.img`, `.pre_selinux.img`,
   `.pre_mic.img`, etc.)
 - `/tmp/live_54_rd.cpio.gz` ramdisk still present on host for repacks.
-- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img`
-  sha256 `12d21d40226b897184ea12566316c1714625b30e6cd4e48d758f48a90641e333`
-  (built 2026-12-18 08:03 PST; `IMAGE_OK`; embeds boot `8029bf6f...`; includes
-  `platform_frameworks_base/0029`–`0033`, Launcher3 `0013`, PostureProcessor
-  `0002`–`0004`, treble_app `0005`, `device_phh_treble/0043`, and
-  `vendor_gapps/0006`; dirty-flashed to `system_a` via fastbootd with `/data`
-  preserved and boot-verified; remove-Peek + Hall-dedup behavior
-  hardware-verified). Previous image:
-  `aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img` sha256 `518836e5...`;
+- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hingespan.img`
+  sha256 `29fc1a6be05800f6c995d8e1a9a261a2ae52d4e971f4b664c4a7a218e1ed5853`
+  (built 2026-12-18 14:37 PST; `IMAGE_OK`; embeds boot `8029bf6f...`;
+  includes `platform_frameworks_base/0029`–`0034`, Launcher3 `0013`,
+  PostureProcessor `0002`–`0004`, treble_app `0005`, `device_phh_treble/0043`,
+  and `vendor_gapps/0006`; dirty-flashed to `system_a` via fastbootd with
+  `/data` preserved and boot-verified; drag-to-hinge spanning hardware-verified
+  from fullscreen, 2-pane split, and 3-pane nested split). Previous image:
+  `aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img` sha256
+  `12d21d40...`; previous `hinge300.img` sha256 `518836e5...`;
   previous `panels2.img` `88e0797f...`; previous `panels.img` `43e57c2b...`;
   previous `halfpanel6.img` `a4020f2b...`; released image
   `aosp-arm64-ab-gapps-17.0-20261215.img` sha256 `c6066d10...` (uploaded as
@@ -392,6 +393,29 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   registrations use `SENSOR_DELAY_UI`. Dirty-flashed via fastbootd to
   `system_a` (`/data` preserved) and booted cleanly; user confirmed the hinge
   behavior looks great on the flashed 300° build.
+- Kuu drag-to-hinge span system image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hingespan.img`
+  sha256 `29fc1a6be05800f6c995d8e1a9a261a2ae52d4e971f4b664c4a7a218e1ed5853`
+  (`IMAGE_OK`; built 14:37 PST; includes `0029`–`0034`, Launcher3 `0013`,
+  PostureProcessor `0002`–`0004`, treble_app `0005`, device_phh_treble `0043`,
+  vendor_gapps `0006`). `platform_frameworks_base/0034` (AOSP `e46f4d044`)
+  adds a highest-priority 20% center/hinge band `TYPE_DUO_SPAN` target in
+  `SplitDragPolicy` on unfolded two-panel Duo displays, with both-panel
+  highlight and accessibility announcement in `DragLayout`. Dropping a task,
+  shortcut or pending intent (or a fullscreen drop on unfolded Duo) exits and
+  clears any Shell split/nested sub-panels, then launches fullscreen into
+  `DefaultTaskDisplayArea` with `launchTaskDisplayArea` token, fullscreen
+  windowing and `reparentLeafTaskToTda`; `SplitScreenController` exposes
+  `isDuoSpannedDisplay` and `startDuoSpannedTask/Intent/Shortcut`. Nested
+  panel center replacement and half-panel targets remain outside the hinge
+  band. Hardware-verified: dragging from the taskbar to the hinge from
+  fullscreen launched the app spanning `[0,0][2784,1800]`; from a 2-pane
+  Shell split with an existing task exited split (`SplitRoot` invisible) and
+  brought that task full-display; from a 3-pane nested split (`duo_side_extra`
+  active) reparented/evicted the extra pane, removed the `Duo nested divider`
+  overlay, and launched the new app full-display. Unit tests cover hinge hit
+  geometry, task/shortcut/intent dispatch, nested-panel coexistence, and
+  unfolded-Duo fullscreen drops. Not yet hardware-tested: shortcut drag path
+  (unit-tested) and 4-pane nested replacement (shares the 3-pane removal path).
 - Kuu no-Peek + Hall-spam fix system image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img`
   sha256 `12d21d40226b897184ea12566316c1714625b30e6cd4e48d758f48a90641e333`
   (`IMAGE_OK`; built 08:03 PST; includes `0029`–`0033`, Launcher3 `0013`,
@@ -1098,6 +1122,12 @@ Newest first:
 
 All current commits are pushed to `origin` (`draumaz/kuu`); never push to `upstream`.
 Newest first:
+- **`6fc937a` Duo: span app across both panels on hinge drop**
+  - Adds `platform_frameworks_base/0034-Duo-span-app-across-both-panels-on-hinge-drop.patch`
+    (AOSP `frameworks/base` `e46f4d044`): center/hinge `TYPE_DUO_SPAN` drag
+    target that clears split/nested sub-panels and launches the dropped
+    task/intent/shortcut fullscreen spanning both panels in
+    `DefaultTaskDisplayArea`; see `hingespan.img` under "Key paths".
 - **`e7c544a` Duo: remove Peek mode and deduplicate closed-lid hall events**
   - Adds PostureProcessor `0003` (remove Peek implementation; AOSP `e29decd`)
     and `0004` (deduplicate Hall events while closed; AOSP `c0f0261`),
@@ -1513,27 +1543,29 @@ drop bogus `wsa-codec.1..4` entries, and set
 ## 11. Suggested Next Action After Compaction
 
 **Current (2026-12-18):** device is on
-`kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img`
-sha256 `12d21d40226b897184ea12566316c1714625b30e6cd4e48d758f48a90641e333`
-(`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0033`, Launcher3
+`kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hingespan.img`
+sha256 `29fc1a6be05800f6c995d8e1a9a261a2ae52d4e971f4b664c4a7a218e1ed5853`
+(`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0034`, Launcher3
 `0013`, PostureProcessor `0002`–`0004`, treble_app `0005`, device_phh_treble
-`0043`, vendor_gapps `0006` — kuu `e7c544a`, AOSP PostureProcessor
-`c0f0261`/`e29decd`, treble_app `7354ad7`, device `6780d82`, gapps `f58fdc5`;
-see the 2026-12-18 bullets under "Key paths"). Dirty-flashed via fastbootd to
-`system_a` (`/data` preserved); boot verified `sys.boot_completed=1`, slot
-`_a`, kernel `5.4.302-kuu-5.4+`, no crash logs. Hardware-verified: closed-lid
-36s produced one `hall value: 1 -> 0` and one `0 -> 1` on reopen, zero repeated
-close spam; cracked <50° produced no Peek overlay; no Peek service in package;
-TrebleApp/overlay configs exclude Peek and com.thain.duo. Existing dirty `/data`
-still has `/data/system/notification_policy.xml` approved listener entry for
-the removed Peek service, so NMS reflects it back into secure settings and logs
-a harmless one-time "service not found" warning per boot/rebind; fresh `/data`
-will not. Pending: Treble Settings UI visual check, prior entry-point/nested
-split regression checklist, and device battery appears degraded/charging slowly
-(observed ~100 mA AC charge while dropping under screen use). Previous image:
-`aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img` (sha `518836e5...`);
-previous `panels2.img` (sha `88e0797f...`); previous `panels.img` (sha
-`43e57c2b...`); previous `halfpanel6.img` (sha `a4020f2b...`); released image
+`0043`, vendor_gapps `0006` — kuu `6fc937a`, AOSP `frameworks/base`
+`e46f4d044`, PostureProcessor `c0f0261`/`e29decd`, treble_app `7354ad7`,
+device `6780d82`, gapps `f58fdc5`; see the 2026-12-18 bullets under "Key
+paths"). Dirty-flashed via fastbootd to `system_a` (`/data` preserved); boot
+verified `sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash
+logs. Hardware-verified drag-to-hinge spanning from fullscreen, 2-pane Shell
+split, and 3-pane nested split: dropped app ends up as a single full-display
+window `[0,0][2784,1800]`, split/nested extras are evicted to
+`DefaultTaskDisplayArea`, and the nested divider overlay is removed. Pending:
+shortcut drag hardware check (unit-tested), 4-pane nested replacement (same
+path), Treble Settings UI visual check, broader prior entry-point/nested split
+regression checklist, and device battery behavior (previous session saw ~100 mA
+AC charge while dropping under screen use; USB reconnect later worked and
+charge was 80%). Previous image: `aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img`
+(sha `12d21d40...`, Peek removal + Hall dedup hardware-verified; stale
+approved listener note in dirty `/data/system/notification_policy.xml`
+unchanged); previous `hinge300.img` (sha `518836e5...`); previous `panels2.img`
+(sha `88e0797f...`); previous `panels.img` (sha `43e57c2b...`); previous
+`halfpanel6.img` (sha `a4020f2b...`); released image
 `aosp-arm64-ab-gapps-17.0-20261215.img`; previous dogfood image (sha
 `c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
 
