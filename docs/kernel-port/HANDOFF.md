@@ -16,19 +16,20 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   sha256 `12d21d40226b897184ea12566316c1714625b30e6cd4e48d758f48a90641e333`
   (`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0033`, Launcher3
   `0013`, PostureProcessor `0002`–`0004`, treble_app `0005`,
-  `device_phh_treble/0043`, and `vendor_gapps/0006`). The device was flashed
-  with equivalent remove-Peek + Hall-dedup images and hardware-verified:
-  closed-lid run showed exactly one `hall value: 1 -> 0` and one
-  `hall value: 0 -> 1` on reopen with zero repeated `hall value: 0` /
+  `device_phh_treble/0043`, and `vendor_gapps/0006`). Dirty-flashed via
+  fastbootd to `system_a` (`/data` preserved), booted cleanly, and
+  hardware-verified: closed-lid run showed exactly one `hall value: 1 -> 0` and
+  one `hall value: 0 -> 1` on reopen with zero repeated `hall value: 0` /
   `Hall closed. Deregister sensors` spam; cracked-open <50° showed no Peek
   overlay/window; `dumpsys package com.thain.duo` has no Peek service; TrebleApp
   APK has no Peek settings; GApps/device default listener configs omit
-  `com.thain.duo`. Stale `enabled_notification_listeners` grant from old user
-  data was removed manually (a code cleanup attempt was dropped as out of
-  scope). Final image re-flash to device was pending a USB reconnect because
-  the battery drained to ~7% while charging; boot/posture behavior on the
-  verified test build was clean. PostureProcessor `0002` 300°/330° hinge
-  override and panel-launch/recents fixes remain verified.
+  `com.thain.duo`. Note: on this existing `/data`, NotificationManagerService
+  still re-writes the stale old approved listener entry
+  (`com.thain.duo/com.thain.duo.PeekNotificationListenerService`) from
+  `/data/system/notification_policy.xml`; the service is gone so it only logs a
+  one-time "service not found" warning per boot/rebind. Fresh `/data` or a
+  cleared approved-list will not carry it. PostureProcessor `0002` 300°/330°
+  hinge override and panel-launch/recents fixes remain verified.
 - **Repos:** `kuu` patch commit `e7c544a` is pushed to `origin/dev-17` (with
   this docs follow-up): `packages_thain_services_PostureProcessor/0003` and
   `0004`, `treble_app/0005`, `device_phh_treble/0043`, `vendor_gapps/0006`.
@@ -167,8 +168,9 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   (built 2026-12-18 08:03 PST; `IMAGE_OK`; embeds boot `8029bf6f...`; includes
   `platform_frameworks_base/0029`–`0033`, Launcher3 `0013`, PostureProcessor
   `0002`–`0004`, treble_app `0005`, `device_phh_treble/0043`, and
-  `vendor_gapps/0006`; remove-Peek + Hall-dedup behavior hardware-verified,
-  final image re-flash pending USB reconnect). Previous image:
+  `vendor_gapps/0006`; dirty-flashed to `system_a` via fastbootd with `/data`
+  preserved and boot-verified; remove-Peek + Hall-dedup behavior
+  hardware-verified). Previous image:
   `aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img` sha256 `518836e5...`;
   previous `panels2.img` `88e0797f...`; previous `panels.img` `43e57c2b...`;
   previous `halfpanel6.img` `a4020f2b...`; released image
@@ -413,10 +415,13 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   in `onDestroy()`. Hardware-verified: closed 36s produced exactly one
   `hall value: 1 -> 0` and one `0 -> 1` on reopen with zero repeated close
   spam; cracked <50° produced no Peek overlay; no Peek service in package;
-  TrebleApp/overlay configurations exclude Peek/com.thain.duo. Stale secure
-  `enabled_notification_listeners` grant from old user data was removed manually
-  on the device; final image re-flash pending USB reconnect (battery ~7% while
-  charging).
+  TrebleApp/overlay configurations exclude Peek/com.thain.duo. Dirty-flashed
+  the final image via fastbootd to `system_a` (`/data` preserved) and booted
+  cleanly. Note: existing `/data/system/notification_policy.xml` still contains
+  the old approved listener component and NotificationManagerService reflects
+  it back into secure `enabled_notification_listeners`; the removed service
+  only causes a one-time "service not found" warning per boot/rebind, and a
+  fresh `/data` will not have it.
 - Kuu VP9 drain-fix system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-batteryfix.img`
   sha256 `3f5306c3c46901f69a08d64e1a083dc4683e9aa3c0f99cd3595b0c94c4657158`
   (`IMAGE_OK`; built on `dev-17` `2da3b75`, so it includes the multi-split
@@ -1507,26 +1512,30 @@ drop bogus `wsa-codec.1..4` entries, and set
 
 ## 11. Suggested Next Action After Compaction
 
-**Current (2026-12-18):** final Peek-removal + Hall-dedup image is
+**Current (2026-12-18):** device is on
 `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img`
 sha256 `12d21d40226b897184ea12566316c1714625b30e6cd4e48d758f48a90641e333`
 (`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0033`, Launcher3
 `0013`, PostureProcessor `0002`–`0004`, treble_app `0005`, device_phh_treble
 `0043`, vendor_gapps `0006` — kuu `e7c544a`, AOSP PostureProcessor
 `c0f0261`/`e29decd`, treble_app `7354ad7`, device `6780d82`, gapps `f58fdc5`;
-see the 2026-12-18 bullets under "Key paths"). Hardware verification on the
-flashed test build: closed-lid 36s produced one `hall value: 1 -> 0` and one
-`0 -> 1` on reopen, zero repeated close spam; cracked <50° produced no Peek
-overlay; no Peek service in package; TrebleApp/overlay configs exclude Peek and
-com.thain.duo. Device battery was ~7% and USB disconnected before re-flashing
-the exact final image; stale secure notification-listener grant was removed
-manually. Pending: re-flash final `nopeek-hallfix.img`, Treble Settings UI
-visual check, and prior entry-point/nested-split regression checklist.
-Previous image: `aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img` (sha
-`518836e5...`); previous `panels2.img` (sha `88e0797f...`); previous
-`panels.img` (sha `43e57c2b...`); previous `halfpanel6.img` (sha `a4020f2b...`);
-released image `aosp-arm64-ab-gapps-17.0-20261215.img`; previous dogfood image
-(sha `c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
+see the 2026-12-18 bullets under "Key paths"). Dirty-flashed via fastbootd to
+`system_a` (`/data` preserved); boot verified `sys.boot_completed=1`, slot
+`_a`, kernel `5.4.302-kuu-5.4+`, no crash logs. Hardware-verified: closed-lid
+36s produced one `hall value: 1 -> 0` and one `0 -> 1` on reopen, zero repeated
+close spam; cracked <50° produced no Peek overlay; no Peek service in package;
+TrebleApp/overlay configs exclude Peek and com.thain.duo. Existing dirty `/data`
+still has `/data/system/notification_policy.xml` approved listener entry for
+the removed Peek service, so NMS reflects it back into secure settings and logs
+a harmless one-time "service not found" warning per boot/rebind; fresh `/data`
+will not. Pending: Treble Settings UI visual check, prior entry-point/nested
+split regression checklist, and device battery appears degraded/charging slowly
+(observed ~100 mA AC charge while dropping under screen use). Previous image:
+`aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img` (sha `518836e5...`);
+previous `panels2.img` (sha `88e0797f...`); previous `panels.img` (sha
+`43e57c2b...`); previous `halfpanel6.img` (sha `a4020f2b...`); released image
+`aosp-arm64-ab-gapps-17.0-20261215.img`; previous dogfood image (sha
+`c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
 
 1. Release `v2026.12.15` is published on clean kernel `2f72bb9ce` + system
    image `6641e7e1...` (`.img.xz` `65540205...`; pushed kernel `duo-5.4`;

@@ -769,11 +769,14 @@ Detailed current state lives in `HANDOFF.md` (see "Key paths" image bullets and
   sha256 `12d21d40226b897184ea12566316c1714625b30e6cd4e48d758f48a90641e333`
   (`IMAGE_OK`; includes `0029`–`0033`, Launcher3 `0013`, PostureProcessor
   `0002`–`0004`, treble_app `0005`, device `0043`, vendor_gapps `0006`).
-  Hardware-verified on the flashed equivalent test build: closed lid ~36 s
-  logged exactly one `hall value: 1 -> 0` and one `0 -> 1` on reopen with zero
-  repeated close spam or `Hall closed. Deregister sensors` spam; cracked <50°
-  produced no Peek overlay; `dumpsys package com.thain.duo` carried no Peek
-  service; image APKs/configs omit Peek and `com.thain.duo`. Stale secure
-  `enabled_notification_listeners` grant from older user data was removed
-  manually. Final image re-flash was pending USB reconnect (device at ~7% while
-  charging).
+  Dirty-flashed via fastbootd to `system_a` (`/data` preserved) and booted
+  cleanly. Hardware-verified: closed lid ~36 s logged exactly one
+  `hall value: 1 -> 0` and one `0 -> 1` on reopen with zero repeated close
+  spam or `Hall closed. Deregister sensors` spam; cracked <50° produced no
+  Peek overlay; `dumpsys package com.thain.duo` carried no Peek service; image
+  APKs/configs omit Peek and `com.thain.duo`. Existing dirty `/data` retains
+  `/data/system/notification_policy.xml` approved listener entry for the
+  removed Peek service, so NMS reflects it into secure settings and logs a
+  one-time "service not found" warning per boot/rebind; fresh `/data` will not
+  have it. Device battery also appeared degraded/charging slowly (~100 mA AC)
+  during this session.
