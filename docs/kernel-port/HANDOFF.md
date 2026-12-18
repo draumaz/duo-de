@@ -1,6 +1,6 @@
 # Surface Duo 1 (surfaceduo, DV_B) Linux 5.4.302 Port — Distilled Handoff
 
-_Last updated: 2026-12-18 ~00:10 PST_
+_Last updated: 2026-12-18 ~00:35 PST_
 
 This file is the quick-reference distillation of the whole port session. Deeper
 history is in `PORT_HISTORY.md` (chronological porting log); this file is the
@@ -9,29 +9,28 @@ packaging, root causes, and remaining work. **Read this first**, but only load
 the current snapshot, §0, §1/§1.1, the newest image bullet, §5 newest entries,
 and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
 
-## Current snapshot (2026-12-18 ~00:10 PST)
+## Current snapshot (2026-12-18 ~00:35 PST)
 
-- **Device:** `kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-panels.img`
-  sha256 `43e57c2b6c8567360c0460642f375c13a6672d2d304d184d6e69524ecf2c1e41`
-  (`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0032` and
+- **Device:** `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-panels2.img`
+  sha256 `88e0797ffef58279ba363a817df22ae7ee207e5a10cd813e3e66c11f93cc11e0`
+  (`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0033` and
   `platform_packages_apps_Launcher3/0013`; dirty-flashed via fastbootd to
   `system_a` with `/data` preserved; booted `sys.boot_completed=1`, slot `_a`,
-  kernel `5.4.302-kuu-5.4+`, no crash logs). `0032` + Launcher3 `0013`
-  hardware-verified: unfolded panel policy active by default (`Panel0Tasks`
-  `[0,0][1350,1800]`, `Panel1Tasks` `[1434,0][2784,1800]`); left workspace
-  icon opens Wikipedia in `Panel0Tasks` while Launcher remains interactive on
-  the right; right Taskbar icon opens YouTube in `Panel1Tasks` while Wikipedia
-  stays; Home minimizes only the focused panel; portrait rotation snaps panels
-  to `[0,1434][1800,2784]` (bottom/Panel0) and `[0,0][1800,1350]`
-  (top/Panel1) with the open app resized; Recents overview sits above both
-  panels; kill-switch `persist.debug.phh.duo.disable_panels=1` restores legacy
-  spanned fullscreen. Still pending manual checks: folder/AllApps/deep
-  shortcut entry points, non-resizable/PIP/lockscreen, physical folded
-  single-screen, and nested multi-split regression.
-- **Repos:** `kuu` patch commit `fe155f3` is pushed to `origin/dev-17` (with
+  kernel `5.4.302-kuu-5.4+`, no crash logs). Panel launch routing verified:
+  left/right panel launches, Taskbar launch, per-panel Home minimize, portrait
+  rotation, Recents above panels, kill-switch. `0033` fixes the dismiss/recents
+  gesture battle: `focusTopTask()` now prefers the visible/focusable leaf task
+  in `DefaultTaskDisplayArea` (Launcher/Recents) instead of picking a visible
+  panel app. Hardware-verified: swipe-up from focused right YouTube minimized
+  only Panel1 while Wikipedia stayed on the left; swipe-up from focused left
+  Wikipedia minimized Panel0 and focused Launcher home; Recents overview still
+  opens above both panels; no app bounce/stuck glitch. Still pending manual
+  checks: folder/AllApps/deep shortcut entry points, non-resizable/PIP/
+  lockscreen, physical folded single-screen, and nested multi-split regression.
+- **Repos:** `kuu` patch commit `00eb830` is pushed to `origin/dev-17` (with
   this docs follow-up); latest exported patches are
-  `patches/duo/platform_frameworks_base/0032-...` (AOSP `frameworks/base`
-  `8d74d5145`) and
+  `patches/duo/platform_frameworks_base/0033-...` (AOSP `frameworks/base`
+  `a2b47603f`) plus `0032-...` (AOSP `8d74d5145`) and
   `patches/duo/platform_packages_apps_Launcher3/0013-...` (AOSP Launcher3
   `39f80bc`). AOSP changes are committed locally; its remotes are
   `android.googlesource.com`, so patches are distributed via `kuu`.
@@ -158,13 +157,14 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   `.pre_brightness.img` (`850a11f8...`), `.pre_batt.img`, `.pre_selinux.img`,
   `.pre_mic.img`, etc.)
 - `/tmp/live_54_rd.cpio.gz` ramdisk still present on host for repacks.
-- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-panels.img`
-  sha256 `43e57c2b6c8567360c0460642f375c13a6672d2d304d184d6e69524ecf2c1e41`
-  (built 2026-12-18 00:00 PST; `IMAGE_OK`; embeds boot `8029bf6f...`; includes
-  `platform_frameworks_base/0029`–`0032` and Launcher3 `0013`; dirty-flashed to
+- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-panels2.img`
+  sha256 `88e0797ffef58279ba363a817df22ae7ee207e5a10cd813e3e66c11f93cc11e0`
+  (built 2026-12-18 00:25 PST; `IMAGE_OK`; embeds boot `8029bf6f...`; includes
+  `platform_frameworks_base/0029`–`0033` and Launcher3 `0013`; dirty-flashed to
   `system_a` via fastbootd with `/data` preserved and boot-verified; per-panel
-  DisplayArea launch routing hardware-verified). Previous image:
-  `aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel6.img` sha256
+  launch routing + recents-focus fix hardware-verified). Previous image:
+  `aosp-arm64-ab-gapps-17.0-20261217-kuu-panels.img` sha256 `43e57c2b...`;
+  previous `aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel6.img` sha256
   `a4020f2b...`; released image `aosp-arm64-ab-gapps-17.0-20261215.img`
   sha256 `c6066d10...` (uploaded as `.img.xz` sha256 `9ed25c9f...` in release
   `v2026.12.15`); latest dogfood image:
@@ -351,6 +351,23 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   fullscreen. Still pending manual verification: folder/AllApps/deep shortcut
   entry points, non-resizable/PIP/lockscreen, physical folded single-screen,
   and nested multi-split regression.
+- Kuu panels recents-focus fix image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-panels2.img`
+  sha256 `88e0797ffef58279ba363a817df22ae7ee207e5a10cd813e3e66c11f93cc11e0`
+  (`IMAGE_OK`; built 00:25 PST; includes `0029`–`0033` + Launcher3 `0013`).
+  Patch `0033`
+  (`patches/duo/platform_frameworks_base/0033-Duo-keep-recents-focus-on-launcher-during-panel-gest.patch`,
+  kuu commit `00eb830`, AOSP `frameworks/base` `a2b47603f`) fixes the
+  dismiss-to-desktop/recents gesture glitch: `ActivityTaskManagerService.
+  focusTopTask()` now asks `DuoDisplayAreaPolicyProvider.getFocusTopTask()` to
+  prefer the top visible/focusable leaf task in `DefaultTaskDisplayArea`
+  (Launcher/Recents) instead of the global top-to-bottom search picking a
+  visible panel app and yanking focus back mid-gesture; falls back to the
+  original display-wide search if none exists. Hardware-verified: swipe-up from
+  focused right YouTube minimized only Panel1 while Wikipedia stayed left;
+  swipe-up from focused left Wikipedia minimized Panel0 and focused Launcher
+  home; Recents overview still opens above both panels; no bounce/stuck glitch.
+  Dirty-flashed via fastbootd to `system_a` (`/data` preserved) and booted
+  cleanly.
 - Kuu VP9 drain-fix system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-batteryfix.img`
   sha256 `3f5306c3c46901f69a08d64e1a083dc4683e9aa3c0f99cd3595b0c94c4657158`
   (`IMAGE_OK`; built on `dev-17` `2da3b75`, so it includes the multi-split
@@ -1027,6 +1044,12 @@ Newest first:
 
 All current commits are pushed to `origin` (`draumaz/kuu`); never push to `upstream`.
 Newest first:
+- **`00eb830` Duo: keep recents focus on launcher during panel gestures**
+  - Adds `patches/duo/platform_frameworks_base/0033-...patch` (AOSP
+    `frameworks/base` `a2b47603f`): `focusTopTask()` prefers
+    `DefaultTaskDisplayArea` Launcher/Recents task when Duo panels active, so
+    swipe-up dismiss doesn't bounce focus back to a visible panel app; see
+    `panels2.img` under "Key paths".
 - **`fe155f3` Duo: open launched apps on the tapped panel**
   - Adds `patches/duo/platform_frameworks_base/0032-...patch` (AOSP
     `frameworks/base` `8d74d5145`) and
@@ -1424,22 +1447,24 @@ drop bogus `wsa-codec.1..4` entries, and set
 
 ## 11. Suggested Next Action After Compaction
 
-**Current (2026-12-18):** device is on `kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-panels.img`
-sha256 `43e57c2b6c8567360c0460642f375c13a6672d2d304d184d6e69524ecf2c1e41`
-(`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0032` and Launcher3
-`0013` — kuu `fe155f3`, AOSP `frameworks/base` `8d74d5145`, Launcher3
-`39f80bc`; see the 2026-12-18 bullet under "Key paths"). Dirty-flashed via
-fastbootd to `system_a` (`/data` preserved); boot verified
+**Current (2026-12-18):** device is on `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-panels2.img`
+sha256 `88e0797ffef58279ba363a817df22ae7ee207e5a10cd813e3e66c11f93cc11e0`
+(`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0033` and Launcher3
+`0013` — kuu `00eb830`, AOSP `frameworks/base` `a2b47603f`, `8d74d5145`,
+Launcher3 `39f80bc`; see the 2026-12-18 bullets under "Key paths").
+Dirty-flashed via fastbootd to `system_a` (`/data` preserved); boot verified
 `sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash logs.
-Per-panel launch routing (left/right panels, second app, Taskbar launch,
-Home minimizing one panel, portrait rotation, Recents above panels, kill-switch)
-is hardware-verified. Pending: manual entry-point/edge-case checklist (folder,
-AllApps, deep shortcuts, non-resizable/PIP/lockscreen, physical folded
-single-screen, nested multi-split regression) and physical UI retest of the
-`0030` whole-panel/split-app drop paths. Previous image:
-`aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel6.img` (sha `a4020f2b...`);
-released image `aosp-arm64-ab-gapps-17.0-20261215.img`; previous dogfood image
-(sha `c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
+Per-panel launch routing and the recents-focus dismiss fix are
+hardware-verified (swipe-up from right YouTube minimized Panel1 only;
+swipe-up from left Wikipedia minimized Panel0 and focused Launcher; Recents
+still opens above both panels). Pending: manual entry-point/edge-case
+checklist (folder, AllApps, deep shortcuts, non-resizable/PIP/lockscreen,
+physical folded single-screen, nested multi-split regression) and physical UI
+retest of the `0030` whole-panel/split-app drop paths. Previous image:
+`aosp-arm64-ab-gapps-17.0-20261217-kuu-panels.img` (sha `43e57c2b...`);
+previous `halfpanel6.img` (sha `a4020f2b...`); released image
+`aosp-arm64-ab-gapps-17.0-20261215.img`; previous dogfood image (sha
+`c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
 
 1. Release `v2026.12.15` is published on clean kernel `2f72bb9ce` + system
    image `6641e7e1...` (`.img.xz` `65540205...`; pushed kernel `duo-5.4`;

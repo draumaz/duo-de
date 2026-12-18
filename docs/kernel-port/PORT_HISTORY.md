@@ -687,3 +687,28 @@ Detailed current state lives in `HANDOFF.md` (see "Key paths" image bullets and
   spanned fullscreen. Still pending manual checks: folder/AllApps/deep
   shortcut entry points, non-resizable/PIP/lockscreen, physical folded
   single-screen, nested multi-split regression.
+
+---
+
+## 18. Update 2026-12-18 (latest): fix dismiss-to-desktop recents focus battle
+
+- AOSP `frameworks/base` commit `a2b47603f`; kuu patch commit `00eb830`
+  (`patches/duo/platform_frameworks_base/0033-Duo-keep-recents-focus-on-launcher-during-panel-gest.patch`).
+- Problem: swiping up to dismiss a panel app to desktop triggered the recents
+  gesture's `RecentsController.setInputConsumerEnabled` → `focusTopTask()`.
+  The generic display-wide top-to-bottom search found the still-visible app in
+  `Panel0Tasks`/`Panel1Tasks` instead of the transiently launched Launcher/
+  Recents task in `DefaultTaskDisplayArea`, so focus jumped back to the panel
+  app, cancelling/glitching the gesture and leaving it up.
+- Fix: when `DuoDisplayAreaPolicyProvider.isActive()`, `focusTopTask()` now
+  prefers the top visible/focusable leaf task in `DefaultTaskDisplayArea`
+  (Launcher/Recents) via `DuoDisplayAreaPolicyProvider.getFocusTopTask()`,
+  falling back to the original display-wide search if none exists.
+- Image `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-panels2.img`
+  sha256 `88e0797ffef58279ba363a817df22ae7ee207e5a10cd813e3e66c11f93cc11e0`
+  (`IMAGE_OK`; includes `0029`–`0033` + Launcher3 `0013`; dirty-flashed via
+  fastbootd to `system_a`, `/data` preserved, booted cleanly). Verified:
+  swipe-up from focused right YouTube minimized only Panel1 while Wikipedia
+  stayed on left; swipe-up from focused left Wikipedia minimized Panel0 and
+  focused Launcher home; Recents overview still sits above both panels; no
+  bounce/stuck-app glitch.
