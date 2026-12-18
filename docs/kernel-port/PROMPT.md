@@ -5,31 +5,38 @@ Kuu is an Android 17 GSI ROM + Linux 5.4 kernel port for the **Surface Duo 1**
 repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
 `kernel_sm8150_54/` (see `HANDOFF.md` §1 for live paths and build machines).
 
-## 1. Read these first (in order)
+## 1. Read these first (targeted, in order)
 
-1. **`docs/kernel-port/HANDOFF.md`** — canonical current state. Read:
-   - **§0 Hard Rules / Safety** (do not skip),
+1. **This file (`docs/kernel-port/PROMPT.md`)** — rules and environment
+   constraints; read it before anything else.
+2. **`docs/kernel-port/HANDOFF.md`** — canonical current state, but **do not
+   read it end-to-end**. Load only:
+   - the **Current snapshot** at the top and **§0 Hard Rules / Safety**,
    - **§1 / §1.1** workspace paths, build recipes, 5.4 kernel packaging and
      first-boot auto-install,
-   - the **"Kuu ... system image" bullets under "Key paths"** for the latest
-     built/flashed image, hashes and verified behaviour,
-   - **§5 ROM commits** for recent patches/commits,
-   - **§11 Suggested Next Action** for what was pending at last update.
-2. **`skills/duo-de-system-image-build/SKILL.md`** — the exact build, verify,
-   flash, patch-export and publish workflow (use its helper scripts, not
-   `kuu/build.sh` end-to-end).
-3. **`docs/kernel-port/PORT_HISTORY.md`** — chronological history and dead
-   ends; read the **latest § only** for overview, older sections only when
-   chasing a specific subsystem's history.
-4. **`docs/README.md`** and `docs/releases/` — doc index and published
-   release notes.
+   - the newest **"Kuu ... system image"** bullet under "Key paths" (top of
+     the list = newest),
+   - the newest entries in **§5 ROM commits**,
+   - **§11 Suggested Next Action** for pending work.
+3. **`skills/duo-de-system-image-build/SKILL.md`** — authoritative build,
+   verify, flash, patch-export and publish workflow (use its helper scripts,
+   not `kuu/build.sh` end-to-end).
+4. **`docs/kernel-port/PORT_HISTORY.md`** — **reference-only**; never load it
+   end-to-end. Search/read the latest section only when you need deeper
+   history or rationale for a specific subsystem.
+5. **`docs/README.md`** and `docs/releases/` — only when touching docs or
+   releases.
 
 ## 2. How to read the docs effectively
 
-- The docs are continuously appended. **Recency wins**: the top of
-  `HANDOFF.md` "Key paths" image list and the newest entries in §5, plus the
-  last section of `PORT_HISTORY.md`, describe current state; older sections
-  (e.g. §2 "final state 2026-12-15", old release image bullets) are historical.
+- The docs are continuously appended and both `HANDOFF.md` and
+  `PORT_HISTORY.md` are large. **Do not load them end-to-end**; use
+  `grep -n`, section reads, or `tail` on the latest section to keep the
+  context window focused on the code task.
+- **Recency wins**: the `HANDOFF.md` "Current snapshot", the top of its "Key
+  paths" image list, the newest entries in §5, and the last section of
+  `PORT_HISTORY.md` describe current state; older sections (e.g. §2 "final
+  state 2026-12-15", old release image bullets) are historical.
 - Always cross-check the real tree and device before trusting a note:
   ```bash
   git -C kuu log --oneline -8
@@ -43,31 +50,78 @@ repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
 - `HANDOFF.md` has hard safety rules and proven recipes; `SKILL.md` has the
   non-negotiable build/flash/publish rules. Treat both as authoritative.
 
-## 3. Working rules (non-negotiable)
+## 3. Environment constraints (do not rediscover)
 
-- **Always pass `-s <serial>`** to every `adb`/`fastboot` command. Other
-  devices (Pixel 9, watch, another adb device) are connected; get the Duo's
-  serial first and never touch the others.
-- **Boot images**: prefer non-destructive `fastboot -s <serial> boot` for
+- **Workspace:** `/mnt/external/duo-de-a17`; patch repo `kuu/`, AOSP tree
+  `aosp/`, 5.4 kernel tree `kernel_sm8150_54/`.
+- **Device:** wired Surface Duo 1 serial is `900225303067`; other devices
+  (Pixel 9, etc.) may be attached. Always pass `-s 900225303067` to `adb` and
+  `fastboot`, and confirm with `adb devices -l` first.
+- **Incremental ROM build (default for `.java`/XML edits):** use the Docker
+  builder with JDK 25 and these env vars; `--local_jobs 4` keeps the host
+  responsive. Do not run full Soong/lunch unless `.bp`/`.mk`/file lists
+  changed.
+
+  ```bash
+  WORKSPACE=/mnt/external/duo-de-a17
+  nice -n 10 docker run --rm \
+    -v "$WORKSPACE:$WORKSPACE" -w "$WORKSPACE/aosp" duo-de-a17-builder bash -c '
+  set -e
+  export ALLOW_MISSING_DEPENDENCIES=true
+  export JAVA_HOME=/mnt/external/duo-de-a17/aosp/prebuilts/jdk/jdk25/linux-x86
+  export ANDROID_JAVA_HOME="$JAVA_HOME"
+  export PATH="$JAVA_HOME/bin:$PATH"
+  export OUT_DIR=out
+  export ANDROID_BUILD_TOP=/mnt/external/duo-de-a17/aosp
+  export TARGET_PRODUCT=treble_arm64_bgN
+  export TARGET_BUILD_VARIANT=user
+  prebuilts/siso/linux-x86/siso ninja -f out/combined-treble_arm64_bgN.ninja \
+    --config_repo_dir=out/siso_config --local_jobs 4 systemimage
+  '
+  ```
+
+- **Swap:** Soong can OOM above ~22 GB RSS; keep the 16G `/swapfile-duo`
+  (plus 8G zram) active. Check with `free -h; swapon --show`.
+- **Build output:** `aosp/out/target/product/tdgsi_arm64_ab/system.img`.
+  Verify with `skills/duo-de-system-image-build/scripts/verify-image.sh
+  /mnt/external/duo-de-a17/aosp` and require `IMAGE_OK` before flashing.
+- **Flash safety:** dirty-flash `system` only via fastbootd; `/data` is
+  preserved. Never flash `dtbo`, never `fastboot -w`/erase userdata, and never
+  unlock or flash if `fastboot -s 900225303067 getvar unlocked` is not `yes`.
+- **AOSP tree is intentionally trimmed:** deleted test directories appear in
+  `git status` as ` D` entries; leave them alone (never restore, stage, or
+  commit them). Never `git add -A` or `git commit -a` in `aosp/`; stage only
+  the exact files you changed.
+- **Repos/remotes:** push only `kuu` `dev-17` to `origin` (`draumaz/kuu`),
+  never `upstream` (`Archfx/duo-de`). AOSP projects such as
+  `aosp/frameworks/base` have no user-controlled remote; commit locally and
+  export the git-format patch into `kuu/patches/duo/<project>/`.
+
+## 4. Working rules (non-negotiable)
+
+- **Always pass `-s 900225303067`** to every `adb`/`fastboot` command. Other
+  devices (Pixel 9, watch, another adb device) are connected; confirm the Duo
+  serial with `adb devices -l` and never touch the others.
+- **Boot images:** prefer non-destructive `fastboot -s 900225303067 boot` for
   kernel tests; persistent installs use **fastbootd** (`adb -s ... reboot
   fastboot` → `fastboot -s ... flash ...`). Bootloader-mode
   `fastboot flash boot_a` fails/wedges. **Never flash `dtbo`, never
   `fastboot -w` / erase userdata** unless explicitly requested and confirmed.
-- **Verify before flashing**: run
+- **Verify before flashing:** run
   `skills/duo-de-system-image-build/scripts/verify-image.sh <aosp>` and confirm
   `IMAGE_OK`. Dirty-flash `system` only; `/data` is preserved.
 - **Never push to `upstream`** (`Archfx/duo-de`); push only `origin`
   (`draumaz/kuu`).
-- **Never `git add -A`/`commit -a` in `aosp/`**: the tree intentionally has
+- **Never `git add -A`/`commit -a` in `aosp/`:** the tree intentionally has
   trimmed `tests/`; stage only the files you changed.
 - Do not run `kuu/build.sh` end-to-end (GMS unpack step is stale); use the
   `SKILL.md` helper scripts with `--local_jobs 4` / `-j4` and `nice`.
 - No `xz` during the dev loop; compress only at publish time after device
   verification.
 
-## 4. How to do a fix end-to-end
+## 5. How to do a fix end-to-end
 
-1. **Investigate read-only first on the live device**: `adb -s <serial>
+1. **Investigate read-only first on the live device**: `adb -s 900225303067
    shell dumpsys ...`, `logcat -d`, `screencap`/`screenrecord`, pull
    screenshots; confirm reproduction and find the root cause in the relevant
    AOSP project (`frameworks/base` Shell/SystemUI/WM, Launcher3, etc.) or the
@@ -94,7 +148,7 @@ repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
 6. **Push `dev-17` to `origin`** (never `upstream`); leave the device in a
    sane state (restore rotation/settings/home if you changed them).
 
-## 5. Useful facts
+## 6. Useful facts
 
 - Duo 1 kernel: `5.4.302-kuu-5.4+`, branch `duo-5.4`; boot image is bundled in
   `system.img` and auto-installed to `boot_a` on first boot (see HANDOFF
@@ -106,5 +160,6 @@ repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
   [extraFirst]`.
 - Local scratch/outputs often live in `/tmp/opencode/`; AOSP build output is
   `aosp/out/target/product/tdgsi_arm64_ab/system.img`.
-- Keep user-facing text/screenshots sanitized in tracked docs (`<serial>`,
-  `<workspace>`, `<wifi-ssid>`).
+- Keep screenshots and user-facing release notes sanitized (`<wifi-ssid>`,
+  etc.); the workspace path and wired Duo serial above are recorded
+  intentionally for operator safety.

@@ -11,8 +11,8 @@ Kuu (formerly Duo-DE) is the rebranded Surface Duo Android 17 ROM, merged into t
 
 ## Kernel port
 - `kernel-port/PROMPT.md` — starter brief for a fresh, context-less session:
-  what to read first, how to use the handoff docs, and the project's working
-  rules.
+  the short read order (targeted sections only), environment/build-device
+  constraints, and the project's working rules.
 - `kernel-port/HANDOFF.md` — canonical current reference for the Surface Duo 1
   Linux 5.4.302 port: hard safety rules, workspace/build/flash recipes,
   **§1.1 5.4 kernel packaging & first-boot auto-install**, verified state,
@@ -25,9 +25,12 @@ remaining-work lists; its useful content is folded into `HANDOFF.md`, so it is
 not tracked separately.
 
 ## Sanitization
-Tracked copies replace private details:
-- device serial → `<serial>`
-- workstation absolute paths → `<workspace>`
+Tracked copies generally replace private details:
+- device serial → `<serial>` (exception: the operator starter brief
+  `kernel-port/PROMPT.md` records the wired Duo serial intentionally so a
+  fresh session never touches other connected devices)
+- workstation absolute paths → `<workspace>` (except the copy-paste build
+  command in `kernel-port/PROMPT.md`)
 - personal Wi-Fi SSID / IP → `<wifi-ssid>` / `<device-ip>`
 
 Raw local handoff files in the workspace root may contain private details and

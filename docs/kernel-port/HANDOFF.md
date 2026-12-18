@@ -1,18 +1,39 @@
 # Surface Duo 1 (surfaceduo, DV_B) Linux 5.4.302 Port — Distilled Handoff
 
-_Last updated: 2026-12-17 ~22:30 PST_
+_Last updated: 2026-12-17 ~22:32 PST_
 
 This file is the quick-reference distillation of the whole port session. Deeper
 history is in `PORT_HISTORY.md` (chronological porting log); this file is the
 canonical current reference for verified state, build/flash recipes, kernel
-packaging, root causes, and remaining work. **Read this first.**
+packaging, root causes, and remaining work. **Read this first**, but only load
+the current snapshot, §0, §1/§1.1, the newest image bullet, §5 newest entries,
+and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
+
+## Current snapshot (2026-12-17 ~22:32 PST)
+
+- **Device:** `kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel5.img`
+  sha256 `fa4b70fea687396f5e8959eca9fffe2a722485535a0389919acb80c3065184c6`
+  (`IMAGE_OK`; includes `platform_frameworks_base/0029` + `0030`; dirty-flashed
+  via fastbootd to `system_a` with `/data` preserved; booted
+  `sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash logs).
+  Manual UI retest of the `0030` nested-split drop paths is pending.
+- **Repos:** `kuu` `dev-17` is at `e582df1` (pushed to `origin/dev-17`);
+  latest exported patch is `patches/duo/platform_frameworks_base/0030-...`
+  (kuu `d774871`, AOSP `frameworks/base` `61a1cf408`). AOSP `frameworks/base`
+  changes are committed locally; its only remote is `android.googlesource.com`,
+  so patches are distributed via `kuu`.
+- **Build host:** Docker builder `duo-de-a17-builder` + incremental
+  `siso ninja` with JDK 25 and `--local_jobs 4`; 16G `/swapfile-duo` is active
+  (8G zram + 16G file swap) because Soong OOMs without it.
 
 ---
 
 ## 0. Hard Rules / Safety
 
-- **Always pass `-s <serial>`** to `adb` and `fastboot`. Other devices are
-  connected (Pixel 9 / watch / an adb TLS device); never touch them.
+- **Always pass `-s 900225303067`** (the wired Surface Duo 1; confirm with
+  `adb devices -l`) to `adb` and `fastboot`. Other devices are connected
+  (Pixel 9 / watch / an adb TLS device); never touch them. Never unlock the
+  device yourself; only flash when `getvar unlocked` is `yes`.
 - **Boot images: prefer non-destructive `fastboot -s <serial> boot <img.img>`.**
   The established persistent-install path is dirty-flashing `boot_a` + `system`
   via **fastbootd** (`adb reboot fastboot` -> `fastboot flash ...`); direct
@@ -84,10 +105,12 @@ packaging, root causes, and remaining work. **Read this first.**
   device drops off USB.
 - Device is a `user` Android 17 build: `adb root` fails, no `su`, `/system` and
   `/vendor` are read-only. You cannot `insmod` from shell.
-- Host build note: `soong_build` can peak above 22 GB RSS on AOSP 17. During
-  the final ROM build it was OOM-killed in soong bootstrap (exit -1) until a
-  temporary 32 GB swapfile was activated; that temporary swapfile was removed
-  after the build.
+- Host build note: `soong_build` can peak above 22 GB RSS on AOSP 17 and was
+  OOM-killed in soong bootstrap (exit -1) until swap was added. The host now
+  has 8G zram plus a 16G `/swapfile-duo` (priority 200); verify with
+  `swapon --show` / `free -h` before building. Incremental Java/XML rebuilds
+  should use Docker + `siso` (see `PROMPT.md` §3 and `SKILL.md`), not a full
+  Soong/lunch regen.
 
 ---
 
@@ -96,8 +119,9 @@ packaging, root causes, and remaining work. **Read this first.**
 ### Key paths
 - Kernel source: `<workspace>/kernel_sm8150_54`
   - branch `duo-5.4`, remote `duo` = `https://github.com/draumaz/kernel_microsoft_surfaceduo.git`
-  - **current HEAD: `a05ac72f1`** (fixes spi-hid feature-report/output framing;
-    previous rebrand HEAD `6ec367ee5`, pre-rebrand `2f72bb9ce`)
+  - **current HEAD: `4a60ad557`** (VP9 capture-plane `data_offset` fix;
+    previous `a05ac72f1` fixed spi-hid feature-report/output framing;
+    rebrand HEAD `6ec367ee5`, pre-rebrand `2f72bb9ce`)
 - Stock 4.14 reference tree: `<workspace>/kernel_microsoft_surfaceduo`
 - ROM build system: `<workspace>/kuu` (working branch `dev-17`, Kuu rebrand merged and
   pushed to `origin`; `main-17` remains at release HEAD `876bf67`, tag `v2026.12.15`).
@@ -121,15 +145,17 @@ packaging, root causes, and remaining work. **Read this first.**
   `.pre_brightness.img` (`850a11f8...`), `.pre_batt.img`, `.pre_selinux.img`,
   `.pre_mic.img`, etc.)
 - `/tmp/live_54_rd.cpio.gz` ramdisk still present on host for repacks.
-- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261215.img`
-  sha256 `c6066d10efd992498a135eb414b4880a6f56b77e60f86a324f900b6ab1e91056`
-  (rebuilt 2026-12-15 21:16 with the PaneManager folded-left camera fix,
-  `verify-image.sh` `IMAGE_OK`; embeds the 5.4 boot image at
-  `/system/etc/duo/boot.img`; `.img.xz` sha256
-  `9ed25c9fd235721039fd24e818b5f7cec0a1ada1a83247b44206ceb027d4e08f`, uploaded to release `v2026.12.15`; dirty-flashed to `system_a` via
-  fastbootd with `/data` preserved). The earlier auto-install test (`6641e7e1...`
-  + temporary stock boot -> 5.4, `/data` preserved) also passed. Previous
-  system backups:
+- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel5.img`
+  sha256 `fa4b70fea687396f5e8959eca9fffe2a722485535a0389919acb80c3065184c6`
+  (built 2026-12-17 22:15 PST / build date 03:06:54 UTC 2026-12-18;
+  `IMAGE_OK`; embeds boot `8029bf6f...`; includes
+  `platform_frameworks_base/0029` + `0030`; dirty-flashed to `system_a` via
+  fastbootd with `/data` preserved and boot-verified; manual UI retest of the
+  new drop paths pending). Previous released image:
+  `aosp-arm64-ab-gapps-17.0-20261215.img` sha256 `c6066d10...` (uploaded as
+  `.img.xz` sha256 `9ed25c9f...` in release `v2026.12.15`); latest dogfood
+  image: `aosp-arm64-ab-gapps-17.0-20261217-kuu-dogfood.img` sha256
+  `c4bbffdd...`. Previous system backups:
   `system_54_pre_flashlight.img` (`7bdc7eae...`),
   `system_54_pre_selinux.img` (`c46cfe2d...`).
 - Kuu rebrand system image (merged into `dev-17`): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261215-kuu.img`
@@ -239,8 +265,9 @@ packaging, root causes, and remaining work. **Read this first.**
   `Duo nested backdrop#175` as the first child of `DefaultTaskDisplayArea#9`);
   before/mid/after taskbar-gesture screenshots on a 3-pane split (left full
   pane + right Kestrel/YouTube) show the nested strip/backdrop staying dark
-  with no wallpaper peeking around the handle or display corners. The image
-  has not yet been copied to `kuu/builds/` or given a recorded sha256.
+  with no wallpaper peeking around the handle or display corners. That
+  intermediate image was superseded by `halfpanel5.img` below, which includes
+  `0029` + `0030` and is recorded in `kuu/builds/`.
 - Kuu nested-split drop fixes system image (2026-12-17): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel5.img`
   sha256 `fa4b70fea687396f5e8959eca9fffe2a722485535a0389919acb80c3065184c6`
   (`IMAGE_OK`; build date 03:06:54 UTC 2026-12-18; embeds boot `8029bf6f...`;
