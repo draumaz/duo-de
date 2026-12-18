@@ -647,3 +647,43 @@ Detailed current state lives in `HANDOFF.md` (see "Key paths" image bullets and
   removes `Duo nested divider` and shows no leftover strip/handles; divider
   drag still works; back restores divider after overview hides.
   Pending: physical UI retest of `0030` whole-panel/split-app drop paths.
+
+---
+
+## 17. Update 2026-12-18 (latest): launch apps on the tapped Duo panel
+
+- AOSP `frameworks/base` commit `8d74d5145` and Launcher3 commit `39f80bc`;
+  kuu patch commit `fe155f3`:
+  `patches/duo/platform_frameworks_base/0032-Duo-enable-and-harden-per-panel-DisplayArea-launch-r.patch`,
+  `patches/duo/platform_packages_apps_Launcher3/0013-Duo-use-per-panel-DisplayArea-launches-instead-of-fo.patch`.
+- Enabled the two-panel `DuoDisplayAreaPolicyProvider` by default on Duo with a
+  `persist.debug.phh.duo.disable_panels=1` kill-switch (plus
+  `persist.sys.phh.duo.panels=0` opt-out). Hardened `panelForLaunch`: reject
+  non-standard/no-display/pinned/non-default-display launches; accept Home
+  launches with source bounds (including deep shortcuts) and tokenless
+  Home/Launcher taskbar launches when no split/spanned task is visible; allow
+  newly created records with undefined activity type; preserve existing-task
+  unhide. `LaunchParamsUtil` evaluates panel routing before the
+  `launchDisplayId` fallback so Launcher's DEFAULT_DISPLAY option cannot bypass
+  panels while explicit TDA token/feature options stay first.
+- Launcher3 `ActivityOptionsWrapper` now returns `options.toBundle()` on
+  unfolded Duo while the panel policy is active (still `goToState(NORMAL)` for
+  AllApps/overview) instead of forcing freeform + display-wide bounds.
+  Taskbar sets intent source bounds from the tapped icon and leaves single-app
+  launches as `WINDOWING_MODE_UNDEFINED` on unfolded Duo (desktop freeform
+  unchanged); source bounds flow through normal, managed-profile, and deep
+  shortcut launches.
+- Image `kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-panels.img`
+  sha256 `43e57c2b6c8567360c0460642f375c13a6672d2d304d184d6e69524ecf2c1e41`
+  (`IMAGE_OK`; includes `0029`–`0032` + Launcher3 `0013`; dirty-flashed via
+  fastbootd to `system_a` with `/data` preserved; booted cleanly).
+  Hardware verification: `Panel0Tasks` `[0,0][1350,1800]`, `Panel1Tasks`
+  `[1434,0][2784,1800]`; left workspace Wikipedia opened in `Panel0Tasks`
+  while Launcher stayed interactive on the right; right Taskbar YouTube opened
+  in `Panel1Tasks` while Wikipedia stayed left; Home minimized only the focused
+  panel; portrait rotation snapped Panel1 top `[0,0][1800,1350]` and Panel0
+  bottom `[0,1434][1800,2784]` with the open app resized; Recents overview sat
+  above both panels; `persist.debug.phh.duo.disable_panels=1` restored legacy
+  spanned fullscreen. Still pending manual checks: folder/AllApps/deep
+  shortcut entry points, non-resizable/PIP/lockscreen, physical folded
+  single-screen, nested multi-split regression.
