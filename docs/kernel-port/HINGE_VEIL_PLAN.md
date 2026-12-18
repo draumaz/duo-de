@@ -86,12 +86,16 @@ Create `aosp/packages/thain/services/PostureProcessor/src/main/kotlin/com/thain/
   - `persist.sys.phh.duo.hinge_veil_blur` (default `300`, clamped `20..500`): max Gaussian blur radius in px.
   - `persist.sys.phh.duo.hinge_veil_stop_ms` (default `600`, clamped `120..1200`): stop-motion dismiss timeout in ms.
   - `persist.sys.phh.duo.hinge_veil_fade_ms` (default `260`, clamped `80..800`): final cubic ease-out fade duration in ms.
-- **Visual curves (`applyVisuals`)**:
+- **Visual curves (`applyVisuals` + `HingeVeilView`)**:
   - `inv = 1f - clamp01(progress)`
-  - `scrimAlpha = inv.pow(1.8f)` (progressive darkness lift)
-  - `blurPx = (maxBlurPx * inv.pow(2.3f)).roundToInt()` (perceptually linear Gaussian de-blur counteracting logarithmic human blur perception)
-  - Live `TRACKING` floor: `blurPx = max(1, blurPx)`, `scrimAlpha = max(0.005f, scrimAlpha)`
-  - Commit via `windowManager.updateViewLayout(veilView, lp)` when `blurPx != lastAppliedBlurPx || abs(scrimAlpha - lastAppliedDim) >= 0.001f`.
+  - `baseDim = inv.pow(2.6f) * 0.45f` (light base dim on `mDimSurface`)
+  - `blurPx = (maxBlurPx * inv.pow(2.1f)).roundToInt()` (perceptually linear Gaussian de-blur counteracting logarithmic human blur perception)
+  - Live `TRACKING` floor: `blurPx = max(1, blurPx)`, `baseDim = max(0.005f, baseDim)`
+  - `SMOOTHING_RATE = 8.5f`, dim update threshold `0.001f` (silky continuous updates across discrete hinge sensor steps)
+  - Directional hinge-emanating `HingeVeilView` (`LinearGradient` symmetric around `0.5f`, automatically vertical in landscape and horizontal in portrait):
+    - 5-stop dark gradient (`edgeAlpha = inv^3.0`, `midAlpha = inv^1.85`, `hingeAlpha = inv^1.15`, shoulder `spread = 0.08 + 0.40 * inv^0.85`, colors `rgb(0,0,0)` / `rgb(2,3,5)`).
+    - Concentrated pure-black hinge crease shadow (`creaseAlpha = inv^0.9 * 0.55`, span `0.04 + 0.22 * inv`) so the frosted blur visually emanates outward from the hinge on close and pulls back into the hinge seam on open.
+  - Commit via `windowManager.updateViewLayout(veilView, lp)` when `blurPx != lastAppliedBlurPx || abs(baseDim - lastAppliedDim) >= 0.001f`.
 - **Privileged WindowManager params**:
   - `type = WindowManager.LayoutParams.TYPE_DISPLAY_OVERLAY` (fallback `TYPE_APPLICATION_OVERLAY` if needed)
   - `flags = FLAG_NOT_FOCUSABLE or FLAG_NOT_TOUCHABLE or FLAG_LAYOUT_IN_SCREEN or FLAG_LAYOUT_NO_LIMITS or FLAG_DIM_BEHIND or FLAG_BLUR_BEHIND`
