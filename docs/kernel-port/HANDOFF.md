@@ -1,6 +1,6 @@
 # Surface Duo 1 (surfaceduo, DV_B) Linux 5.4.302 Port — Distilled Handoff
 
-_Last updated: 2026-12-17 ~22:32 PST_
+_Last updated: 2026-12-17 ~23:15 PST_
 
 This file is the quick-reference distillation of the whole port session. Deeper
 history is in `PORT_HISTORY.md` (chronological porting log); this file is the
@@ -9,19 +9,24 @@ packaging, root causes, and remaining work. **Read this first**, but only load
 the current snapshot, §0, §1/§1.1, the newest image bullet, §5 newest entries,
 and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
 
-## Current snapshot (2026-12-17 ~22:32 PST)
+## Current snapshot (2026-12-17 ~23:15 PST)
 
-- **Device:** `kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel5.img`
-  sha256 `fa4b70fea687396f5e8959eca9fffe2a722485535a0389919acb80c3065184c6`
-  (`IMAGE_OK`; includes `platform_frameworks_base/0029` + `0030`; dirty-flashed
-  via fastbootd to `system_a` with `/data` preserved; booted
+- **Device:** `kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel6.img`
+  sha256 `a4020f2be713b9585e1e740ea5d5693ce27e9e2b8f20328ca0451a8ba723978a`
+  (`IMAGE_OK`; includes `platform_frameworks_base/0029` + `0030` + `0031`;
+  dirty-flashed via fastbootd to `system_a` with `/data` preserved; booted
   `sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash logs).
-  Manual UI retest of the `0030` nested-split drop paths is pending.
-- **Repos:** `kuu` `dev-17` is at `e582df1` (pushed to `origin/dev-17`);
-  latest exported patch is `patches/duo/platform_frameworks_base/0030-...`
-  (kuu `d774871`, AOSP `frameworks/base` `61a1cf408`). AOSP `frameworks/base`
-  changes are committed locally; its only remote is `android.googlesource.com`,
-  so patches are distributed via `kuu`.
+  `0031` verified on hardware: nested divider window is `TYPE_APPLICATION_OVERLAY`
+  (below status bar/QS), no divider strip over notification shade, divider
+  removed from `dumpsys window` while overview/recents is shown, drag still
+  works, and divider restores after overview hides. Manual UI retest of the
+  `0030` nested-split drop paths is still pending.
+- **Repos:** `kuu` patch commit `af95aab` is pushed to `origin/dev-17` (with
+  this docs follow-up); latest exported patch is
+  `patches/duo/platform_frameworks_base/0031-...` (kuu `af95aab`, AOSP
+  `frameworks/base` `15bdb24c9`). AOSP `frameworks/base` changes are committed
+  locally; its only remote is `android.googlesource.com`, so patches are
+  distributed via `kuu`.
 - **Build host:** Docker builder `duo-de-a17-builder` + incremental
   `siso ninja` with JDK 25 and `--local_jobs 4`; 16G `/swapfile-duo` is active
   (8G zram + 16G file swap) because Soong OOMs without it.
@@ -145,18 +150,18 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   `.pre_brightness.img` (`850a11f8...`), `.pre_batt.img`, `.pre_selinux.img`,
   `.pre_mic.img`, etc.)
 - `/tmp/live_54_rd.cpio.gz` ramdisk still present on host for repacks.
-- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel5.img`
-  sha256 `fa4b70fea687396f5e8959eca9fffe2a722485535a0389919acb80c3065184c6`
-  (built 2026-12-17 22:15 PST / build date 03:06:54 UTC 2026-12-18;
-  `IMAGE_OK`; embeds boot `8029bf6f...`; includes
-  `platform_frameworks_base/0029` + `0030`; dirty-flashed to `system_a` via
-  fastbootd with `/data` preserved and boot-verified; manual UI retest of the
-  new drop paths pending). Previous released image:
-  `aosp-arm64-ab-gapps-17.0-20261215.img` sha256 `c6066d10...` (uploaded as
-  `.img.xz` sha256 `9ed25c9f...` in release `v2026.12.15`); latest dogfood
-  image: `aosp-arm64-ab-gapps-17.0-20261217-kuu-dogfood.img` sha256
-  `c4bbffdd...`. Previous system backups:
-  `system_54_pre_flashlight.img` (`7bdc7eae...`),
+- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel6.img`
+  sha256 `a4020f2be713b9585e1e740ea5d5693ce27e9e2b8f20328ca0451a8ba723978a`
+  (built 2026-12-17 23:06 PST; `IMAGE_OK`; embeds boot `8029bf6f...`; includes
+  `platform_frameworks_base/0029` + `0030` + `0031`; dirty-flashed to
+  `system_a` via fastbootd with `/data` preserved and boot-verified; `0031`
+  divider layering/recents fix hardware-verified). Previous image:
+  `aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel5.img` sha256
+  `fa4b70fe...`; released image `aosp-arm64-ab-gapps-17.0-20261215.img`
+  sha256 `c6066d10...` (uploaded as `.img.xz` sha256 `9ed25c9f...` in release
+  `v2026.12.15`); latest dogfood image:
+  `aosp-arm64-ab-gapps-17.0-20261217-kuu-dogfood.img` sha256 `c4bbffdd...`.
+  Previous system backups: `system_54_pre_flashlight.img` (`7bdc7eae...`),
   `system_54_pre_selinux.img` (`c46cfe2d...`).
 - Kuu rebrand system image (merged into `dev-17`): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261215-kuu.img`
   sha256 `8b393f0c67b89eb382963387071b5bf958690dc897ca270fc1886c1b1ae69217`
@@ -286,6 +291,27 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   `sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash-log
   entries. Manual UI retest of whole-panel center drops and drops of apps
   already open in split panes is still pending.
+- Kuu nested-split divider layering fix image (2026-12-17): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel6.img`
+  sha256 `a4020f2be713b9585e1e740ea5d5693ce27e9e2b8f20328ca0451a8ba723978a`
+  (`IMAGE_OK`; built 23:06 PST; includes `0029` + `0030` + `0031`). Patch
+  `0031` (`patches/duo/platform_frameworks_base/0031-Duo-keep-nested-split-dividers-below-system-UI.patch`,
+  kuu commit `af95aab`, AOSP `frameworks/base` commit `15bdb24c9`) creates the
+  nested divider window as `TYPE_APPLICATION_OVERLAY` (layer 11) instead of
+  `TYPE_NAVIGATION_BAR_PANEL` (layer 25), keeping the divider above app panes
+  but below the status bar, notification shade/QS, IME, and other system
+  overlays; adds an optional `windowType` override to
+  `AdditionalSystemViewContainer`; and tracks overview visibility through
+  `ShellController`'s `OverviewVisibilityChangeListener` in
+  `SplitScreenController` to hide the nested dividers/backdrop while Launcher
+  overview is visible. Dirty-flashed via fastbootd to `system_a` (`/data`
+  preserved) and booted cleanly. Hardware-verified: `dumpsys window` shows the
+  divider at `mBaseLayer=111000` below `StatusBar` (151000) and
+  `NotificationShade` (171000); QS expanded screenshot has no divider strip;
+  pressing recents removes the `Duo nested divider` window and recents has no
+  leftover black strip/white handles; divider drag still works
+  (`[0,866][1358,934]` -> `[0,1213][1358,1281]` and back); pressing back hides
+  overview and restores the divider window. Manual UI retest of the `0030`
+  whole-panel/split-app drop paths is still pending.
 - Kuu VP9 drain-fix system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-batteryfix.img`
   sha256 `3f5306c3c46901f69a08d64e1a083dc4683e9aa3c0f99cd3595b0c94c4657158`
   (`IMAGE_OK`; built on `dev-17` `2da3b75`, so it includes the multi-split
@@ -962,6 +988,11 @@ Newest first:
 
 All current commits are pushed to `origin` (`draumaz/kuu`); never push to `upstream`.
 Newest first:
+- **`af95aab` Duo: keep nested split dividers below system UI**
+  - Adds `patches/duo/platform_frameworks_base/0031-...patch` (AOSP
+    `frameworks/base` `15bdb24c9`): nested divider window created as
+    `TYPE_APPLICATION_OVERLAY` (below status bar/QS) and hidden while overview
+    is shown; see `halfpanel6.img` under "Key paths".
 - **`d774871` Duo: whole-panel nested replacement and existing-task drops**
   - Adds `patches/duo/platform_frameworks_base/0030-...patch` (AOSP
     `frameworks/base` `61a1cf408`): 20% center-band whole-panel nested
@@ -1347,17 +1378,18 @@ drop bogus `wsa-codec.1..4` entries, and set
 
 ## 11. Suggested Next Action After Compaction
 
-**Current (2026-12-17):** device is on `kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel5.img`
-sha256 `fa4b70fea687396f5e8959eca9fffe2a722485535a0389919acb80c3065184c6`
-(`IMAGE_OK`, build date 03:06:54 UTC 2026-12-18; includes
-`platform_frameworks_base/0029` + `0030` — kuu `d774871`, AOSP
-`frameworks/base` `61a1cf408`; see the 2026-12-17 bullets under "Key paths").
-Dirty-flashed via fastbootd to `system_a` (`/data` preserved); boot verified
-`sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash logs.
-Pending: physical UI retest of whole-panel center replacement and dragging
-apps already open in split panes. The previous exported image is
-`aosp-arm64-ab-gapps-17.0-20261217-kuu-dogfood.img` (sha `c4bbffdd...`,
-kernel `5.4.302-kuu-5.4+ #140`).
+**Current (2026-12-17):** device is on `kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel6.img`
+sha256 `a4020f2be713b9585e1e740ea5d5693ce27e9e2b8f20328ca0451a8ba723978a`
+(`IMAGE_OK`; includes `platform_frameworks_base/0029` + `0030` + `0031` — kuu
+`af95aab`, AOSP `frameworks/base` `15bdb24c9`; see the 2026-12-17 bullets
+under "Key paths"). Dirty-flashed via fastbootd to `system_a` (`/data`
+preserved); boot verified `sys.boot_completed=1`, slot `_a`, kernel
+`5.4.302-kuu-5.4+`, no crash logs. `0031` divider layering/recents behavior is
+hardware-verified. Pending: physical UI retest of whole-panel center
+replacement and dragging apps already open in split panes (`0030`). Previous
+image: `aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel5.img` (sha
+`fa4b70fe...`); previous dogfood image `aosp-arm64-ab-gapps-17.0-20261217-kuu-dogfood.img`
+(sha `c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
 
 1. Release `v2026.12.15` is published on clean kernel `2f72bb9ce` + system
    image `6641e7e1...` (`.img.xz` `65540205...`; pushed kernel `duo-5.4`;

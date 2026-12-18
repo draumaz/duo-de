@@ -621,3 +621,29 @@ Detailed current state lives in `HANDOFF.md` (see "Key paths" image bullets and
   Dirty-flashed via fastbootd to `system_a` (`/data` preserved); boot verified
   `sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash-log
   entries. Manual UI retest of the new drop paths is still pending.
+
+---
+
+## 16. Update 2026-12-17 (latest): keep nested split dividers below system UI
+
+- AOSP `frameworks/base` commit `15bdb24c9`; kuu patch commit `af95aab`
+  (`patches/duo/platform_frameworks_base/0031-Duo-keep-nested-split-dividers-below-system-UI.patch`).
+- Nested divider window (`DuoNestedDividerView` via `AdditionalSystemViewContainer`)
+  changed from `TYPE_NAVIGATION_BAR_PANEL` (layer 25) to
+  `TYPE_APPLICATION_OVERLAY` (layer 11) using an overlay window context, so the
+  divider stays above task panes but below status bar, notification shade/QS,
+  IME, and other system overlays. `AdditionalSystemViewContainer` gained an
+  optional `windowType` parameter (default unchanged for other callers).
+- `SplitScreenController` now registers `OverviewVisibilityChangeListener` with
+  `ShellController` and passes overview visibility to `StageCoordinator`, which
+  hides the nested dividers and backdrop while overview/recents is visible and
+  restores them when overview hides.
+- Image `kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel6.img`
+  sha256 `a4020f2be713b9585e1e740ea5d5693ce27e9e2b8f20328ca0451a8ba723978a`
+  (`IMAGE_OK`, built 23:06 PST; includes `0029` + `0030` + `0031`).
+  Dirty-flashed via fastbootd to `system_a` (`/data` preserved), booted cleanly.
+  Hardware verification: divider `mBaseLayer=111000` below StatusBar (151000)
+  and NotificationShade (171000); no divider strip over expanded QS; recents
+  removes `Duo nested divider` and shows no leftover strip/handles; divider
+  drag still works; back restores divider after overview hides.
+  Pending: physical UI retest of `0030` whole-panel/split-app drop paths.
