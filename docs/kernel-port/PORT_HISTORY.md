@@ -712,3 +712,28 @@ Detailed current state lives in `HANDOFF.md` (see "Key paths" image bullets and
   stayed on left; swipe-up from focused left Wikipedia minimized Panel0 and
   focused Launcher home; Recents overview still sits above both panels; no
   bounce/stuck-app glitch.
+
+---
+
+## 19. Update 2026-12-18 (latest): power second panel on at 300° while unfolding
+
+- AOSP PostureProcessor commit `6a90823`; kuu patch commit `8bf242d`
+  (`patches/duo/packages_thain_services_PostureProcessor/0002-Duo-power-second-panel-on-at-300-degrees-while-unfol.patch`).
+- `PostureProcessorService.kt` now keeps the latest raw posture and hinge
+  angle and, on Duo 1 in Automatic mode, promotes single-screen
+  Brochure/Flip postures to dual-screen when the hinge opens to <=300°
+  (`persist.sys.phh.duo.dual_on_angle`, default 300). While promoted, it
+  ignores single-screen posture updates that would turn the panel back off
+  until folding back reaches 330° (`persist.sys.phh.duo.dual_off_angle`,
+  default 330), then demotes and reapplies the current single-screen posture.
+  Promotion also clears on firmware Book/Flat, hall close, or leaving
+  Automatic mode. Tent/Ramp remain single-screen, peek (<50°) and lock/posture
+  handling are unchanged, and both hinge sensor registrations use
+  `SENSOR_DELAY_UI`.
+- Image `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img`
+  sha256 `518836e59338513c533522bcdd0b1160c351d6e965c17d402bc54484034f0e2a`
+  (`IMAGE_OK`; includes `0029`–`0033`, Launcher3 `0013`, PostureProcessor
+  `0002`; dirty-flashed via fastbootd to `system_a` with `/data` preserved;
+  booted cleanly). User confirmed the hinge behavior looks great on the
+  flashed 300° build. A 325° threshold experiment was built/flashed and then
+  rolled back to the 300° default before commit.

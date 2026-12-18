@@ -1,6 +1,6 @@
 # Surface Duo 1 (surfaceduo, DV_B) Linux 5.4.302 Port — Distilled Handoff
 
-_Last updated: 2026-12-18 ~00:35 PST_
+_Last updated: 2026-12-18 ~07:40 PST_
 
 This file is the quick-reference distillation of the whole port session. Deeper
 history is in `PORT_HISTORY.md` (chronological porting log); this file is the
@@ -9,31 +9,29 @@ packaging, root causes, and remaining work. **Read this first**, but only load
 the current snapshot, §0, §1/§1.1, the newest image bullet, §5 newest entries,
 and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
 
-## Current snapshot (2026-12-18 ~00:35 PST)
+## Current snapshot (2026-12-18 ~07:40 PST)
 
-- **Device:** `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-panels2.img`
-  sha256 `88e0797ffef58279ba363a817df22ae7ee207e5a10cd813e3e66c11f93cc11e0`
-  (`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0033` and
-  `platform_packages_apps_Launcher3/0013`; dirty-flashed via fastbootd to
-  `system_a` with `/data` preserved; booted `sys.boot_completed=1`, slot `_a`,
-  kernel `5.4.302-kuu-5.4+`, no crash logs). Panel launch routing verified:
-  left/right panel launches, Taskbar launch, per-panel Home minimize, portrait
-  rotation, Recents above panels, kill-switch. `0033` fixes the dismiss/recents
-  gesture battle: `focusTopTask()` now prefers the visible/focusable leaf task
-  in `DefaultTaskDisplayArea` (Launcher/Recents) instead of picking a visible
-  panel app. Hardware-verified: swipe-up from focused right YouTube minimized
-  only Panel1 while Wikipedia stayed on the left; swipe-up from focused left
-  Wikipedia minimized Panel0 and focused Launcher home; Recents overview still
-  opens above both panels; no app bounce/stuck glitch. Still pending manual
-  checks: folder/AllApps/deep shortcut entry points, non-resizable/PIP/
-  lockscreen, physical folded single-screen, and nested multi-split regression.
-- **Repos:** `kuu` patch commit `00eb830` is pushed to `origin/dev-17` (with
-  this docs follow-up); latest exported patches are
-  `patches/duo/platform_frameworks_base/0033-...` (AOSP `frameworks/base`
-  `a2b47603f`) plus `0032-...` (AOSP `8d74d5145`) and
-  `patches/duo/platform_packages_apps_Launcher3/0013-...` (AOSP Launcher3
-  `39f80bc`). AOSP changes are committed locally; its remotes are
-  `android.googlesource.com`, so patches are distributed via `kuu`.
+- **Device:** `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img`
+  sha256 `518836e59338513c533522bcdd0b1160c351d6e965c17d402bc54484034f0e2a`
+  (`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0033`, Launcher3
+  `0013`, and `packages_thain_services_PostureProcessor/0002`; dirty-flashed
+  via fastbootd to `system_a` with `/data` preserved; booted
+  `sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash logs).
+  PostureProcessor `0002` promotes single-screen Brochure/Flip postures to
+  dual-screen at `persist.sys.phh.duo.dual_on_angle` default 300° and demotes
+  at `persist.sys.phh.duo.dual_off_angle` default 330°; user confirmed the
+  hinge behavior looks great on the flashed 300° build. Panel launch routing
+  and the recents-focus dismiss fix from `0032`/`0033` remain verified. Still
+  pending manual checks: folder/AllApps/deep shortcut entry points,
+  non-resizable/PIP/lockscreen, physical folded single-screen, and nested
+  multi-split regression.
+- **Repos:** `kuu` patch commit `8bf242d` is pushed to `origin/dev-17` (with
+  this docs follow-up); latest exported patch is
+  `patches/duo/packages_thain_services_PostureProcessor/0002-...` (AOSP
+  PostureProcessor `6a90823`). Prior patches: `platform_frameworks_base/0033`
+  (`a2b47603f`), `0032` (`8d74d5145`), Launcher3 `0013` (`39f80bc`). AOSP
+  changes are committed locally; its remotes are `android.googlesource.com`,
+  so patches are distributed via `kuu`.
 - **Build host:** Docker builder `duo-de-a17-builder` + incremental
   `siso ninja` with JDK 25 and `--local_jobs 4`; 16G `/swapfile-duo` is active
   (8G zram + 16G file swap) because Soong OOMs without it.
@@ -157,14 +155,15 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   `.pre_brightness.img` (`850a11f8...`), `.pre_batt.img`, `.pre_selinux.img`,
   `.pre_mic.img`, etc.)
 - `/tmp/live_54_rd.cpio.gz` ramdisk still present on host for repacks.
-- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-panels2.img`
-  sha256 `88e0797ffef58279ba363a817df22ae7ee207e5a10cd813e3e66c11f93cc11e0`
-  (built 2026-12-18 00:25 PST; `IMAGE_OK`; embeds boot `8029bf6f...`; includes
-  `platform_frameworks_base/0029`–`0033` and Launcher3 `0013`; dirty-flashed to
-  `system_a` via fastbootd with `/data` preserved and boot-verified; per-panel
-  launch routing + recents-focus fix hardware-verified). Previous image:
-  `aosp-arm64-ab-gapps-17.0-20261217-kuu-panels.img` sha256 `43e57c2b...`;
-  previous `aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel6.img` sha256
+- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img`
+  sha256 `518836e59338513c533522bcdd0b1160c351d6e965c17d402bc54484034f0e2a`
+  (built 2026-12-18 00:41 PST; `IMAGE_OK`; embeds boot `8029bf6f...`; includes
+  `platform_frameworks_base/0029`–`0033`, Launcher3 `0013`, and
+  PostureProcessor `0002`; dirty-flashed to `system_a` via fastbootd with
+  `/data` preserved and boot-verified; per-panel launch routing,
+  recents-focus fix, and 300° hinge promote/330° demote behavior verified).
+  Previous image: `aosp-arm64-ab-gapps-17.0-20261218-kuu-panels2.img` sha256
+  `88e0797f...`; previous `panels.img` `43e57c2b...`; previous `halfpanel6.img`
   `a4020f2b...`; released image `aosp-arm64-ab-gapps-17.0-20261215.img`
   sha256 `c6066d10...` (uploaded as `.img.xz` sha256 `9ed25c9f...` in release
   `v2026.12.15`); latest dogfood image:
@@ -368,6 +367,21 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   home; Recents overview still opens above both panels; no bounce/stuck glitch.
   Dirty-flashed via fastbootd to `system_a` (`/data` preserved) and booted
   cleanly.
+- Kuu hinge300 posture system image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img`
+  sha256 `518836e59338513c533522bcdd0b1160c351d6e965c17d402bc54484034f0e2a`
+  (`IMAGE_OK`; built 00:41 PST; includes `0029`–`0033`, Launcher3 `0013`, and
+  PostureProcessor `0002`). Patch
+  `packages_thain_services_PostureProcessor/0002-Duo-power-second-panel-on-at-300-degrees-while-unfol.patch`
+  (kuu commit `8bf242d`, AOSP PostureProcessor `6a90823`) adds an angle-based
+  dual-screen override on Duo 1 in Automatic mode: promote Brochure/Flip
+  single-screen postures when hinge opens to <=300° (`persist.sys.phh.duo.dual_on_angle`,
+  default 300), ignore single-screen posture updates while promoted below
+  330° (`persist.sys.phh.duo.dual_off_angle`, default 330), demote at >=330°,
+  and clear promotion on firmware Book/Flat, hall close, or leaving Automatic.
+  Tent/Ramp stay single-screen, peek (<50°) untouched, and both hinge sensor
+  registrations use `SENSOR_DELAY_UI`. Dirty-flashed via fastbootd to
+  `system_a` (`/data` preserved) and booted cleanly; user confirmed the hinge
+  behavior looks great on the flashed 300° build.
 - Kuu VP9 drain-fix system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-batteryfix.img`
   sha256 `3f5306c3c46901f69a08d64e1a083dc4683e9aa3c0f99cd3595b0c94c4657158`
   (`IMAGE_OK`; built on `dev-17` `2da3b75`, so it includes the multi-split
@@ -1044,6 +1058,11 @@ Newest first:
 
 All current commits are pushed to `origin` (`draumaz/kuu`); never push to `upstream`.
 Newest first:
+- **`8bf242d` Duo: power second panel on at 300 degrees while unfolding**
+  - Adds `packages_thain_services_PostureProcessor/0002-...patch` (AOSP
+    PostureProcessor `6a90823`): angle-based promote <=300° / demote >=330°
+    override for Brochure/Flip on Duo 1 Automatic mode; see `hinge300.img`
+    under "Key paths".
 - **`00eb830` Duo: keep recents focus on launcher during panel gestures**
   - Adds `patches/duo/platform_frameworks_base/0033-...patch` (AOSP
     `frameworks/base` `a2b47603f`): `focusTopTask()` prefers
@@ -1447,24 +1466,23 @@ drop bogus `wsa-codec.1..4` entries, and set
 
 ## 11. Suggested Next Action After Compaction
 
-**Current (2026-12-18):** device is on `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-panels2.img`
-sha256 `88e0797ffef58279ba363a817df22ae7ee207e5a10cd813e3e66c11f93cc11e0`
-(`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0033` and Launcher3
-`0013` — kuu `00eb830`, AOSP `frameworks/base` `a2b47603f`, `8d74d5145`,
-Launcher3 `39f80bc`; see the 2026-12-18 bullets under "Key paths").
-Dirty-flashed via fastbootd to `system_a` (`/data` preserved); boot verified
+**Current (2026-12-18):** device is on `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img`
+sha256 `518836e59338513c533522bcdd0b1160c351d6e965c17d402bc54484034f0e2a`
+(`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0033`, Launcher3
+`0013`, and PostureProcessor `0002` — kuu `8bf242d`, AOSP PostureProcessor
+`6a90823`; see the 2026-12-18 bullets under "Key paths"). Dirty-flashed via
+fastbootd to `system_a` (`/data` preserved); boot verified
 `sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash logs.
-Per-panel launch routing and the recents-focus dismiss fix are
-hardware-verified (swipe-up from right YouTube minimized Panel1 only;
-swipe-up from left Wikipedia minimized Panel0 and focused Launcher; Recents
-still opens above both panels). Pending: manual entry-point/edge-case
-checklist (folder, AllApps, deep shortcuts, non-resizable/PIP/lockscreen,
-physical folded single-screen, nested multi-split regression) and physical UI
-retest of the `0030` whole-panel/split-app drop paths. Previous image:
-`aosp-arm64-ab-gapps-17.0-20261217-kuu-panels.img` (sha `43e57c2b...`);
-previous `halfpanel6.img` (sha `a4020f2b...`); released image
-`aosp-arm64-ab-gapps-17.0-20261215.img`; previous dogfood image (sha
-`c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
+Per-panel launch routing, recents-focus dismiss fix, and 300°/330° hinge
+posture behavior are verified on hardware (user confirmed hinge behavior looks
+great). Pending: manual entry-point/edge-case checklist (folder, AllApps, deep
+shortcuts, non-resizable/PIP/lockscreen, physical folded single-screen,
+nested multi-split regression) and physical UI retest of the `0030`
+whole-panel/split-app drop paths. Previous image:
+`aosp-arm64-ab-gapps-17.0-20261218-kuu-panels2.img` (sha `88e0797f...`);
+previous `panels.img` (sha `43e57c2b...`); previous `halfpanel6.img` (sha
+`a4020f2b...`); released image `aosp-arm64-ab-gapps-17.0-20261215.img`;
+previous dogfood image (sha `c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
 
 1. Release `v2026.12.15` is published on clean kernel `2f72bb9ce` + system
    image `6641e7e1...` (`.img.xz` `65540205...`; pushed kernel `duo-5.4`;
