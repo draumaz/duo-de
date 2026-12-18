@@ -19,6 +19,9 @@ Kuu (formerly Duo-DE) is the rebranded Surface Duo Android 17 ROM, merged into t
   completed kernel/ROM fixes, debug recipes, and next steps.
 - `kernel-port/PORT_HISTORY.md` — sanitized chronological porting log with
   earlier milestones and dead ends (`KERNEL_UPGRADE_HANDOFF.md`).
+- `kernel-port/HINGE_VEIL_PLAN.md` — implementation plan for building the
+  bidirectional `0° ↔ 145°` glassy Gaussian blur Hinge Veil directly into Kuu
+  (`PostureProcessor` + optional `treble_app` toggle).
 
 The older `DEEPSEEK_HANDOFF.md` brief was a shorter summary with stale
 remaining-work lists; its useful content is folded into `HANDOFF.md`, so it is
