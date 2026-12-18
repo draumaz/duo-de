@@ -1,0 +1,155 @@
+From 15bdb24c9ae955b988a097d97339e40fc421c2f4 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Thu, 17 Dec 2026 23:11:39 -0800
+Subject: [PATCH] Duo: keep nested split dividers below system UI
+
+Create the Duo nested divider window as TYPE_APPLICATION_OVERLAY instead of TYPE_NAVIGATION_BAR_PANEL so the divider strip/handle stays above the split panes but below the status bar, notification shade/QS, IME, and other system overlays. Add an optional windowType parameter to AdditionalSystemViewContainer (defaulting to the existing navigation bar panel type for all other callers).
+
+Track overview visibility through ShellController's OverviewVisibilityChangeListener in SplitScreenController and hide the nested dividers/backdrop while overview is visible, so divider handles no longer float over Launcher recents or remain above system UI. Restore them when overview hides.
+
+Change-Id: Ia5bb1470e2f2602285d9bea6793c16192375691d
+---
+ .../splitscreen/SplitScreenController.java    | 21 ++++++++++++++++++-
+ .../shell/splitscreen/StageCoordinator.java   | 18 ++++++++++++----
+ .../AdditionalSystemViewContainer.kt          |  3 ++-
+ 3 files changed, 36 insertions(+), 6 deletions(-)
+
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
+index 90ae45661..1d5df1cec 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
+@@ -118,6 +118,7 @@ import com.android.wm.shell.shared.split.SplitScreenConstants.PersistentSnapPosi
+ import com.android.wm.shell.shared.split.SplitScreenConstants.SplitPosition;
+ import com.android.wm.shell.splitscreen.SplitScreen.StageType;
+ import com.android.wm.shell.sysui.KeyguardChangeListener;
++import com.android.wm.shell.sysui.OverviewVisibilityChangeListener;
+ import com.android.wm.shell.sysui.ShellCommandHandler;
+ import com.android.wm.shell.sysui.ShellController;
+ import com.android.wm.shell.sysui.ShellInit;
+@@ -144,7 +145,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
+  */
+ // TODO(b/198577848): Implement split screen flicker test to consolidate CUJ of split screen.
+ public class SplitScreenController implements SplitDragPolicy.Starter,
+-        RemoteCallable<SplitScreenController>, KeyguardChangeListener {
++        RemoteCallable<SplitScreenController>, KeyguardChangeListener,
++        OverviewVisibilityChangeListener {
+     public static final boolean FLAG_ENABLE_3_APP_SPLIT = enable2x1Split() && enableShellModes() &&
+             transitMixpatcherBase();
+ 
+@@ -370,12 +372,15 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
+         mShellCommandHandler.addCommandCallback("splitscreen", mSplitScreenShellCommandHandler,
+                 this);
+         mShellController.addKeyguardChangeListener(this);
++        mShellController.addOverviewVisibilityChangeListener(this);
+         mShellController.addExternalInterface(ISplitScreen.DESCRIPTOR,
+                 this::createExternalInterface, this);
+         if (mStageCoordinator == null) {
+             // TODO: Multi-display
+             mStageCoordinator = createStageCoordinator();
+         }
++        mStageCoordinator.setOverviewVisible(DEFAULT_DISPLAY,
++                mShellController.isOverviewVisible(DEFAULT_DISPLAY));
+         if (mDragAndDropController != null) {
+             mDragAndDropController.setSplitScreenController(this);
+         }
+@@ -780,6 +785,20 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
+         mStageCoordinator.onKeyguardStateChanged(visible, occluded);
+     }
+ 
++    @Override
++    public void onOverviewShown(int displayId) {
++        if (mStageCoordinator != null) {
++            mStageCoordinator.setOverviewVisible(displayId, true);
++        }
++    }
++
++    @Override
++    public void onOverviewHidden(int displayId) {
++        if (mStageCoordinator != null) {
++            mStageCoordinator.setOverviewVisible(displayId, false);
++        }
++    }
++
+     public void onStartedGoingToSleep() {
+         mStageCoordinator.onStartedGoingToSleep();
+     }
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+index 66d170a1e..ac84a1b89 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+@@ -267,6 +267,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     @Nullable private SurfaceControl mDuoNestedBackdrop;
+     private boolean mDuoNestedBackdropVisible;
+     private boolean mDuoNestedDividerDragActive;
++    private boolean mOverviewVisible;
+     private int mDuoNestedSwapExpectedTaskId = INVALID_TASK_ID;
+     private int mDuoNestedSwapExpectedRootTaskId = INVALID_TASK_ID;
+     @SplitPosition
+@@ -2664,8 +2665,10 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     private WindowManagerWrapper getDuoNestedDividerWindowManager() {
+         if (mDuoNestedDividerWindowManager == null) {
+             final Context displayContext = getDuoNestedDividerContext();
++            final Context overlayContext = displayContext.createWindowContext(
++                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null /* options */);
+             mDuoNestedDividerWindowManager = new WindowManagerWrapper(
+-                    displayContext.getSystemService(WindowManager.class));
++                    overlayContext.getSystemService(WindowManager.class));
+         }
+         return mDuoNestedDividerWindowManager;
+     }
+@@ -2696,13 +2699,19 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         releaseDuoNestedBackdrop();
+     }
+ 
++    void setOverviewVisible(int displayId, boolean visible) {
++        if (displayId != mDisplayId || mOverviewVisible == visible) return;
++        mOverviewVisible = visible;
++        updateDuoNestedDividers();
++    }
++
+     private void updateDuoNestedDividers() {
+         final boolean show = isDuoMultiSplitEnabled() && mSplitLayout != null
+                 && mSplitRootTaskInfo != null && isSplitActive() && isSplitScreenVisible()
+-                && mSplitRootTaskInfo.isVisible && !mKeyguardActive;
++                && mSplitRootTaskInfo.isVisible && !mKeyguardActive && !mOverviewVisible;
+         final boolean backdropShow = isDuoMultiSplitEnabled() && mSplitLayout != null
+                 && mSplitRootTaskInfo != null && isSplitActive() && isSplitScreenVisible()
+-                && !mKeyguardActive && isDuoNestedActive();
++                && !mKeyguardActive && isDuoNestedActive() && !mOverviewVisible;
+         updateDuoNestedBackdrop(backdropShow);
+         updateDuoNestedDividerForStage(mMainStage, true /* mainOwner */, show);
+         updateDuoNestedDividerForStage(mSideStage, false /* mainOwner */, show);
+@@ -2806,7 +2815,8 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+                     strip.left, strip.top, strip.width(), strip.height(),
+                     dividerFlags,
+                     0 /* forciblyShownTypes */, true /* ignoreCutouts */,
+-                    view, "Duo nested divider");
++                    view, "Duo nested divider",
++                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
+             divider = new DuoNestedDividerWindow(view, container);
+             if (mainOwner) {
+                 mMainDuoNestedDivider = divider;
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/additionalviewcontainer/AdditionalSystemViewContainer.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/additionalviewcontainer/AdditionalSystemViewContainer.kt
+index eb1c50596..8af67440b 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/additionalviewcontainer/AdditionalSystemViewContainer.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/additionalviewcontainer/AdditionalSystemViewContainer.kt
+@@ -44,6 +44,7 @@ class AdditionalSystemViewContainer(
+     ignoreCutouts: Boolean = false,
+     override val view: View,
+     title: String? = null,
++    windowType: Int = WindowManager.LayoutParams.TYPE_NAVIGATION_BAR_PANEL,
+ ) : AdditionalViewContainer() {
+     val lp: WindowManager.LayoutParams =
+         WindowManager.LayoutParams(
+@@ -51,7 +52,7 @@ class AdditionalSystemViewContainer(
+                 height,
+                 x,
+                 y,
+-                WindowManager.LayoutParams.TYPE_NAVIGATION_BAR_PANEL,
++                windowType,
+                 flags,
+                 PixelFormat.TRANSPARENT,
+             )
+-- 
+2.56.1
+
