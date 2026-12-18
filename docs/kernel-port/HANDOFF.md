@@ -1,6 +1,6 @@
 # Surface Duo 1 (surfaceduo, DV_B) Linux 5.4.302 Port — Distilled Handoff
 
-_Last updated: 2026-12-18 ~07:40 PST_
+_Last updated: 2026-12-18 ~09:30 PST_
 
 This file is the quick-reference distillation of the whole port session. Deeper
 history is in `PORT_HISTORY.md` (chronological porting log); this file is the
@@ -9,29 +9,36 @@ packaging, root causes, and remaining work. **Read this first**, but only load
 the current snapshot, §0, §1/§1.1, the newest image bullet, §5 newest entries,
 and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
 
-## Current snapshot (2026-12-18 ~07:40 PST)
+## Current snapshot (2026-12-18 ~09:30 PST)
 
-- **Device:** `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img`
-  sha256 `518836e59338513c533522bcdd0b1160c351d6e965c17d402bc54484034f0e2a`
+- **Device:** final image for the Peek removal + Hall dedup work is
+  `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img`
+  sha256 `12d21d40226b897184ea12566316c1714625b30e6cd4e48d758f48a90641e333`
   (`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0033`, Launcher3
-  `0013`, and `packages_thain_services_PostureProcessor/0002`; dirty-flashed
-  via fastbootd to `system_a` with `/data` preserved; booted
-  `sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash logs).
-  PostureProcessor `0002` promotes single-screen Brochure/Flip postures to
-  dual-screen at `persist.sys.phh.duo.dual_on_angle` default 300° and demotes
-  at `persist.sys.phh.duo.dual_off_angle` default 330°; user confirmed the
-  hinge behavior looks great on the flashed 300° build. Panel launch routing
-  and the recents-focus dismiss fix from `0032`/`0033` remain verified. Still
-  pending manual checks: folder/AllApps/deep shortcut entry points,
-  non-resizable/PIP/lockscreen, physical folded single-screen, and nested
-  multi-split regression.
-- **Repos:** `kuu` patch commit `8bf242d` is pushed to `origin/dev-17` (with
-  this docs follow-up); latest exported patch is
-  `patches/duo/packages_thain_services_PostureProcessor/0002-...` (AOSP
-  PostureProcessor `6a90823`). Prior patches: `platform_frameworks_base/0033`
-  (`a2b47603f`), `0032` (`8d74d5145`), Launcher3 `0013` (`39f80bc`). AOSP
-  changes are committed locally; its remotes are `android.googlesource.com`,
-  so patches are distributed via `kuu`.
+  `0013`, PostureProcessor `0002`–`0004`, treble_app `0005`,
+  `device_phh_treble/0043`, and `vendor_gapps/0006`). The device was flashed
+  with equivalent remove-Peek + Hall-dedup images and hardware-verified:
+  closed-lid run showed exactly one `hall value: 1 -> 0` and one
+  `hall value: 0 -> 1` on reopen with zero repeated `hall value: 0` /
+  `Hall closed. Deregister sensors` spam; cracked-open <50° showed no Peek
+  overlay/window; `dumpsys package com.thain.duo` has no Peek service; TrebleApp
+  APK has no Peek settings; GApps/device default listener configs omit
+  `com.thain.duo`. Stale `enabled_notification_listeners` grant from old user
+  data was removed manually (a code cleanup attempt was dropped as out of
+  scope). Final image re-flash to device was pending a USB reconnect because
+  the battery drained to ~7% while charging; boot/posture behavior on the
+  verified test build was clean. PostureProcessor `0002` 300°/330° hinge
+  override and panel-launch/recents fixes remain verified.
+- **Repos:** `kuu` patch commit `e7c544a` is pushed to `origin/dev-17` (with
+  this docs follow-up): `packages_thain_services_PostureProcessor/0003` and
+  `0004`, `treble_app/0005`, `device_phh_treble/0043`, `vendor_gapps/0006`.
+  AOSP commits: PostureProcessor `e29decd` (remove Peek) + `c0f0261` (Hall
+  dedup), treble_app `7354ad7`, `device/phh/treble` `6780d82`, `vendor/gapps`
+  `f58fdc5`. Previous patches: `platform_frameworks_base/0033` (`a2b47603f`),
+  `0032` (`8d74d5145`), Launcher3 `0013` (`39f80bc`), PostureProcessor
+  `0002` (`6a90823`). AOSP changes are committed locally; remotes are
+  `android.googlesource.com`/TrebleDroid, so patches are distributed via
+  `kuu`.
 - **Build host:** Docker builder `duo-de-a17-builder` + incremental
   `siso ninja` with JDK 25 and `--local_jobs 4`; 16G `/swapfile-duo` is active
   (8G zram + 16G file swap) because Soong OOMs without it.
@@ -155,20 +162,21 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   `.pre_brightness.img` (`850a11f8...`), `.pre_batt.img`, `.pre_selinux.img`,
   `.pre_mic.img`, etc.)
 - `/tmp/live_54_rd.cpio.gz` ramdisk still present on host for repacks.
-- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img`
-  sha256 `518836e59338513c533522bcdd0b1160c351d6e965c17d402bc54484034f0e2a`
-  (built 2026-12-18 00:41 PST; `IMAGE_OK`; embeds boot `8029bf6f...`; includes
-  `platform_frameworks_base/0029`–`0033`, Launcher3 `0013`, and
-  PostureProcessor `0002`; dirty-flashed to `system_a` via fastbootd with
-  `/data` preserved and boot-verified; per-panel launch routing,
-  recents-focus fix, and 300° hinge promote/330° demote behavior verified).
-  Previous image: `aosp-arm64-ab-gapps-17.0-20261218-kuu-panels2.img` sha256
-  `88e0797f...`; previous `panels.img` `43e57c2b...`; previous `halfpanel6.img`
-  `a4020f2b...`; released image `aosp-arm64-ab-gapps-17.0-20261215.img`
-  sha256 `c6066d10...` (uploaded as `.img.xz` sha256 `9ed25c9f...` in release
-  `v2026.12.15`); latest dogfood image:
-  `aosp-arm64-ab-gapps-17.0-20261217-kuu-dogfood.img` sha256 `c4bbffdd...`.
-  Previous system backups: `system_54_pre_flashlight.img` (`7bdc7eae...`),
+- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img`
+  sha256 `12d21d40226b897184ea12566316c1714625b30e6cd4e48d758f48a90641e333`
+  (built 2026-12-18 08:03 PST; `IMAGE_OK`; embeds boot `8029bf6f...`; includes
+  `platform_frameworks_base/0029`–`0033`, Launcher3 `0013`, PostureProcessor
+  `0002`–`0004`, treble_app `0005`, `device_phh_treble/0043`, and
+  `vendor_gapps/0006`; remove-Peek + Hall-dedup behavior hardware-verified,
+  final image re-flash pending USB reconnect). Previous image:
+  `aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img` sha256 `518836e5...`;
+  previous `panels2.img` `88e0797f...`; previous `panels.img` `43e57c2b...`;
+  previous `halfpanel6.img` `a4020f2b...`; released image
+  `aosp-arm64-ab-gapps-17.0-20261215.img` sha256 `c6066d10...` (uploaded as
+  `.img.xz` sha256 `9ed25c9f...` in release `v2026.12.15`); latest dogfood
+  image: `aosp-arm64-ab-gapps-17.0-20261217-kuu-dogfood.img` sha256
+  `c4bbffdd...`. Previous system backups:
+  `system_54_pre_flashlight.img` (`7bdc7eae...`),
   `system_54_pre_selinux.img` (`c46cfe2d...`).
 - Kuu rebrand system image (merged into `dev-17`): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261215-kuu.img`
   sha256 `8b393f0c67b89eb382963387071b5bf958690dc897ca270fc1886c1b1ae69217`
@@ -382,6 +390,33 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   registrations use `SENSOR_DELAY_UI`. Dirty-flashed via fastbootd to
   `system_a` (`/data` preserved) and booted cleanly; user confirmed the hinge
   behavior looks great on the flashed 300° build.
+- Kuu no-Peek + Hall-spam fix system image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img`
+  sha256 `12d21d40226b897184ea12566316c1714625b30e6cd4e48d758f48a90641e333`
+  (`IMAGE_OK`; built 08:03 PST; includes `0029`–`0033`, Launcher3 `0013`,
+  PostureProcessor `0002`–`0004`, treble_app `0005`, device_phh_treble `0043`,
+  vendor_gapps `0006`). Peek removal:
+  `packages_thain_services_PostureProcessor/0003` deletes PeekController,
+  RotatedLayout, PeekNotificationListenerService, ListenerNotificationSource,
+  BatteryBoxView, peek layouts/drawables/attrs, manifest listener entry,
+  constraintlayout/coroutines static libs, and all service peek hooks while
+  preserving Closed/Peek enum mappings, composition=2, screen on/off receiver,
+  posture lock, hall wake/sleep, and hinge forwarding;
+  `treble_app/0005` removes the Peek settings UI/property hook (rebuilt signed
+  TrebleApp.apk copied to vendor/hardware_overlay); `device_phh_treble/0043`
+  and `vendor_gapps/0006` drop `com.thain.duo` from default notification
+  listener access. Hall dedup:
+  `packages_thain_services_PostureProcessor/0004` uses nullable previous Hall
+  state (first-event-safe for boot-open/boot-closed), ignores duplicate
+  identical Hall events, de-duplicates `MSG_TURN_OFF_SENSORS`, lowers Hall
+  registration to `SENSOR_DELAY_NORMAL`, deterministically picks the non-wakeup
+  `microsoft.sensor.hall_effect` sensor, and cleans up hinge registration/handler
+  in `onDestroy()`. Hardware-verified: closed 36s produced exactly one
+  `hall value: 1 -> 0` and one `0 -> 1` on reopen with zero repeated close
+  spam; cracked <50° produced no Peek overlay; no Peek service in package;
+  TrebleApp/overlay configurations exclude Peek/com.thain.duo. Stale secure
+  `enabled_notification_listeners` grant from old user data was removed manually
+  on the device; final image re-flash pending USB reconnect (battery ~7% while
+  charging).
 - Kuu VP9 drain-fix system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-batteryfix.img`
   sha256 `3f5306c3c46901f69a08d64e1a083dc4683e9aa3c0f99cd3595b0c94c4657158`
   (`IMAGE_OK`; built on `dev-17` `2da3b75`, so it includes the multi-split
@@ -1058,6 +1093,12 @@ Newest first:
 
 All current commits are pushed to `origin` (`draumaz/kuu`); never push to `upstream`.
 Newest first:
+- **`e7c544a` Duo: remove Peek mode and deduplicate closed-lid hall events**
+  - Adds PostureProcessor `0003` (remove Peek implementation; AOSP `e29decd`)
+    and `0004` (deduplicate Hall events while closed; AOSP `c0f0261`),
+    treble_app `0005` (remove Peek settings; `7354ad7`), device_phh_treble
+    `0043` (`6780d82`), vendor_gapps `0006` (`f58fdc5`); see
+    `nopeek-hallfix.img` under "Key paths".
 - **`8bf242d` Duo: power second panel on at 300 degrees while unfolding**
   - Adds `packages_thain_services_PostureProcessor/0002-...patch` (AOSP
     PostureProcessor `6a90823`): angle-based promote <=300° / demote >=330°
@@ -1466,23 +1507,26 @@ drop bogus `wsa-codec.1..4` entries, and set
 
 ## 11. Suggested Next Action After Compaction
 
-**Current (2026-12-18):** device is on `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img`
-sha256 `518836e59338513c533522bcdd0b1160c351d6e965c17d402bc54484034f0e2a`
+**Current (2026-12-18):** final Peek-removal + Hall-dedup image is
+`kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img`
+sha256 `12d21d40226b897184ea12566316c1714625b30e6cd4e48d758f48a90641e333`
 (`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0033`, Launcher3
-`0013`, and PostureProcessor `0002` — kuu `8bf242d`, AOSP PostureProcessor
-`6a90823`; see the 2026-12-18 bullets under "Key paths"). Dirty-flashed via
-fastbootd to `system_a` (`/data` preserved); boot verified
-`sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash logs.
-Per-panel launch routing, recents-focus dismiss fix, and 300°/330° hinge
-posture behavior are verified on hardware (user confirmed hinge behavior looks
-great). Pending: manual entry-point/edge-case checklist (folder, AllApps, deep
-shortcuts, non-resizable/PIP/lockscreen, physical folded single-screen,
-nested multi-split regression) and physical UI retest of the `0030`
-whole-panel/split-app drop paths. Previous image:
-`aosp-arm64-ab-gapps-17.0-20261218-kuu-panels2.img` (sha `88e0797f...`);
-previous `panels.img` (sha `43e57c2b...`); previous `halfpanel6.img` (sha
-`a4020f2b...`); released image `aosp-arm64-ab-gapps-17.0-20261215.img`;
-previous dogfood image (sha `c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
+`0013`, PostureProcessor `0002`–`0004`, treble_app `0005`, device_phh_treble
+`0043`, vendor_gapps `0006` — kuu `e7c544a`, AOSP PostureProcessor
+`c0f0261`/`e29decd`, treble_app `7354ad7`, device `6780d82`, gapps `f58fdc5`;
+see the 2026-12-18 bullets under "Key paths"). Hardware verification on the
+flashed test build: closed-lid 36s produced one `hall value: 1 -> 0` and one
+`0 -> 1` on reopen, zero repeated close spam; cracked <50° produced no Peek
+overlay; no Peek service in package; TrebleApp/overlay configs exclude Peek and
+com.thain.duo. Device battery was ~7% and USB disconnected before re-flashing
+the exact final image; stale secure notification-listener grant was removed
+manually. Pending: re-flash final `nopeek-hallfix.img`, Treble Settings UI
+visual check, and prior entry-point/nested-split regression checklist.
+Previous image: `aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img` (sha
+`518836e5...`); previous `panels2.img` (sha `88e0797f...`); previous
+`panels.img` (sha `43e57c2b...`); previous `halfpanel6.img` (sha `a4020f2b...`);
+released image `aosp-arm64-ab-gapps-17.0-20261215.img`; previous dogfood image
+(sha `c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
 
 1. Release `v2026.12.15` is published on clean kernel `2f72bb9ce` + system
    image `6641e7e1...` (`.img.xz` `65540205...`; pushed kernel `duo-5.4`;

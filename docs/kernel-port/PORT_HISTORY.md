@@ -737,3 +737,43 @@ Detailed current state lives in `HANDOFF.md` (see "Key paths" image bullets and
   booted cleanly). User confirmed the hinge behavior looks great on the
   flashed 300° build. A 325° threshold experiment was built/flashed and then
   rolled back to the 300° default before commit.
+
+---
+
+## 20. Update 2026-12-18 (latest): remove Peek mode and stop closed-lid Hall spam
+
+- AOSP commits: PostureProcessor `e29decd` (remove Peek) + `c0f0261`
+  (deduplicate Hall events), treble_app `7354ad7` (remove Peek settings),
+  `device/phh/treble` `6780d82` and `vendor/gapps` `f58fdc5` (remove
+  `com.thain.duo` from default notification listener access); kuu patch commit
+  `e7c544a`:
+  - `packages_thain_services_PostureProcessor/0003-Duo-remove-Peek-mode-implementation.patch`
+  - `packages_thain_services_PostureProcessor/0004-Duo-deduplicate-hall-sensor-events-while-closed.patch`
+  - `treble_app/0005-Duo-remove-Peek-mode-settings.patch`
+  - `device_phh_treble/0043-Duo-remove-com.thain.duo-from-default-notification-l.patch`
+  - `vendor_gapps/0006-GApps-remove-com.thain.duo-from-default-notification.patch`
+- Peek removal deletes the overlay controller, notification listener service,
+  rotated layout, battery box view, peek resources/layouts, manifest listener,
+  unused constraintlayout/coroutines static libs, and service peek hooks.
+  Closed/Peek hardware postures still map to composition 2/device state;
+  screen on/off touch receiver, posture lock, hall wake/sleep, and hinge
+  forwarding are preserved. TrebleApp settings UI/APK removes Peek controls;
+  default notification-listener configs no longer include `com.thain.duo`.
+- Hall dedup uses nullable previous state so the first event still sleeps and
+  schedules deregistration when booted closed, but ignores duplicate identical
+  Hall events, removes pending `MSG_TURN_OFF_SENSORS` before rescheduling or
+  cancelling, lowers Hall registration to `SENSOR_DELAY_NORMAL`, selects the
+  non-wakeup exact `microsoft.sensor.hall_effect` sensor, and unregisters hinge
+  sensor plus clears handler messages in `onDestroy()`.
+- Image `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img`
+  sha256 `12d21d40226b897184ea12566316c1714625b30e6cd4e48d758f48a90641e333`
+  (`IMAGE_OK`; includes `0029`–`0033`, Launcher3 `0013`, PostureProcessor
+  `0002`–`0004`, treble_app `0005`, device `0043`, vendor_gapps `0006`).
+  Hardware-verified on the flashed equivalent test build: closed lid ~36 s
+  logged exactly one `hall value: 1 -> 0` and one `0 -> 1` on reopen with zero
+  repeated close spam or `Hall closed. Deregister sensors` spam; cracked <50°
+  produced no Peek overlay; `dumpsys package com.thain.duo` carried no Peek
+  service; image APKs/configs omit Peek and `com.thain.duo`. Stale secure
+  `enabled_notification_listeners` grant from older user data was removed
+  manually. Final image re-flash was pending USB reconnect (device at ~7% while
+  charging).
