@@ -1,0 +1,175 @@
+From 6a90823649dfb0071d56ea73926786fa4ef49b5c Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Fri, 18 Dec 2026 07:34:55 -0800
+Subject: [PATCH] Duo: power second panel on at 300 degrees while unfolding
+
+On Duo 1 in Automatic mode, promote Brochure/Flip single-screen postures to dual-screen when the hinge opens to <=300 degrees (persist.sys.phh.duo.dual_on_angle) and keep the panel on until folding back reaches 330 degrees (persist.sys.phh.duo.dual_off_angle). Tent/Ramp remain single-screen, peek (<50) and closed/hall handling are untouched, and promote/demote read the thresholds at runtime. Record the latest raw posture and hinge angle, ignore single-screen posture updates while promoted below the off angle, and clear promotion when firmware reports Book/Flat, on demote, on hall close, or when leaving Automatic mode. Raise both hinge sensor registrations to SENSOR_DELAY_UI.
+---
+ .../com/thain/duo/PostureProcessorService.kt  | 93 ++++++++++++++++++-
+ 1 file changed, 90 insertions(+), 3 deletions(-)
+
+diff --git a/src/main/kotlin/com/thain/duo/PostureProcessorService.kt b/src/main/kotlin/com/thain/duo/PostureProcessorService.kt
+index 331356c..5ca9090 100644
+--- a/src/main/kotlin/com/thain/duo/PostureProcessorService.kt
++++ b/src/main/kotlin/com/thain/duo/PostureProcessorService.kt
+@@ -68,6 +68,10 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+     private var previousTablet: Boolean = true
+     private var isDuo2: Boolean = false
+     private var isHingeDisabled: Boolean = false
++    private var lastSensorPosture: PSValue? = null
++    private var lastHingeAngle: Int = -1
++    private var dualPromoted: Boolean = false
++    private var isHallOpen: Boolean = false
+ 
+     private var postureLockVal: PostureLockSetting = PostureLockSetting.Dynamic
+ 
+@@ -183,7 +187,7 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+ 
+         hingeSensor = sensorManager!!.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE, false)
+         hingeSensor?.let {
+-            sensorManager!!.registerListener(hingeAngleSensorListener, hingeSensor, SensorManager.SENSOR_DELAY_NORMAL)
++            sensorManager!!.registerListener(hingeAngleSensorListener, hingeSensor, SensorManager.SENSOR_DELAY_UI)
+         }
+ 
+         systemWm = WindowManagerGlobal.getWindowManagerService()
+@@ -485,6 +489,45 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+         }
+     }
+ 
++    private fun readAngleProperty(name: String, defaultValue: Int): Int {
++        return SystemProperties.get(name, defaultValue.toString())
++                .toIntOrNull()?.coerceIn(0, 360) ?: defaultValue
++    }
++
++    private fun dualOnAngle(): Int =
++            readAngleProperty("persist.sys.phh.duo.dual_on_angle", DUAL_ON_ANGLE_DEFAULT)
++
++    private fun dualOffAngle(): Int =
++            readAngleProperty("persist.sys.phh.duo.dual_off_angle", DUAL_OFF_ANGLE_DEFAULT)
++
++    private fun isPanelSingleScreenPosture(posture: PSValue): Boolean {
++        val pt = postureType(posture)
++        return pt == 1 || pt == 2
++    }
++
++    private fun isDualScreenPosture(posture: PSValue): Boolean = postureType(posture) == 0
++
++    /** Only Brochure/Flip postures are held while unfolding; Tent/Ramp stay single-screen. */
++    private fun isPromotableSingleScreenPosture(posture: PSValue): Boolean =
++            when (posture) {
++                PSValue.BrochureLeft, PSValue.BrochureRight,
++                PSValue.FlipPLeft, PSValue.FlipPRight,
++                PSValue.FlipLLeft, PSValue.FlipLRight -> true
++                else -> false
++            }
++
++    private fun tryPromoteForAngle(angle: Int, posture: PSValue?): Boolean {
++        if (isDuo2 || postureMode != PostureMode.Automatic || dualPromoted || !isHallOpen) {
++            return false
++        }
++        if (angle < 50 || angle > dualOnAngle()) return false
++        if (posture == null || !isPromotableSingleScreenPosture(posture)) return false
++        dualPromoted = true
++        Log.d(TAG, "Promoting to dual screen at angle ${angle} (on=${dualOnAngle()}, posture=${posture})")
++        processPosture(Posture(PSValue.Book))
++        return true
++    }
++
+     private fun processPosture(newPosture: Posture) {
+         // Update in case the user wants to see changes on peek mode.
+         updatePreferences()
+@@ -719,6 +762,7 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+                 Log.w(TAG, "Ignoring unknown posture sensor value ${event.values[0]}")
+                 return
+             }
++            lastSensorPosture = sensorValue
+             // val newPosture = Posture(sensorValue, Rotation from event.values[1].toInt())
+             val newPosture = Posture(sensorValue)
+ 
+@@ -735,6 +779,25 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+             }
+             
+             if (postureMode == PostureMode.Automatic) {
++                if (dualPromoted) {
++                    val angle = lastHingeAngle
++                    val offAngle = dualOffAngle()
++                    if (isDualScreenPosture(sensorValue)) {
++                        dualPromoted = false
++                        Log.d(TAG, "Clearing dual promotion: posture sensor reports ${sensorValue}")
++                    } else if (isPanelSingleScreenPosture(sensorValue)) {
++                        if (angle >= 0 && angle >= offAngle) {
++                            dualPromoted = false
++                            Log.d(TAG, "Demoting from dual screen at posture ${sensorValue} (angle=${angle}, off=${offAngle})")
++                        } else {
++                            Log.d(TAG, "Ignoring single-screen posture ${sensorValue} while dual promoted (angle=${angle})")
++                            return
++                        }
++                    }
++                } else if (!isDuo2 && isPanelSingleScreenPosture(sensorValue)
++                        && tryPromoteForAngle(lastHingeAngle, sensorValue)) {
++                    return
++                }
+                 currentPosture?.let {
+                     processPosture(it)
+                 }
+@@ -751,8 +814,14 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+         override fun onSensorChanged(sensorEvent: SensorEvent) {
+             val hallValue = sensorEvent.values[0].toInt()
+             Log.d(TAG, "hall value: " + hallValue)
++            isHallOpen = hallValue != 0
+ 
+             if (hallValue == 0) {
++                if (dualPromoted) {
++                    Log.d(TAG, "Clearing dual promotion: hall closed")
++                }
++                dualPromoted = false
++                lastHingeAngle = -1
+                 handler.sendEmptyMessageDelayed(MSG_TURN_OFF_SENSORS, 1000)
+                 powerManager?.goToSleep(SystemClock.uptimeMillis(), PowerManager.GO_TO_SLEEP_REASON_LID_SWITCH, 0)
+             } else if (currentHallValue == 0) {
+@@ -765,7 +834,7 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+                 }
+ 
+                 hingeSensor?.let {
+-                    sensorManager!!.registerListener(hingeAngleSensorListener, hingeSensor, SensorManager.SENSOR_DELAY_NORMAL)
++                    sensorManager!!.registerListener(hingeAngleSensorListener, hingeSensor, SensorManager.SENSOR_DELAY_UI)
+                 }
+             }
+             currentHallValue = hallValue
+@@ -777,7 +846,23 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+     inner class HingeAngleSensorListener : SensorEventListener {
+         override fun onSensorChanged(sensorEvent: SensorEvent) {
+             val angle = sensorEvent.values[0].toInt()
+-            setHingeAngle(angle);
++            lastHingeAngle = angle
++            setHingeAngle(angle)
++            if (isDuo2 || postureMode != PostureMode.Automatic) {
++                dualPromoted = false
++                return
++            }
++            if (dualPromoted) {
++                val offAngle = dualOffAngle()
++                if (angle >= offAngle) {
++                    dualPromoted = false
++                    Log.d(TAG, "Demoting from dual screen at angle ${angle} (off=${offAngle})")
++                    val restore = currentPosture ?: lastSensorPosture?.let { Posture(it) }
++                    if (restore != null) processPosture(restore)
++                }
++                return
++            }
++            tryPromoteForAngle(angle, currentPosture?.posture ?: lastSensorPosture)
+         }
+ 
+         override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) { }
+@@ -877,6 +962,8 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+         const val MSG_TURN_OFF_SENSORS: Int = 420
+         const val MSG_SHOW_POSTURE: Int = 5
+         const val MSG_HIDE_POSTURE: Int = 6
++        const val DUAL_ON_ANGLE_DEFAULT: Int = 300
++        const val DUAL_OFF_ANGLE_DEFAULT: Int = 330
+         var postureMode: PostureMode = PostureMode.Automatic
+         private var instance: PostureProcessorService? = null
+ 
+-- 
+2.56.1
+
