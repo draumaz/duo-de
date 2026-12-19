@@ -46,5 +46,5 @@ are intentionally untracked; sanitize before committing updates.
 
 ## Related tracked docs
 - `prebuilts/boot/5.4/README.md` — tracked 5.4 boot image and packaging chain.
-- `skills/duo-de-system-image-build/SKILL.md` — AOSP 17 build/verify/flash/publish
+- `skills/kuu-system-image-build/SKILL.md` — AOSP 17 build/verify/flash/publish
   workflow, including staging the WLAN module and boot image.

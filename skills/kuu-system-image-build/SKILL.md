@@ -1,14 +1,14 @@
 ---
-name: duo-de-system-image-build
+name: kuu-system-image-build
 description: Build, verify, flash, and package the Kuu AOSP 17 system image (fresh sync or fast incremental siso rebuilds). Use when building system.img, modifying Launcher3/frameworks/SystemUI, fixing GMS/EROFS issues, exporting patches, or flashing a Surface Duo.
 ---
 
 # Kuu AOSP 17 System Image Build
 
-`kuu` (formerly `duo-de`) is the build/patch repo; the AOSP tree lives in a separate directory:
+`kuu` is the build/patch repo; the AOSP tree lives in a separate directory:
 
 ```bash
-DUODE=/path/to/kuu             # the clone this skill lives in
+KUU_ROOT=/path/to/kuu             # the clone this skill lives in
 AOSP=/path/to/aosp             # AOSP 17 root (android-17.0.0_r2)
 ```
 
@@ -41,7 +41,7 @@ sudo mkswap /swapfile-duo && sudo swapon /swapfile-duo
 nice -n 10 docker run --rm \
   -v "$WORKSPACE:$WORKSPACE" \
   -w "$AOSP" \
-  duo-de-a17-builder bash -c '<build command>'
+  kuu-a17-builder bash -c '<build command>'
 ```
 
 If building directly on Ubuntu/Debian host instead:
@@ -60,8 +60,8 @@ mkdir -p "$AOSP" && cd "$AOSP"
 repo init -u https://android.googlesource.com/platform/manifest \
   -b android-17.0.0_r2 --git-lfs
 mkdir -p .repo/local_manifests
-cp "$DUODE/build/default.xml" .repo/local_manifests/default.xml
-cp "$DUODE/build/remove.xml"  .repo/local_manifests/remove.xml
+cp "$KUU_ROOT/build/default.xml" .repo/local_manifests/default.xml
+cp "$KUU_ROOT/build/remove.xml"  .repo/local_manifests/remove.xml
 repo sync -c --force-sync --no-clone-bundle --no-tags -j"$(nproc)"
 ```
 
@@ -78,22 +78,22 @@ Run from `$AOSP` in the exact order `trebledroid` -> `personal` -> `duo`:
 
 ```bash
 cd "$AOSP"
-bash "$DUODE/patch.sh" "$DUODE" trebledroid
-bash "$DUODE/patch.sh" "$DUODE" personal
-bash "$DUODE/patch.sh" "$DUODE" duo
+bash "$KUU_ROOT/patch.sh" "$KUU_ROOT" trebledroid
+bash "$KUU_ROOT/patch.sh" "$KUU_ROOT" personal
+bash "$KUU_ROOT/patch.sh" "$KUU_ROOT" duo
 ```
 
 If any patch fails, stop and report the exact project and patch; never `git am --skip` silently.
 
 Stage the matched 5.4 qcacld WLAN module and the 5.4 boot image from the tracked
-`duo-de` prebuilts (a fresh sync/`git clean` removes the untracked AOSP copies).
+`kuu` prebuilts (a fresh sync/`git clean` removes the untracked AOSP copies).
 The boot image is embedded in the system image and installed to the active
 `boot` partition on first boot, so flashing the system image alone switches the
 Surface Duo 1 to the 5.4 kernel:
 
 ```bash
-bash "$DUODE/skills/duo-de-system-image-build/scripts/stage-wifi-module.sh" "$AOSP" "$DUODE"
-bash "$DUODE/skills/duo-de-system-image-build/scripts/stage-boot-image.sh" "$AOSP" "$DUODE"
+bash "$KUU_ROOT/skills/kuu-system-image-build/scripts/stage-wifi-module.sh" "$AOSP" "$KUU_ROOT"
+bash "$KUU_ROOT/skills/kuu-system-image-build/scripts/stage-boot-image.sh" "$AOSP" "$KUU_ROOT"
 ```
 
 ## Step 3 — Unpack GMS APEX for 4.14 Kernel (GApps builds only)
@@ -103,7 +103,7 @@ Surface Duo's 4.14 kernel has **no EROFS support**, so `com.google.android.gmssy
 > Do **not** run `kuu/build.sh` end-to-end unless `unpackGmsApex` is updated; use the verified helper instead:
 
 ```bash
-bash "$DUODE/skills/duo-de-system-image-build/scripts/unpack-gms.sh" "$AOSP" "$DUODE"
+bash "$KUU_ROOT/skills/kuu-system-image-build/scripts/unpack-gms.sh" "$AOSP" "$KUU_ROOT"
 ```
 
 This extracts `PrebuiltGmsCoreVic.apk` (requires `fsck.erofs` from `erofs-utils >= 1.6`), installs it as privileged `DuoGmsCoreVic`, removes the EROFS APEX from `PRODUCT_PACKAGES`, and verifies the SHA-256. Skip for vanilla (`treble_arm64_bvN-cp4a-user`).
@@ -171,7 +171,7 @@ Output: `$AOSP/out/target/product/tdgsi_arm64_ab/system.img`.
 Run `verify-image.sh` against the `$AOSP` root (not the `.img` path):
 
 ```bash
-bash "$DUODE/skills/duo-de-system-image-build/scripts/verify-image.sh" "$AOSP"
+bash "$KUU_ROOT/skills/kuu-system-image-build/scripts/verify-image.sh" "$AOSP"
 ```
 
 Confirm `IMAGE_OK`. It checks:
@@ -187,7 +187,7 @@ Stage with the release naming convention:
 
 ```bash
 DATE=$(date +%Y%m%d)
-OUTIMG="$DUODE/builds/aosp-arm64-ab-gapps-17.0-$DATE.img"
+OUTIMG="$KUU_ROOT/builds/aosp-arm64-ab-gapps-17.0-$DATE.img"
 cp "$AOSP/out/target/product/tdgsi_arm64_ab/system.img" "$OUTIMG"
 ```
 
@@ -245,10 +245,10 @@ cd "$AOSP/<project>"
 git add <only-your-modified-files>                      # NEVER git add -A
 git commit -m "Kuu: <concise description>"
 git format-patch -1 --start-number <next-N> \
-  -o "$DUODE/patches/duo/<platform_project_dir>/"
+  -o "$KUU_ROOT/patches/duo/<platform_project_dir>/"
 ```
 
-Commit and push in `$DUODE` to `origin` (`dev-17`; fast-forward `main-17` only when releasing).
+Commit and push in `$KUU_ROOT` to `origin` (`dev-17`; fast-forward `main-17` only when releasing).
 
 ### Publish-time compression (only after hardware sign-off)
 
@@ -291,7 +291,7 @@ sha256sum -b "$OUTIMG.xz" > "$OUTIMG.xz.sha256"
 | `gen_build_prop.py` `TypeError: NoneType` | `OUT_DIR` unset | Export `OUT_DIR=out` |
 | `unknown pool name "highmem_pool"` | Wrong ninja file | Use `out/combined-treble_arm64_bgN.ninja` |
 | `metalava` / `checkapi` fails on new framework symbol | Missing annotation | Add `@android.annotation.Hide` (not just `/** @hide */`) |
-| `rsync: command not found` / `exit=127` | Missing host `rsync` | Run inside `duo-de-a17-builder` Docker container or install `rsync` |
+| `rsync: command not found` / `exit=127` | Missing host `rsync` | Run inside `kuu-a17-builder` Docker container or install `rsync` |
 | `fsck.erofs: option '--extract' doesn't allow an argument` | Ubuntu 22.04 `erofs-utils 1.4` | Use `erofs-utils >= 1.6` (build 1.7.1 from source) |
 | Removed package still appears in `system.img` | Stale staging | `m installclean` or delete `out/.../system/<path>` |
 | `getvar partition-size:system` fails | Asked in bootloader or missing slot | Run `getvar partition-size:system_a` in `fastbootd` |
@@ -302,8 +302,8 @@ sha256sum -b "$OUTIMG.xz" > "$OUTIMG.xz.sha256"
 
 ## Helper Scripts
 
-- `scripts/unpack-gms.sh AOSP [DUODE]` — extract GMS APK from EROFS APEX into `DuoGmsCoreVic` (idempotent).
-- `scripts/stage-wifi-module.sh AOSP [DUODE]` — stage the tracked matched 5.4 `qca_cld3_wlan.ko` into `vendor/surface/prebuilts/modules/` (SHA-256 verified).
-- `scripts/stage-boot-image.sh AOSP [DUODE]` — stage the tracked 5.4 boot image into `vendor/surface/prebuilts/boot/5.4/` (SHA-256 verified); it is packed into `/system/etc/duo/boot.img` and installed to `boot<slot>` by `rw-system.sh` on first boot.
+- `scripts/unpack-gms.sh AOSP [KUU_ROOT]` — extract GMS APK from EROFS APEX into `DuoGmsCoreVic` (idempotent).
+- `scripts/stage-wifi-module.sh AOSP [KUU_ROOT]` — stage the tracked matched 5.4 `qca_cld3_wlan.ko` into `vendor/surface/prebuilts/modules/` (SHA-256 verified).
+- `scripts/stage-boot-image.sh AOSP [KUU_ROOT]` — stage the tracked 5.4 boot image into `vendor/surface/prebuilts/boot/5.4/` (SHA-256 verified); it is packed into `/system/etc/duo/boot.img` and installed to `boot<slot>` by `rw-system.sh` on first boot.
 - `scripts/build-image.sh AOSP [fast|clean]` — export JDK 25 + toolchain env, then run either a fast `siso ninja` incremental build (`fast`), a cleaned product rebuild (`clean`), or a full `lunch` + `m -j4 systemimage`.
 - `scripts/verify-image.sh AOSP [IMAGE_PATH]` — verify image size, `build.prop`, SystemUI & Launcher3QuickStep platform signer, 4.14/API-30 boot invariants, GMS APK hash, and APEX/RRO state. Prints `IMAGE_OK`.

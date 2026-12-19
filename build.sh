@@ -214,7 +214,7 @@ generateOta() {
             size=$(wc -c $file | awk '{print $1}')
             xz_sha256=$(sha256sum $file | awk '{print $1}')
             img_sha256=$(xz -dc $file | sha256sum | awk '{print $1}')
-            url="https://github.com/archfx/duo-de/releases/download/$version/$filename"
+            url="https://github.com/draumaz/kuu/releases/download/$version/$filename"
             json="${json} {\"name\": \"$name\",\"size\": \"$size\",\"xz_sha256\": \"$xz_sha256\",\"sha256\": \"$img_sha256\",\"url\": \"$url\"},"
         done
         json="${json%?}]}"

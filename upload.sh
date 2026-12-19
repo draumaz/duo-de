@@ -13,10 +13,10 @@ set -e
 BL=$PWD/treble_aosp
 BD=$PWD/kuu/builds
 TAG="$(date +v%Y.%m.%d)"
-GUSER="archfx"
+GUSER="draumaz"
 # GREPO="duoPosture"
 # GREPO="duoTreble"
-GREPO="duo-de"
+GREPO="kuu"
 
 SKIPOTA=false
 if [ "$1" == "--skip-ota" ]; then
@@ -43,7 +43,7 @@ updateOta() {
     echo "--> Updating OTA file"
     git add config/ota.json
     git commit -m "build: Bump OTA to $TAG"
-    git push --set-upstream origin main-16
+    git push --set-upstream origin main-17
     echo
     cd ..
 }

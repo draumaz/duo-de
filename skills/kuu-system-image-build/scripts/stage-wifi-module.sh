@@ -1,9 +1,9 @@
 #!/bin/bash
 # Stage the matched 5.4 qcacld WLAN module into the AOSP vendor/surface tree.
 #
-# Usage: stage-wifi-module.sh [AOSP_ROOT] [DUODE_ROOT]
+# Usage: stage-wifi-module.sh [AOSP_ROOT] [KUU_ROOT]
 #   AOSP_ROOT  default: $PWD
-#   DUODE_ROOT default: the kuu (formerly duo-de) clone containing this skill
+#   KUU_ROOT default: the kuu clone containing this skill
 #
 # The module is tracked in kuu/prebuilts/modules/5.4.302-kuu-5.4+/ so a
 # fresh sync + patch flow is reproducible (vendor/surface cannot carry it).
@@ -11,11 +11,11 @@
 set -euo pipefail
 
 AOSP="${1:-$PWD}"
-DUODE="${2:-$(cd "$(dirname "$0")/../../.." && pwd)}"
+KUU_ROOT="${2:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 VER=5.4.302-kuu-5.4+
 EXPECTED_SHA=2c2c4624b81ac80b4b07974093d49def564ef0e536e1b5a5d8e3bf1e4531e225
 
-SRC="$DUODE/prebuilts/modules/$VER/qca_cld3_wlan.ko"
+SRC="$KUU_ROOT/prebuilts/modules/$VER/qca_cld3_wlan.ko"
 DST_DIR="$AOSP/vendor/surface/prebuilts/modules/$VER"
 DST="$DST_DIR/qca_cld3_wlan.ko"
 

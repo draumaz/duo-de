@@ -23,7 +23,7 @@ commit `c43bbfb8c`, plus `sm8150-v2.dtb` and the live Android ramdisk).
 When updating the kernel boot image, replace `boot.img` here and update:
 
 - `EXPECTED_SHA` in
-  `skills/duo-de-system-image-build/scripts/stage-boot-image.sh`
+  `skills/kuu-system-image-build/scripts/stage-boot-image.sh`
 - `EXPECTED_BOOT` in
-  `skills/duo-de-system-image-build/scripts/verify-image.sh`
+  `skills/kuu-system-image-build/scripts/verify-image.sh`
 - `RELEASE_*.md` boot-image hash notes and `HANDOFF.md` hashes/paths.

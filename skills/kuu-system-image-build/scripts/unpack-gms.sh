@@ -2,16 +2,16 @@
 # Install the standalone GMS APK when the GApps APEX payload is EROFS and the
 # device kernel cannot mount it (Surface Duo is 4.14).
 #
-# Usage: unpack-gms.sh [AOSP_ROOT] [DUODE_ROOT]
+# Usage: unpack-gms.sh [AOSP_ROOT] [KUU_ROOT]
 #   AOSP_ROOT  default: $PWD
-#   DUODE_ROOT default: the kuu (formerly duo-de) clone containing this skill
+#   KUU_ROOT default: the kuu clone containing this skill
 #
 # Idempotent: exits 0 if DuoGmsCoreVic is already configured with the expected APK.
 
 set -euo pipefail
 
 AOSP="${1:-$PWD}"
-DUODE="${2:-$(cd "$(dirname "$0")/../../.." && pwd)}"
+KUU_ROOT="${2:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 
 PRODUCT="$AOSP/vendor/gapps/common/proprietary/product"
 APEX="$PRODUCT/apex/com.google.android.gmssystem.prodvic.apex"

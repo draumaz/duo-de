@@ -18,7 +18,7 @@ repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
      the list = newest),
    - the newest entries in **§5 ROM commits**,
    - **§11 Suggested Next Action** for pending work.
-3. **`skills/duo-de-system-image-build/SKILL.md`** — authoritative build,
+3. **`skills/kuu-system-image-build/SKILL.md`** — authoritative build,
    verify, flash, patch-export and publish workflow (use its helper scripts,
    not `kuu/build.sh` end-to-end).
 4. **`docs/agent/HISTORY.md`** — **reference-only**; never load it
@@ -52,7 +52,8 @@ repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
 
 ## 3. Environment constraints (do not rediscover)
 
-- **Workspace:** `/mnt/external/duo-de-a17`; patch repo `kuu/`, AOSP tree
+- **Workspace:** `/mnt/external/duo-de-a17` (legacy host directory name; use as-is);
+  patch repo `kuu/`, AOSP tree
   `aosp/`, 5.4 kernel tree `kernel_sm8150_54/`.
 - **Device:** wired Surface Duo 1 serial is `900225303067`; other devices
   (Pixel 9, etc.) may be attached. Always pass `-s 900225303067` to `adb` and
@@ -65,7 +66,7 @@ repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
   ```bash
   WORKSPACE=/mnt/external/duo-de-a17
   nice -n 10 docker run --rm \
-    -v "$WORKSPACE:$WORKSPACE" -w "$WORKSPACE/aosp" duo-de-a17-builder bash -c '
+    -v "$WORKSPACE:$WORKSPACE" -w "$WORKSPACE/aosp" kuu-a17-builder bash -c '
   set -e
   export ALLOW_MISSING_DEPENDENCIES=true
   export JAVA_HOME=/mnt/external/duo-de-a17/aosp/prebuilts/jdk/jdk25/linux-x86
@@ -83,7 +84,7 @@ repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
 - **Swap:** Soong can OOM above ~22 GB RSS; keep the 16G `/swapfile-duo`
   (plus 8G zram) active. Check with `free -h; swapon --show`.
 - **Build output:** `aosp/out/target/product/tdgsi_arm64_ab/system.img`.
-  Verify with `skills/duo-de-system-image-build/scripts/verify-image.sh
+  Verify with `skills/kuu-system-image-build/scripts/verify-image.sh
   /mnt/external/duo-de-a17/aosp` and require `IMAGE_OK` before flashing.
 - **Flash safety:** dirty-flash `system` only via fastbootd; `/data` is
   preserved. Never flash `dtbo`, never `fastboot -w`/erase userdata, and never
@@ -108,7 +109,7 @@ repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
   `fastboot flash boot_a` fails/wedges. **Never flash `dtbo`, never
   `fastboot -w` / erase userdata** unless explicitly requested and confirmed.
 - **Verify before flashing:** run
-  `skills/duo-de-system-image-build/scripts/verify-image.sh <aosp>` and confirm
+  `skills/kuu-system-image-build/scripts/verify-image.sh <aosp>` and confirm
   `IMAGE_OK`. Dirty-flash `system` only; `/data` is preserved.
 - **Never push to `upstream`** (`Archfx/duo-de`); push only `origin`
   (`draumaz/kuu`).

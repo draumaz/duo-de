@@ -2,15 +2,15 @@
 # Stage the matched 5.4 boot image into the AOSP vendor/surface tree so it is
 # embedded in the system image and auto-installed to boot_a on first boot.
 #
-# Usage: stage-boot-image.sh [AOSP_ROOT] [DUODE_ROOT]
+# Usage: stage-boot-image.sh [AOSP_ROOT] [KUU_ROOT]
 
 set -euo pipefail
 
 AOSP="${1:-$PWD}"
-DUODE="${2:-$(cd "$(dirname "$0")/../../.." && pwd)}"
+KUU_ROOT="${2:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 EXPECTED_SHA=89702431b3c35dcbbc0a29bd8d0f53cda1a303516a6a4ebb86931cbf0c3a8b2c
 
-SRC="$DUODE/prebuilts/boot/5.4/boot.img"
+SRC="$KUU_ROOT/prebuilts/boot/5.4/boot.img"
 DST_DIR="$AOSP/vendor/surface/prebuilts/boot/5.4"
 DST="$DST_DIR/boot.img"
 

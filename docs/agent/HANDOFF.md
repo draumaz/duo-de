@@ -70,7 +70,7 @@ and §11 as needed — do not read this file or `HISTORY.md` end-to-end.
   (`6a90823`). AOSP changes are committed locally; remotes are
   `android.googlesource.com`/TrebleDroid, so patches are distributed via
   `kuu`.
-- **Build host:** Docker builder `duo-de-a17-builder` + incremental
+- **Build host:** Docker builder `kuu-a17-builder` + incremental
   `siso ninja` with JDK 25 and `--local_jobs 4`; 16G `/swapfile-duo` is active
   (8G zram + 16G file swap) because Soong OOMs without it.
 
@@ -686,7 +686,7 @@ boot.
 - Tracked boot image: `kuu/prebuilts/boot/5.4/boot.img` (sha256
   `8029bf6fd53e5b7376e581ca501561342122e6e8ba634c68e9f4b1f68cf1674c`), same
   bytes as `kernel_backups/boot_54_live_android.img`.
-- `kuu/prebuilts/boot/5.4/README.md` + `skills/duo-de-system-image-build/scripts/stage-boot-image.sh`
+- `kuu/prebuilts/boot/5.4/README.md` + `skills/kuu-system-image-build/scripts/stage-boot-image.sh`
   stage it to `aosp/vendor/surface/prebuilts/boot/5.4/boot.img` and generate
   `boot.img.sha256` (also called by `build.sh` `stageBootImage()`).
 - `patches/duo/vendor_surface/0003-Duo-package-5.4-boot-image-in-system-image.patch`
@@ -1262,7 +1262,7 @@ Newest first:
 
 ---
 
-## 5. ROM (`kuu` / formerly `duo-de`) Commits (branch `dev-17`, merged from `dev-17-kernel` and pushed to `origin`; `dev-17-kernel` deleted)
+## 5. Kuu ROM Commits (branch `dev-17`, merged from `dev-17-kernel` and pushed to `origin`; `dev-17-kernel` deleted)
 
 All current commits are pushed to `origin` (`draumaz/kuu`); never push to `upstream`.
 Newest first:

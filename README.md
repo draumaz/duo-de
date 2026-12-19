@@ -46,7 +46,7 @@ For full flash, recovery, kernel, and troubleshooting instructions, see the [doc
 - [Release notes](docs/releases/)
 - [Kuu development handoff](docs/agent/HANDOFF.md)
 - [Kuu project history](docs/agent/HISTORY.md)
-- [Build workflow](skills/duo-de-system-image-build/SKILL.md)
+- [Build workflow](skills/kuu-system-image-build/SKILL.md)
 
 ## Contributing and issues
 

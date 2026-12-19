@@ -22,7 +22,7 @@ JOBS="${JOBS:-4}"
 
 if ! command -v rsync >/dev/null 2>&1; then
     echo "warning: rsync not found; AOSP install/dexpreopt rules may fail with exit=127." >&2
-    echo "         Install rsync or run this build inside duo-de-a17-builder." >&2
+    echo "         Install rsync or run this build inside kuu-a17-builder." >&2
 fi
 
 JDK="$AOSP/prebuilts/jdk/jdk25/linux-x86"
