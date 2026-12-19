@@ -1,0 +1,192 @@
+From 351e380bffedf06664b23f05e59e01a33bb895c0 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Fri, 18 Dec 2026 16:05:53 -0800
+Subject: [PATCH] Duo: restore default spanning app launches
+
+Disable the two-panel DisplayArea policy by default and remove panel
+launch routing from LaunchParamsUtil/DuoDisplayAreaPolicyProvider so a
+single app launched normally (workspace, AllApps, Taskbar, shortcut,
+notification) opens fullscreen spanning both panels in
+DefaultTaskDisplayArea when the Duo is unfolded. The panel policy remains
+an explicit opt-in experiment, but it no longer routes launches to a
+single panel.
+
+Change-Id: I8c5d0f9d4f6d4b0e9ca2fcef6a1f0c2a4c9f9d31
+---
+ .../wm/DuoDisplayAreaPolicyProvider.java      | 104 ++----------------
+ .../android/server/wm/LaunchParamsUtil.java   |  10 --
+ 2 files changed, 7 insertions(+), 107 deletions(-)
+
+diff --git a/services/core/java/com/android/server/wm/DuoDisplayAreaPolicyProvider.java b/services/core/java/com/android/server/wm/DuoDisplayAreaPolicyProvider.java
+index 7f1ca6f2f..38167e78a 100644
+--- a/services/core/java/com/android/server/wm/DuoDisplayAreaPolicyProvider.java
++++ b/services/core/java/com/android/server/wm/DuoDisplayAreaPolicyProvider.java
+@@ -20,14 +20,11 @@ import static android.window.DisplayAreaOrganizer.FEATURE_DEFAULT_TASK_CONTAINER
+ import static android.window.DisplayAreaOrganizer.FEATURE_VENDOR_FIRST;
+ 
+ import android.annotation.Nullable;
+-import android.app.ActivityOptions;
+-import android.app.WindowConfiguration;
+ import android.content.res.Configuration;
+ import android.graphics.Rect;
+ import android.os.Build;
+ import android.os.SystemProperties;
+ import android.util.Slog;
+-import android.view.Display;
+ 
+ import com.android.internal.policy.DuoPanelGeometry;
+ import com.android.server.wm.DisplayAreaPolicyBuilder.HierarchyBuilder;
+@@ -41,10 +38,10 @@ import java.util.List;
+  * launched into a panel gets a plain panel-sized (1344x1892) configuration and never sees the hinge. Home and spanned
+  * apps stay in the default TaskDisplayArea that covers the whole display.
+  *
+- * Selected with the device specific {@code config_deviceSpecificDisplayAreaPolicyProvider}. Enabled by default on
+- * Surface Duo (read once at display creation, reboot to change); disable with
+- * {@code persist.debug.phh.duo.disable_panels=1} or {@code persist.sys.phh.duo.panels=0}. On any other device the
+- * platform default policy is built.
++ * Selected with the device specific {@code config_deviceSpecificDisplayAreaPolicyProvider}. Disabled by default so
++ * single apps launch spanning both panels in the default TaskDisplayArea; opt in with
++ * {@code persist.sys.phh.duo.panels=1} or {@code persist.debug.phh.duo.panels=1} (read once at display creation,
++ * reboot to change). On any other device the platform default policy is built.
+  */
+ public class DuoDisplayAreaPolicyProvider implements DisplayAreaPolicy.Provider {
+     private static final String TAG = "DuoDisplayAreaPolicy";
+@@ -93,12 +90,10 @@ public class DuoDisplayAreaPolicyProvider implements DisplayAreaPolicy.Provider
+                 .build(wmService);
+     }
+ 
+-    /** Enabled by default on Duo with a debug kill-switch; persist.sys.phh.duo.panels can also opt out. */
++    /** Opt-in only; off by default so apps launch fullscreen spanning both panels. */
+     private static boolean panelsEnabled() {
+-        if (SystemProperties.getBoolean("persist.debug.phh.duo.disable_panels", false)) {
+-            return false;
+-        }
+-        return SystemProperties.getBoolean("persist.sys.phh.duo.panels", true);
++        return SystemProperties.getBoolean("persist.sys.phh.duo.panels", false)
++                || SystemProperties.getBoolean("persist.debug.phh.duo.panels", false);
+     }
+ 
+     /**
+@@ -152,85 +147,6 @@ public class DuoDisplayAreaPolicyProvider implements DisplayAreaPolicy.Provider
+         });
+     }
+ 
+-    /**
+-     * The panel a launch should go to, from where the user tapped. A launcher or taskbar passes the on-screen
+-     * rectangle of the tapped icon as the intent's source bounds; the panel containing it gets the new task, so an
+-     * icon on the left opens its app on the left screen and one on the right on the right. Home activity launches
+-     * (including deep shortcuts) and tokenless Home/Launcher taskbar launches use source bounds; other activities,
+-     * dialogs, no-display and pinned launches keep the platform choice (the default, spanned area).
+-     */
+-    @Nullable
+-    static TaskDisplayArea panelForLaunch(DisplayContent dc, @Nullable ActivityRecord source,
+-            @Nullable ActivityRecord record, @Nullable Task existingTask,
+-            @Nullable ActivityOptions options) {
+-        if (!sActive || dc == null || record == null || record.intent == null) return null;
+-        // Newly created records still have ACTIVITY_TYPE_UNDEFINED until they are placed.
+-        if (!record.isActivityTypeStandardOrUndefined() || record.isNoDisplay()) return null;
+-        if (options != null) {
+-            if (options.getLaunchWindowingMode() == WindowConfiguration.WINDOWING_MODE_PINNED) {
+-                return null;
+-            }
+-            final int launchDisplayId = options.getLaunchDisplayId();
+-            if (launchDisplayId != Display.INVALID_DISPLAY
+-                    && launchDisplayId != Display.DEFAULT_DISPLAY) {
+-                return null;
+-            }
+-        }
+-        // An app that already has a task is moved to / kept on the tapped panel; without this the platform falls back
+-        // to the launcher's task area and pulls the task out of its panel into the spanned area.
+-        if (existingTask != null && !existingTask.isActivityTypeStandard()) return null;
+-        final Rect sb = record.intent.getSourceBounds();
+-        if (sb == null || sb.isEmpty()) return null;
+-        final boolean fromHomeActivity = source != null && source.isActivityTypeHome();
+-        final boolean fromHomeProcess = source == null
+-                && isHomePackage(dc, record.launchedFromPackage)
+-                && !isSplitOrSpannedTaskVisible(dc);
+-        if (!fromHomeActivity && !fromHomeProcess) return null;
+-        final TaskDisplayArea first = dc.getItemFromTaskDisplayAreas(
+-                tda -> tda.mFeatureId == FEATURE_PANEL_0_TASKS ? tda : null);
+-        final TaskDisplayArea second = dc.getItemFromTaskDisplayAreas(
+-                tda -> tda.mFeatureId == FEATURE_PANEL_1_TASKS ? tda : null);
+-        if (first == null || second == null) return null;
+-        final Rect b0 = first.getBounds();
+-        final Rect b1 = second.getBounds();
+-        if (b0.equals(b1) || b0.isEmpty() || b1.isEmpty()) return null;   // single panel posture or unknown size
+-        final int x = sb.centerX();
+-        final int y = sb.centerY();
+-        final boolean in0 = b0.contains(x, y);
+-        final boolean in1 = b1.contains(x, y);
+-        final TaskDisplayArea target = in0 != in1 ? (in0 ? first : second)
+-                // On the hinge or outside both: the nearer panel
+-                : (distance(b0, x, y) <= distance(b1, x, y) ? first : second);
+-        if (existingTask != null && existingTask.isForceHidden()) {
+-            // a minimized app launched again comes back
+-            existingTask.setForceHidden(Task.FLAG_FORCE_HIDDEN_FOR_TASK_ORG, false /* set */);
+-        }
+-        return target;
+-    }
+-
+-    private static boolean isHomePackage(DisplayContent dc, @Nullable String packageName) {
+-        if (packageName == null) return false;
+-        final TaskDisplayArea home = dc.getDefaultTaskDisplayArea();
+-        if (home == null) return false;
+-        final ActivityRecord homeActivity = home.getHomeActivity();
+-        if (homeActivity != null && packageName.equals(homeActivity.packageName)) return true;
+-        final Task homeTask = home.getRootHomeTask();
+-        return homeTask != null && homeTask.intent != null
+-                && homeTask.intent.getComponent() != null
+-                && packageName.equals(homeTask.intent.getComponent().getPackageName());
+-    }
+-
+-    private static boolean isSplitOrSpannedTaskVisible(DisplayContent dc) {
+-        final TaskDisplayArea home = dc.getDefaultTaskDisplayArea();
+-        if (home == null) return false;
+-        final boolean[] visible = {false};
+-        home.forAllRootTasks(t -> {
+-            if (!t.isActivityTypeHome() && t.isVisible()) visible[0] = true;
+-            return visible[0];
+-        });
+-        return visible[0];
+-    }
+-
+     /**
+      * When a recents gesture takes focus on a Duo two-panel display, prefer the Launcher/recents
+      * task in DefaultTaskDisplayArea. Otherwise the generic top-to-bottom search picks a visible
+@@ -245,12 +161,6 @@ public class DuoDisplayAreaPolicyProvider implements DisplayAreaPolicy.Provider
+                 true /* traverseTopToBottom */);
+     }
+ 
+-    private static int distance(Rect r, int x, int y) {
+-        final int dx = Math.max(Math.max(r.left - x, 0), x - r.right);
+-        final int dy = Math.max(Math.max(r.top - y, 0), y - r.bottom);
+-        return dx + dy;
+-    }
+-
+     /**
+      * Keeps the home / spanned task area under the panels unless it has something to show over them: the area
+      * that holds home, recents and spanned apps goes above both panels only while one of its non-home root tasks
+diff --git a/services/core/java/com/android/server/wm/LaunchParamsUtil.java b/services/core/java/com/android/server/wm/LaunchParamsUtil.java
+index f1c219b68..5b0dff9ba 100644
+--- a/services/core/java/com/android/server/wm/LaunchParamsUtil.java
++++ b/services/core/java/com/android/server/wm/LaunchParamsUtil.java
+@@ -331,16 +331,6 @@ class LaunchParamsUtil {
+             return taskDisplayArea;
+         }
+ 
+-        // Duo two panel policy: a launcher/taskbar icon opens its app on the panel it was tapped on.
+-        // Check before launchDisplayId so launcher's DEFAULT_DISPLAY option cannot bypass panels.
+-        taskDisplayArea = DuoDisplayAreaPolicyProvider.panelForLaunch(
+-                atms.mRootWindowContainer.getDefaultDisplay(), source, activityRecord, task,
+-                options);
+-        if (taskDisplayArea != null) {
+-            logger.accept("display-area-from-source-bounds=" + taskDisplayArea);
+-            return taskDisplayArea;
+-        }
+-
+         // If task display area is not specified in options - try display id
+         taskDisplayArea = getDisplayFromOption(atms, options);
+         if (taskDisplayArea != null) {
+-- 
+2.56.1
+

@@ -1,0 +1,107 @@
+From f2d88275ab3c94f57b62b31968dfa1489b31422e Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Fri, 18 Dec 2026 16:05:53 -0800
+Subject: [PATCH] Duo: launch single apps fullscreen spanning both panels
+
+Stop Launcher single-app launches from opening freeform on one panel and
+leave Taskbar fullscreen launches with undefined windowing mode on an
+unfolded dual-panel Duo, so the default platform launch places them
+fullscreen across both panels. Remove the panel-routing property checks.
+
+Change-Id: I9d5c90cbf13d7e1f5e0f2c1f6f8b7a0d5e2c4a77
+---
+ .../taskbar/TaskbarActivityContext.java       | 11 +++--------
+ .../util/ActivityOptionsWrapper.java          | 19 ++++---------------
+ 2 files changed, 7 insertions(+), 23 deletions(-)
+
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
+index 5b559f3..ec1629a 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
+@@ -83,7 +83,6 @@ import android.hardware.display.DisplayManager;
+ import android.net.Uri;
+ import android.os.IRemoteCallback;
+ import android.os.Process;
+-import android.os.SystemProperties;
+ import android.os.Trace;
+ import android.provider.Settings;
+ import android.provider.Settings.Secure;
+@@ -1322,7 +1321,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+         final ActivityOptionsWrapper opts = getActivityLaunchOptions(null, item);
+         opts.options.setLaunchDisplayId(getDisplayId());
+         final int resolvedMode = windowingMode == WINDOWING_MODE_FULLSCREEN
+-                && isDuoPanelRoutingActive()
++                && isDuoDualPanelDisplay()
+                 ? WINDOWING_MODE_UNDEFINED : windowingMode;
+         if (resolvedMode != WINDOWING_MODE_UNDEFINED) {
+             opts.options.setLaunchWindowingMode(resolvedMode);
+@@ -1330,11 +1329,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+         return opts;
+     }
+ 
+-    private boolean isDuoPanelRoutingActive() {
+-        if (SystemProperties.getBoolean("persist.debug.phh.duo.disable_panels", false)
+-                || !SystemProperties.getBoolean("persist.sys.phh.duo.panels", true)) {
+-            return false;
+-        }
++    private boolean isDuoDualPanelDisplay() {
+         final DeviceProfile dp = getDeviceProfile();
+         if (dp == null) return false;
+         final int widthPx = dp.getDeviceProperties().getWidthPx();
+@@ -1345,7 +1340,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+ 
+     @Nullable
+     private Rect getDuoLaunchSourceBounds(@Nullable View launchingIconView) {
+-        if (launchingIconView == null || !isDuoPanelRoutingActive()) return null;
++        if (launchingIconView == null || !isDuoDualPanelDisplay()) return null;
+         return Utilities.getViewBounds(launchingIconView);
+     }
+ 
+diff --git a/src/com/android/launcher3/util/ActivityOptionsWrapper.java b/src/com/android/launcher3/util/ActivityOptionsWrapper.java
+index 19b329d..b6d25bb 100644
+--- a/src/com/android/launcher3/util/ActivityOptionsWrapper.java
++++ b/src/com/android/launcher3/util/ActivityOptionsWrapper.java
+@@ -26,7 +26,6 @@ import android.os.Bundle;
+ 
+ import com.android.launcher3.Launcher;
+ import com.android.launcher3.LauncherFiles;
+-import com.android.launcher3.Utilities;
+ import com.android.launcher3.views.ActivityContext;
+ 
+ import java.lang.reflect.Method;
+@@ -75,9 +74,9 @@ public class ActivityOptionsWrapper {
+                         .getDeviceProfile()
+                         .getDeviceProperties()
+                         .getHeightPx();
+-        if (isDuoPanelRoutingActive(widthPx, heightPx)) {
+-            // The two-panel DisplayArea policy routes the launch from intent sourceBounds and
+-            // gives each panel a fullscreen TaskDisplayArea; forcing freeform here would fight it.
++        if (isDuoDualPanelDisplay(widthPx, heightPx)) {
++            // Single-app launches on an unfolded Surface Duo use the default fullscreen launch so
++            // the app spans both panels instead of opening freeform on one panel.
+             if (context instanceof Launcher) {
+                 ((Launcher) context).getStateManager().goToState(NORMAL);
+             }
+@@ -138,18 +137,8 @@ public class ActivityOptionsWrapper {
+         this.context = context;
+     }
+ 
+-    private static boolean isDuoPanelRoutingActive(int widthPx, int heightPx) {
+-        if (getBooleanProperty("persist.debug.phh.duo.disable_panels", false)
+-                || !getBooleanProperty("persist.sys.phh.duo.panels", true)) {
+-            return false;
+-        }
++    private static boolean isDuoDualPanelDisplay(int widthPx, int heightPx) {
+         return DuoPanels.halves(widthPx, heightPx) != null
+                 || DuoPanels.verticalHalves(widthPx, heightPx) != null;
+     }
+-
+-    private static boolean getBooleanProperty(String key, boolean defaultValue) {
+-        final String value = Utilities.getSystemProperty(key, defaultValue ? "1" : "0");
+-        return "1".equals(value) || "true".equalsIgnoreCase(value)
+-                || "yes".equalsIgnoreCase(value) || "on".equalsIgnoreCase(value);
+-    }
+ }
+-- 
+2.56.1
+
