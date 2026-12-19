@@ -949,3 +949,41 @@ Detailed current state lives in `HANDOFF.md` (see "Key paths" image bullets and
   have no top-center app handle. Unfolded dual-panel verification of no split
   app handles and Kestrel -> reused-Firefox deep-link auto-split is pending
   because the Duo was folded at flash time.
+
+---
+
+## 26. Update 2026-12-18 (latest): reliable wall charging (Type-C Rp ICL recovery + USB_TYPE)
+
+- Root-cause evidence: failed wall session earlier in the same boot showed
+  `st=2 chg=a` with battery current ~-0.12 A idle and no
+  `MSE CL config updated` after attach, i.e. MSE marked the PSU weak because
+  effective USB ICL was stuck at the default 100 mA. 5.4 had omitted the stock
+  Surface Duo `typec_state_change` APSD rerun workaround and its
+  `CONFIG_MACH_XIAOMI_SM8150` charger recheck; the attach/CC path could also
+  leave stale FLOAT/100 mA despite Rp medium/high, and `smb5_usb_props` was
+  missing `POWER_SUPPLY_PROP_USB_TYPE` (Android `get prop 64` errors).
+- Kernel commit `c43bbfb8c` (`duo-5.4`):
+  - `smb5-lib.c`: add `smblib_apply_typec_rp_icl()`; refresh Rp ICL on
+    attach/detach and CC state-change; rerun APSD on unchanged CC IRQ (stock MS
+    workaround) and on slow-plugin timeout; stop FLOAT guard blocking Rp
+    medium/high; give Type-C FLOAT/UNKNOWN a 500 mA default-USB floor.
+  - `qpnp-smb5.c`: expose `POWER_SUPPLY_PROP_USB_TYPE` with descriptor
+    `usb_types`/`num_usb_types`; map real charger type/PD to standard USB_TYPE.
+- Boot image rebuilt (`boot_54_live_android.img` sha256
+  `89702431b3c35dcbbc0a29bd8d0f53cda1a303516a6a4ebb86931cbf0c3a8b2c`; previous
+  `8029bf6f...` saved as `boot_54_live_android.pre_chargingfix.img`); Kuu
+  prebuilt, `stage-boot-image.sh`, `verify-image.sh`, and README hashes updated
+  on `dev-17`.
+- System image `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-chargingfix.img`
+  sha256 `b9eb8d1bbd80402f3c2b6ebae5a7956475074349239e8452d8e53dbb22d357a3`
+  (`IMAGE_OK`; embeds boot `89702431...`). Dirty-flashed via fastbootd to
+  `system_a` (`/data` preserved); persistent boot on slot `_a`, kernel
+  `#142` (`5.4.302-kuu-5.4+`).
+- Hardware verification on `#142`: 10+ wall unplug/replug cycles including
+  flipping the USB-C plug, with flaky/floating idle intervals: every plug
+  settled to `SW_ICL_MAX_VOTER=3,000,000 uA`, `battery/current_now` +2.2–2.8 A,
+  and `dmesg` logged `charger: Type-C Rp ICL 100000/500000 -> 3000000 uA
+  (typec_mode=8)` on each attach; no `get prop 64 is not supported in usb`
+  errors; `usb/uevent` reports `POWER_SUPPLY_USB_TYPE=... [DCP] ...` on wall
+  and `[SDP]` on host USB. Persistent boot also logs the Rp recovery at
+  attach.

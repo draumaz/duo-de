@@ -1,6 +1,6 @@
 # Surface Duo 1 (surfaceduo, DV_B) Linux 5.4.302 Port — Distilled Handoff
 
-_Last updated: 2026-12-18 ~19:00 PST_
+_Last updated: 2026-12-18 ~22:10 PST_
 
 This file is the quick-reference distillation of the whole port session. Deeper
 history is in `PORT_HISTORY.md` (chronological porting log); this file is the
@@ -9,9 +9,27 @@ packaging, root causes, and remaining work. **Read this first**, but only load
 the current snapshot, §0, §1/§1.1, the newest image bullet, §5 newest entries,
 and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
 
-## Current snapshot (2026-12-18 ~19:00 PST)
+## Current snapshot (2026-12-18 ~22:10 PST)
 
-- **Device:** current image adds deep-link/external-launch auto-split
+- **Charging robustness fix (current):**
+  `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-chargingfix.img`
+  sha256 `b9eb8d1bbd80402f3c2b6ebae5a7956475074349239e8452d8e53dbb22d357a3`
+  (`IMAGE_OK`; kernel `c43bbfb8c` / `#142`, boot image
+  `89702431b3c35dcbbc0a29bd8d0f53cda1a303516a6a4ebb86931cbf0c3a8b2c`).
+  Dirty-flashed via fastbootd to `system_a` (`/data` preserved), booted
+  persistently on slot `_a` with kernel `#142` (`5.4.302-kuu-5.4+`).
+  Fix: Type-C Rp ICL refresh on attach and CC IRQ, stock Surface Duo APSD
+  re-run workaround on unchanged Type-C mode, slow-plugin APSD retry, a
+  Type-C 500 mA floor for FLOAT/UNKNOWN, and `POWER_SUPPLY_PROP_USB_TYPE`.
+  Hardware-verified on `#142` (fastboot-booted RAM test): 10+ wall
+  unplug/replug cycles with both connector orientations all settled at
+  `SW_ICL=3,000,000 uA` and ~2.2–2.8 A battery charging; logs show
+  `charger: Type-C Rp ICL ... -> 3000000 uA (typec_mode=8)` per plug and no
+  `get prop 64 is not supported in usb` errors. Persistent boot shows the
+  same log at attach. Prior system image (now previous):
+  `aosp-arm64-ab-gapps-17.0-20261218-kuu-noapphandle.img` sha256
+  `57e2f2b61c2d3fd04e9ef6d279e090f67aebe2f55a621ffca80019841ed5ed30`.
+- **Previous image:** adds deep-link/external-launch auto-split
   (including reused browser tasks) and removes the redundant top-centre app
   handles on Duo:
   `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-noapphandle.img`
@@ -148,8 +166,9 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
 ### Key paths
 - Kernel source: `<workspace>/kernel_sm8150_54`
   - branch `duo-5.4`, remote `duo` = `https://github.com/draumaz/kernel_microsoft_surfaceduo.git`
-  - **current HEAD: `4a60ad557`** (VP9 capture-plane `data_offset` fix;
-    previous `a05ac72f1` fixed spi-hid feature-report/output framing;
+  - **current HEAD: `c43bbfb8c`** (charging robustness fix: Type-C Rp ICL
+    recovery/APSD re-run/`USB_TYPE`; previous `4a60ad557` VP9 capture-plane
+    `data_offset` fix; `a05ac72f1` fixed spi-hid feature-report/output framing;
     rebrand HEAD `6ec367ee5`, pre-rebrand `2f72bb9ce`)
 - Stock 4.14 reference tree: `<workspace>/kernel_microsoft_surfaceduo`
 - ROM build system: `<workspace>/kuu` (working branch `dev-17`, Kuu rebrand merged and
@@ -162,9 +181,10 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   APEX extraction); `vendor/surface` config matches patches 0001/0002.
 - AOSP tree: `<workspace>/aosp`
 - Live/current boot image: `<workspace>/kernel_backups/boot_54_live_android.img`
-  (rebuilt from clean `4a60ad557`; sha256
-  `8029bf6fd53e5b7376e581ca501561342122e6e8ba634c68e9f4b1f68cf1674c`; previous boot saved as
-  `boot_54_live_android.prev_vp9crop.img` sha256 `c618051f5a331add4350f60badeea633f1ca39d66347bbbc96b688cac91ff78e`; prior pre-touchfix boot saved as
+  (rebuilt from clean `c43bbfb8c`; sha256
+  `89702431b3c35dcbbc0a29bd8d0f53cda1a303516a6a4ebb86931cbf0c3a8b2c`; previous boot saved as
+  `boot_54_live_android.pre_chargingfix.img` sha256
+  `8029bf6fd53e5b7376e581ca501561342122e6e8ba634c68e9f4b1f68cf1674c`; earlier `boot_54_live_android.prev_vp9crop.img` sha256 `c618051f5a331add4350f60badeea633f1ca39d66347bbbc96b688cac91ff78e`; prior pre-touchfix boot saved as
   `boot_54_live_android.pre_touchfix.img` sha256 `4dca3e3827dfb4942ba19329be10f7310934d88fe060332ec7d57bde3767c62c`;
   previous Duo-DE clean boot saved as
   `boot_54_duode_live_android.img` sha256 `5ee04c04...`. Previous clean boot
@@ -173,8 +193,17 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   `.pre_vencctrl.img` (`85b81e06...`), `.pre_fgspam.img` (`1775131f...`),
   `.pre_brightness.img` (`850a11f8...`), `.pre_batt.img`, `.pre_selinux.img`,
   `.pre_mic.img`, etc.)
-- `/tmp/live_54_rd.cpio.gz` ramdisk still present on host for repacks.
-- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-noapphandle.img`
+- Boot ramdisk for repacks: extract from the current boot image with
+  `aosp/system/tools/mkbootimg/unpack_bootimg.py` (or repack
+  `kernel_backups/unpacked_boot/ramdisk`); `/tmp/live_54_rd.cpio.gz` is not
+  persistent across host cleanup.
+- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-chargingfix.img`
+  sha256 `b9eb8d1bbd80402f3c2b6ebae5a7956475074349239e8452d8e53dbb22d357a3`
+  (built 2026-12-18 22:08 PST; `IMAGE_OK`; embeds boot `89702431...`;
+  kernel `c43bbfb8c`; dirty-flashed via fastbootd to `system_a` with `/data`
+  preserved and booted cleanly on `_a` with kernel `#142`).
+  Previous system image:
+  `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-noapphandle.img`
   sha256 `57e2f2b61c2d3fd04e9ef6d279e090f67aebe2f55a621ffca80019841ed5ed30`
   (built 2026-12-18 18:11 PST; `IMAGE_OK`; embeds boot `8029bf6f...`;
   includes `platform_frameworks_base/0029`–`0037`, Launcher3 `0013`–`0015`,
@@ -900,6 +929,26 @@ boot.
 ## 3. Completed Kernel Fixes (all pushed on `duo duo-5.4`)
 
 Newest first:
+
+- **`c43bbfb8c` surfaceduo: make Type-C charger detection and ICL recovery robust**
+  - `drivers/power/supply/qcom/smb5-lib.c`: refresh/adopt medium/high Type-C
+    Rp ICL on CC state-change and attach/detach handlers
+    (`smblib_apply_typec_rp_icl()`); port stock Surface Duo's
+    `smblib_rerun_apsd(chg)` workaround when a CC IRQ reports unchanged mode;
+    allow Rp medium/high to update ICL even when cached APSD is FLOAT/100 mA;
+    retry APSD on slow-plugin timeout; give Type-C FLOAT/UNKNOWN a 500 mA
+    default-USB floor instead of 100 mA.
+  - `drivers/power/supply/qcom/qpnp-smb5.c`: expose
+    `POWER_SUPPLY_PROP_USB_TYPE` (and `usb_types`/`num_usb_types` descriptor)
+    mapping `real_charger_type`/PD state to standard SDP/DCP/CDP/PD/USB_TYPE
+    values; fixes `get prop 64 is not supported in usb` and restores Android
+    charger classification.
+  - Verified on `#142` boot: 10+ wall unplug/replug cycles (both connector
+    orientations) settled at 3 A input / ~2.7 A battery charge, with
+    `charger: Type-C Rp ICL ... -> 3000000 uA (typec_mode=8)` per plug; no
+    `get prop 64` errors. Boot image `89702431...`; system image
+    `aosp-arm64-ab-gapps-17.0-20261218-kuu-chargingfix.img` (`IMAGE_OK`,
+    dirty-flashed fastbootd, persistent boot `#142`).
 
 - **`ec465d8a4` surfaceduo: fix legacy vidc encoder priority and GOP mapping**
   - `techpack/video_kona/msm/vidc/msm_vidc.c`: 4.14 OMX programs
