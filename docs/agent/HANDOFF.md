@@ -688,7 +688,7 @@ boot.
   bytes as `kernel_backups/boot_54_live_android.img`.
 - `kuu/prebuilts/boot/5.4/README.md` + `skills/kuu-system-image-build/scripts/stage-boot-image.sh`
   stage it to `aosp/vendor/surface/prebuilts/boot/5.4/boot.img` and generate
-  `boot.img.sha256` (also called by `build.sh` `stageBootImage()`).
+  `boot.img.sha256`.
 - `patches/duo/vendor_surface/0003-Duo-package-5.4-boot-image-in-system-image.patch`
   adds `PRODUCT_COPY_FILES` in `vendor/surface/config.mk` mapping those files to
   `/system/etc/duo/boot.img` and `/system/etc/duo/boot.sha256`.
@@ -858,7 +858,7 @@ boot.
   4 portrait), 3 Settings scrolls and 2 720p runs with 0 failures and 0
   `HFI_EVENT_SYS_ERROR`; camera HEVC video and H.264 playback sanity passed.
   See `HISTORY.md` §13.
-- **5.4 kernel auto-install from system image (verified on hardware):** the ROM now embeds the 5.4 boot image at `/system/etc/duo/boot.img` (+ `.sha256`) via `vendor_surface` patch 0003 and `rw-system.sh` (device_phh patch 0038). On first boot after flashing the system image, `rw-system.sh` checks `/metadata/duo_boot_sha256` vs the embedded boot image; if `boot<slot>` differs, it writes the boot image (SHA-verified), records the marker, and triggers one reboot (`setprop sys.powerctl reboot`). Flashing only the system image therefore installs the 5.4 kernel by default; once the marker matches, a manually flashed stock 4.14/custom boot is preserved. Prebuilt at `kuu/prebuilts/boot/5.4/boot.img` (sha256 `c618051f...`) staged by `stage-boot-image.sh` and `build.sh`.
+- **5.4 kernel auto-install from system image (verified on hardware):** the ROM now embeds the 5.4 boot image at `/system/etc/duo/boot.img` (+ `.sha256`) via `vendor_surface` patch 0003 and `rw-system.sh` (device_phh patch 0038). On first boot after flashing the system image, `rw-system.sh` checks `/metadata/duo_boot_sha256` vs the embedded boot image; if `boot<slot>` differs, it writes the boot image (SHA-verified), records the marker, and triggers one reboot (`setprop sys.powerctl reboot`). Flashing only the system image therefore installs the 5.4 kernel by default; once the marker matches, a manually flashed stock 4.14/custom boot is preserved. Prebuilt at `kuu/prebuilts/boot/5.4/boot.img` (sha256 `c618051f...`) staged by `stage-boot-image.sh`.
   **Hardware test passed (2026-12-15 ~20:34 PST, data preserved):** dirty-flashed new `system.img` + temporary `stock_boot_a.img` via fastbootd (no wipe) and rebooted; stock 4.14 ran `rw-system.sh`, wrote the embedded 5.4 boot to `boot_a`, created root-owned 65-byte `/metadata/duo_boot_sha256`, rebooted automatically, and ADB came up on `5.4.302-kuu-5.4+ #132` in ~74s (`sys.boot_completed=1`, build date `Wed Dec 16 03:49:48 UTC 2026`, new boot_id). `/data` intact before/after: identical `/sdcard` layout, `34` third-party packages + same package-list sha256, same `android_id`, `142M`/5 files in `DCIM/Camera`, same GMS codePath. Current device state: `boot_a` 5.4 final + `system_a` `c6066d10...` (folded-left camera PaneManager fix).
 - **Folded-left Surface Camera viewfinder fixed (verified live):** the clean-room
   `PaneManager` previously tested `max(widthPixels, heightPixels) <= panel`;

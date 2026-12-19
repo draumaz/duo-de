@@ -8,7 +8,7 @@ commit `c43bbfb8c`, plus `sm8150-v2.dtb` and the live Android ramdisk).
   workspace root.
 - `stage-boot-image.sh` copies it to
   `aosp/vendor/surface/prebuilts/boot/5.4/boot.img` and generates
-  `boot.img.sha256` (also done by `build.sh` `stageBootImage()`).
+  `boot.img.sha256`.
 - `kuu/patches/duo/vendor_surface/0003-...patch` and `0004-...patch` copies both files to
   `/system/etc/duo/boot.img` and `/system/etc/duo/boot.sha256` in the system
   image.

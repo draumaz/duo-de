@@ -19,8 +19,9 @@ repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
    - the newest entries in **§5 ROM commits**,
    - **§11 Suggested Next Action** for pending work.
 3. **`skills/kuu-system-image-build/SKILL.md`** — authoritative build,
-   verify, flash, patch-export and publish workflow (use its helper scripts,
-   not `kuu/build.sh` end-to-end).
+   verify, flash, patch-export and publish workflow (use its helper scripts;
+   the legacy upstream buildbot scripts are archived under
+   `legacy/buildbot/`).
 4. **`docs/agent/HISTORY.md`** — **reference-only**; never load it
    end-to-end. Search/read the latest section only when you need deeper
    history or rationale for a specific subsystem.
@@ -115,8 +116,9 @@ repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
   (`draumaz/kuu`).
 - **Never `git add -A`/`commit -a` in `aosp/`:** the tree intentionally has
   trimmed `tests/`; stage only the files you changed.
-- Do not run `kuu/build.sh` end-to-end (GMS unpack step is stale); use the
-  `SKILL.md` helper scripts with `--local_jobs 4` / `-j4` and `nice`.
+- Use the `SKILL.md` helper scripts with `--local_jobs 4` / `-j4` and `nice`;
+  the legacy upstream buildbot is archived under `legacy/buildbot/` and is not
+  part of the current workflow.
 - No `xz` during the dev loop; compress only at publish time after device
   verification.
 

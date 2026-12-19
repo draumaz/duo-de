@@ -100,7 +100,8 @@ bash "$KUU_ROOT/skills/kuu-system-image-build/scripts/stage-boot-image.sh" "$AOS
 
 Surface Duo's 4.14 kernel has **no EROFS support**, so `com.google.android.gmssystem.prodvic.apex` fails to mount in `apexd` (`No such device`), leaving GMS unprivileged and crashing with `INTERACT_ACROSS_USERS`.
 
-> Do **not** run `kuu/build.sh` end-to-end unless `unpackGmsApex` is updated; use the verified helper instead:
+> Do **not** use the archived legacy buildbot (`legacy/buildbot/build.sh`);
+> use the verified helper instead:
 
 ```bash
 bash "$KUU_ROOT/skills/kuu-system-image-build/scripts/unpack-gms.sh" "$AOSP" "$KUU_ROOT"
