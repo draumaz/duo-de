@@ -892,3 +892,60 @@ Detailed current state lives in `HANDOFF.md` (see "Key paths" image bullets and
   (`StageCoordinatorSplitDivider focused=false`, no visible handle). Repeated
   with Firefox spanned and KittyTune summoned via taskbar tap; also confirmed
   existing task reuse in side stage. Device restored to Home.
+
+---
+
+## 24. Update 2026-12-18 (latest): deep links and external launches auto-split over a spanned app
+
+- AOSP `frameworks/base` commit `4aeb64c05`; kuu patch commit `27cd60f`:
+  - `patches/duo/platform_frameworks_base/0036-Duo-auto-split-deep-links-over-a-spanned-app.patch`
+- `StageCoordinator.handleRequest()` now detects a standard fullscreen app
+  launching while split is inactive and the previous top task is a fullscreen
+  standard app spanning both unfolded Duo panels. It selects the previous top
+  task by focus/lastActiveTime across all running tasks (excluding the trigger
+  task, so a launch from Home/Recents does not split with a stale background
+  app), requires different packages/tasks, moves the trigger task to the side
+  stage at `SPLIT_POSITION_BOTTOM_OR_RIGHT` / `SNAP_TO_2_50_50` and the
+  previous task to the main stage via `prepareEnterSplitScreen()`, and sets
+  `TRANSIT_SPLIT_SCREEN_PAIR_OPEN` on the existing transition tokens.
+  Existing `SplitLayout.isDuoHingePinned()` pins the divider at the hinge.
+- This works for deep links even when the target browser task already exists:
+  Android keeps the task's original `MAIN` baseIntent when a `VIEW` intent
+  reuses it, so the initial fresh-task-only `ACTION_VIEW` check was dropped in
+  favor of previous-top + package/task guards. Launching a deep link from Home
+  stays fullscreen because the previous top (launcher) is not eligible.
+- Hardware verification on the earlier build: tapping the `www.nwprogressive.org`
+  link in Kestrel opened Firefox in split with Kestrel main
+  `[0,0][1358,1800]`, Firefox side `[1426,0][2784,1800]`, divider
+  `[1358,0-1426,1800]`. Testing with a normally launched pre-existing Firefox
+  task exposed the stale-baseIntent issue (fixed by `4aeb64c05`); final
+  hardware re-check is pending with the `noapphandle` image.
+- Earlier `deeplink.img` (sha `7b732c0a...`, `IMAGE_OK`) contained only this
+  change and was superseded before flashing by the app-handle removal build
+  below.
+
+---
+
+## 25. Update 2026-12-18 (latest): remove redundant Duo app handles and flash combined image
+
+- AOSP `frameworks/base` commit `530a03156`; kuu patch commit `c1afb69`:
+  - `patches/duo/platform_frameworks_base/0037-Duo-remove-redundant-app-handles.patch`
+- `SplitScreenUtils.shouldHideAppHandleInSplitPortrait()` now returns `true`
+  on Surface Duo, hiding the stock top-centre app handle on all Duo tasks
+  (fullscreen and split) because the custom panel windowing owns layout and
+  the handle/long-press menu is redundant and can hide other UI.
+  `DefaultWindowDecoration` suppresses the drag `forceCaptionShow` override and
+  keeps Duo app handles hidden even in the dragging state;
+  `AppHandleController` and `DesktopModeWindowDecoration` close stale
+  handle/manage-windows menus when the caption is hidden. Nested divider
+  handles are unchanged.
+- Image `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-noapphandle.img`
+  sha256 `57e2f2b61c2d3fd04e9ef6d279e090f67aebe2f55a621ffca80019841ed5ed30`
+  (`IMAGE_OK`; built 18:11 PST; includes `0029`–`0037`, Launcher3
+  `0013`–`0015`, PostureProcessor `0002`–`0004`, treble_app `0005`, device
+  `0043`, vendor_gapps `0006`). Dirty-flashed via fastbootd to `system_a`
+  (`/data` preserved) and booted cleanly on slot `_a` (`5.4.302-kuu-5.4+`, no
+  crash logs). Hardware-verified in folded single-panel mode: fullscreen apps
+  have no top-center app handle. Unfolded dual-panel verification of no split
+  app handles and Kestrel -> reused-Firefox deep-link auto-split is pending
+  because the Duo was folded at flash time.
