@@ -857,3 +857,38 @@ Detailed current state lives in `HANDOFF.md` (see "Key paths" image bullets and
   hotseat Kestrel opens fullscreen `[0,0][2784,1800]`; taskbar drag to left
   creates split and hinge drag exits split with Beeper fullscreen
   `[0,0][2784,1800]`.
+
+---
+
+## 23. Update 2026-12-18 (latest): summoning a second app over a spanned app auto-enters hinge-locked split
+
+- AOSP Launcher3 commit `07a8bdd`; kuu patch commit `6a9fc60`:
+  - `patches/duo/platform_packages_apps_Launcher3/0015-Duo-auto-split-when-summoning-a-second-app-over-a-sp.patch`
+- `TaskbarActivityContext` now checks when a single app is being summoned
+  from the in-app Taskbar whether the current top task is a fullscreen
+  standard app spanning both unfolded Duo panels. If so, instead of replacing
+  it with the new app, it launches through `SystemUiProxy.startIntentAndTask`
+  (new app intents / AllApps Taskbar icons), `startShortcutAndTask` (deep
+  shortcuts, with `LauncherApps.getShortcutIntent` PendingIntent fallback),
+  or `startTasks` (running single tasks). The current task goes to the main
+  stage and the summoned app to the side stage at
+  `SPLIT_POSITION_BOTTOM_OR_RIGHT` / `SNAP_TO_2_50_50`, which on an unfolded
+  Duo is the existing `SplitLayout.isDuoHingePinned()` split mode (divider at
+  the hinge, handle hidden/non-interactive).
+- Guards: only primary display, unfolded dual-panel Duo geometry, fullscreen
+  standard top task spanning the display, different package/task, current
+  user, non-promise icon, not home/recents, not Overview/split-select.
+- Image `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-autosplit.img`
+  sha256 `44abbb2389b9ae835d21bf9b0f9b9d4296c8e6d8b0424af83cd8a0a78d6a4bee`
+  (`IMAGE_OK`; built 16:26 PST; includes `0029`–`0035`, Launcher3
+  `0013`–`0015`, PostureProcessor `0002`–`0004`, treble_app `0005`, device
+  `0043`, vendor_gapps `0006`). Dirty-flashed via fastbootd to `system_a`
+  (`/data` preserved) and booted cleanly on slot `_a`
+  (`5.4.302-kuu-5.4+`, no crash logs). Hardware-verified: Wikipedia fullscreen
+  spanned `[0,0][2784,1800]`; tapping KittyTune in the in-app Taskbar logged
+  `Starting Duo split: topTask=733 targetPackage=com.alananasss.kittytune`,
+  created `SplitRoot` with main (Wikipedia) `[0,0][1358,1800]` and side
+  (KittyTune) `[1426,0][2784,1800]`, divider `Rect(1358,0-1426,1800)`
+  (`StageCoordinatorSplitDivider focused=false`, no visible handle). Repeated
+  with Firefox spanned and KittyTune summoned via taskbar tap; also confirmed
+  existing task reuse in side stage. Device restored to Home.
