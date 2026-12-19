@@ -1,0 +1,280 @@
+From 07a8bdd1afdfd56ac767330882e1b35a2be3abdd Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Fri, 18 Dec 2026 16:33:17 -0800
+Subject: [PATCH] Duo: auto-split when summoning a second app over a spanned
+ app
+
+When the current top task on an unfolded Surface Duo is a single standard
+app spanning both panels fullscreen, tapping another app in the Taskbar now
+enters the hinge-pinned system split screen instead of replacing it. The
+current task moves to the main stage and the summoned app opens in the side
+stage via SystemUiProxy startIntentAndTask/startShortcutAndTask/startTasks
+at 50/50 with the divider pinned to the hinge.
+
+Cover new intents (including AllApps Taskbar icons), deep shortcuts, and
+already-running single tasks, while skipping home/overview, split-select,
+non-fullscreen or non-spanned top tasks, same-package launches, other users,
+and promise icons.
+
+Change-Id: I4f2c1d9e7a6b3c8f0d2e5a1b6c9d4e7f8a3b5c62
+---
+ .../taskbar/TaskbarActivityContext.java       | 182 +++++++++++++++++-
+ 1 file changed, 173 insertions(+), 9 deletions(-)
+
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
+index ec1629a..bc8baa0 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
+@@ -15,6 +15,8 @@
+  */
+ package com.android.launcher3.taskbar;
+ 
++import static android.app.ActivityTaskManager.INVALID_TASK_ID;
++import static android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD;
+ import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
+ import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
+ import static android.app.WindowConfiguration.WINDOWING_MODE_UNDEFINED;
+@@ -61,6 +63,8 @@ import static com.android.window.flags.Flags.hide3buttonNavOnExternalDisplay;
+ import static com.android.window.flags.Flags.projectedModeAppDisplayMoveBugfix;
+ import static com.android.wm.shell.Flags.enableBubbleBarOnPhones;
+ import static com.android.wm.shell.Flags.enableTinyTaskbar;
++import static com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_50_50;
++import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_BOTTOM_OR_RIGHT;
+ 
+ import static java.lang.invoke.MethodHandles.Lookup.PROTECTED;
+ 
+@@ -69,11 +73,13 @@ import android.animation.ValueAnimator;
+ import android.app.ActivityOptions;
+ import android.app.PendingIntent;
+ import android.app.StatusBarManager;
++import android.app.TaskInfo;
+ import android.content.ActivityNotFoundException;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.content.pm.ActivityInfo.Config;
+ import android.content.pm.LauncherApps;
++import android.content.pm.ShortcutInfo;
+ import android.content.res.Resources;
+ import android.graphics.PixelFormat;
+ import android.graphics.Point;
+@@ -84,6 +90,7 @@ import android.net.Uri;
+ import android.os.IRemoteCallback;
+ import android.os.Process;
+ import android.os.Trace;
++import android.os.UserHandle;
+ import android.provider.Settings;
+ import android.provider.Settings.Secure;
+ import android.util.Log;
+@@ -202,6 +209,7 @@ import com.android.quickstep.InputConsumer;
+ import com.android.quickstep.NavHandle;
+ import com.android.quickstep.RecentsModel;
+ import com.android.quickstep.SystemUiProxy;
++import com.android.quickstep.TopTaskTracker;
+ import com.android.quickstep.split.SplitScreenUtils;
+ import com.android.quickstep.util.DesktopTask;
+ import com.android.quickstep.util.GroupTask;
+@@ -1344,6 +1352,150 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+         return Utilities.getViewBounds(launchingIconView);
+     }
+ 
++    /**
++     * Returns the current top task when the Duo is unfolded and that task is a single standard app
++     * spanning both panels fullscreen. Launching a second app in that state enters the system
++     * split screen with the current app on one panel and the new app on the other (the divider is
++     * pinned to the Duo hinge by SplitLayout).
++     */
++    @Nullable
++    private TopTaskTracker.CachedTaskInfo getDuoSpannedTopTask(@Nullable String targetPackage,
++            int targetTaskId) {
++        if (!isPrimaryDisplay() || !isDuoDualPanelDisplay()) return null;
++        final RecentsViewInteractor recents = mControllers.uiController.getRecentsViewInteractor();
++        if (recents != null && (mControllers.uiController.isInOverviewUi()
++                || recents.isSplitSelectionActive())) {
++            return null;
++        }
++        final TopTaskTracker.CachedTaskInfo cached = TopTaskTracker.INSTANCE.get(this)
++                .getCachedTopTask(/* filterOnlyVisibleRecents= */ true, getDisplayId());
++        final TaskInfo topTask = cached.getLegacyBaseTask();
++        if (!isDuoSpannedFullscreenTask(topTask)) return null;
++        if (topTask.taskId == targetTaskId) return null;
++        final String topPackage = getTaskPackage(topTask);
++        if (topPackage == null || topPackage.equals(targetPackage)) return null;
++        return cached;
++    }
++
++    private boolean isDuoSpannedFullscreenTask(@Nullable TaskInfo taskInfo) {
++        if (taskInfo == null || taskInfo.taskId == INVALID_TASK_ID) return false;
++        if (taskInfo.getActivityType() != ACTIVITY_TYPE_STANDARD
++                || taskInfo.getWindowingMode() != WINDOWING_MODE_FULLSCREEN) {
++            return false;
++        }
++        final DeviceProfile dp = getDeviceProfile();
++        if (dp == null) return false;
++        final int widthPx = dp.getDeviceProperties().getWidthPx();
++        final int heightPx = dp.getDeviceProperties().getHeightPx();
++        if (DuoPanels.halves(widthPx, heightPx) == null
++                && DuoPanels.verticalHalves(widthPx, heightPx) == null) {
++            return false;
++        }
++        final Rect bounds = taskInfo.configuration.windowConfiguration.getBounds();
++        return bounds != null && !bounds.isEmpty()
++                && bounds.width() >= widthPx - 2 && bounds.height() >= heightPx - 2;
++    }
++
++    @Nullable
++    private static String getTaskPackage(@Nullable TaskInfo taskInfo) {
++        if (taskInfo == null) return null;
++        if (taskInfo.baseActivity != null) return taskInfo.baseActivity.getPackageName();
++        if (taskInfo.baseIntent == null) return null;
++        return taskInfo.baseIntent.getComponent() != null
++                ? taskInfo.baseIntent.getComponent().getPackageName()
++                : taskInfo.baseIntent.getPackage();
++    }
++
++    private boolean tryStartDuoSplitWithIntent(ItemInfo info, Intent intent) {
++        final UserHandle user = info.user != null ? info.user : Process.myUserHandle();
++        if (!user.equals(Process.myUserHandle())) return false;
++        if (info instanceof WorkspaceItemInfo wii && wii.isPromise()) return false;
++        final String targetPackage = intent.getComponent() != null
++                ? intent.getComponent().getPackageName() : intent.getPackage();
++        if (targetPackage == null) return false;
++        final TopTaskTracker.CachedTaskInfo cached =
++                getDuoSpannedTopTask(targetPackage, INVALID_TASK_ID);
++        if (cached == null) return false;
++        final TaskInfo topTask = cached.getLegacyBaseTask();
++        if (topTask == null) return false;
++        try {
++            final PendingIntent pendingIntent = PendingIntent.getActivityAsUser(this,
++                    /* requestCode= */ 0, intent,
++                    PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_ALLOW_UNSAFE_IMPLICIT_INTENT
++                            | PendingIntent.FLAG_UPDATE_CURRENT,
++                    /* options= */ null, user);
++            Log.d(TAG, "Starting Duo split: topTask=" + topTask.taskId
++                    + " targetPackage=" + targetPackage);
++            mSysUiProxy.startIntentAndTask(pendingIntent, user.getIdentifier(),
++                    ActivityOptions.makeBasic().toBundle(), topTask.taskId,
++                    /* options2= */ null, SPLIT_POSITION_BOTTOM_OR_RIGHT, SNAP_TO_2_50_50,
++                    /* remoteTransition= */ null, /* instanceId= */ null);
++            return true;
++        } catch (Exception e) {
++            Log.w(TAG, "Failed to start Duo split intent", e);
++            return false;
++        }
++    }
++
++    private boolean tryStartDuoSplitWithShortcut(WorkspaceItemInfo info, Intent intent) {
++        if (info.user == null || !info.user.equals(Process.myUserHandle())) return false;
++        final String targetPackage = info.getTargetPackage() != null
++                ? info.getTargetPackage() : intent.getPackage();
++        if (targetPackage == null) return false;
++        final TopTaskTracker.CachedTaskInfo cached =
++                getDuoSpannedTopTask(targetPackage, INVALID_TASK_ID);
++        if (cached == null) return false;
++        final TaskInfo topTask = cached.getLegacyBaseTask();
++        if (topTask == null) return false;
++        try {
++            final ShortcutInfo shortcutInfo = info.getDeepShortcutInfo();
++            if (shortcutInfo != null) {
++                Log.d(TAG, "Starting Duo split shortcut: topTask=" + topTask.taskId
++                        + " targetPackage=" + targetPackage);
++                mSysUiProxy.startShortcutAndTask(shortcutInfo,
++                        ActivityOptions.makeBasic().toBundle(), topTask.taskId,
++                        /* options2= */ null, SPLIT_POSITION_BOTTOM_OR_RIGHT,
++                        SNAP_TO_2_50_50, /* remoteTransition= */ null, /* instanceId= */ null);
++                return true;
++            }
++            final String id = info.getDeepShortcutId();
++            final String packageName = intent.getPackage();
++            if (id == null || packageName == null) return false;
++            final PendingIntent pendingIntent = getSystemService(LauncherApps.class)
++                    .getShortcutIntent(packageName, id, /* sourceBounds= */ null, info.user);
++            if (pendingIntent == null) return false;
++            Log.d(TAG, "Starting Duo split shortcut intent: topTask=" + topTask.taskId
++                    + " targetPackage=" + targetPackage);
++            mSysUiProxy.startIntentAndTask(pendingIntent, info.user.getIdentifier(),
++                    ActivityOptions.makeBasic().toBundle(), topTask.taskId,
++                    /* options2= */ null, SPLIT_POSITION_BOTTOM_OR_RIGHT, SNAP_TO_2_50_50,
++                    /* remoteTransition= */ null, /* instanceId= */ null);
++            return true;
++        } catch (Exception e) {
++            Log.w(TAG, "Failed to start Duo split shortcut", e);
++            return false;
++        }
++    }
++
++    private boolean tryStartDuoSplitWithTask(GroupTask task) {
++        if (!(task instanceof SingleTask singleTask)) return false;
++        final Task targetTask = singleTask.getTask();
++        if (targetTask == null) return false;
++        final String targetPackage = targetTask.key.getPackageName();
++        if (targetPackage == null) return false;
++        final TopTaskTracker.CachedTaskInfo cached =
++                getDuoSpannedTopTask(targetPackage, targetTask.key.id);
++        if (cached == null) return false;
++        final TaskInfo topTask = cached.getLegacyBaseTask();
++        if (topTask == null) return false;
++        Log.d(TAG, "Starting Duo split task: topTask=" + topTask.taskId
++                + " sideTask=" + targetTask.key.id + " targetPackage=" + targetPackage);
++        mSysUiProxy.startTasks(targetTask.key.id, ActivityOptions.makeBasic().toBundle(),
++                topTask.taskId, /* options2= */ null, SPLIT_POSITION_BOTTOM_OR_RIGHT,
++                SNAP_TO_2_50_50, /* remoteTransition= */ null, /* instanceId= */ null);
++        return true;
++    }
++
+     private ActivityOptionsWrapper getActivityLaunchDesktopOptions(@Nullable ItemInfo item) {
+         ActivityOptions options;
+         if (enableTaskbarDeskToFullscreenSwitch()) {
+@@ -2083,9 +2235,15 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+         GroupTask taskToLaunch = getTaskToLaunchFromTaskbarIcon(tag, recents);
+         if (taskToLaunch != null) {
+             Log.d(TAG, "onTaskbarIconClicked, launching GroupTask=" + taskToLaunch);
+-            handleGroupTaskLaunch(taskToLaunch, getTransitionForTaskLaunch(taskToLaunch),
+-                    isTaskbarShowingDesktopTasks(), DesktopTaskToFrontReason.TASKBAR_TAP, view,
+-                    DesktopModeTransitionSource.TASKBAR);
++            if (recents != null && recents.isSplitSelectionActive()) {
++                handleGroupTaskLaunch(taskToLaunch, getTransitionForTaskLaunch(taskToLaunch),
++                        isTaskbarShowingDesktopTasks(), DesktopTaskToFrontReason.TASKBAR_TAP,
++                        view, DesktopModeTransitionSource.TASKBAR);
++            } else if (!tryStartDuoSplitWithTask(taskToLaunch)) {
++                handleGroupTaskLaunch(taskToLaunch, getTransitionForTaskLaunch(taskToLaunch),
++                        isTaskbarShowingDesktopTasks(), DesktopTaskToFrontReason.TASKBAR_TAP,
++                        view, DesktopModeTransitionSource.TASKBAR);
++            }
+             mControllers.taskbarStashController.updateAndAnimateTransientTaskbar(true);
+         } else if (tag instanceof FolderInfo) {
+             // Tapping an expandable folder icon on Taskbar
+@@ -2136,12 +2294,14 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+                             if (view instanceof BubbleTextView btv) {
+                                 mControllers.taskbarViewController.startBounceAnimation(btv);
+                             }
+-                            String id = info.getDeepShortcutId();
+-                            String packageName = intent.getPackage();
+-                            getSystemService(LauncherApps.class)
+-                                    .startShortcut(packageName, id, duoSourceBounds,
+-                                            getSingleActivityLaunchOptions(info).toBundle(),
+-                                            info.user);
++                            if (!tryStartDuoSplitWithShortcut(info, intent)) {
++                                String id = info.getDeepShortcutId();
++                                String packageName = intent.getPackage();
++                                getSystemService(LauncherApps.class)
++                                        .startShortcut(packageName, id, duoSourceBounds,
++                                                getSingleActivityLaunchOptions(info).toBundle(),
++                                                info.user);
++                            }
+                         } else {
+                             launchFromTaskbar(recents, view, Collections.singletonList(info));
+                         }
+@@ -2597,6 +2757,10 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+         try {
+             TestLogging.recordEvent(TestProtocol.SEQUENCE_MAIN, "start: taskbarAppIcon");
++            if (taskInRecents == null
++                    && tryStartDuoSplitWithIntent(info, intent)) {
++                return;
++            }
+             final ActivityOptionsWrapper opts = getActivityLaunchOptions(null, info);
+             opts.options.setLaunchDisplayId(getDisplayId());
+             final Rect duoSourceBounds = getDuoLaunchSourceBounds(launchingIconView);
+-- 
+2.56.1
+
