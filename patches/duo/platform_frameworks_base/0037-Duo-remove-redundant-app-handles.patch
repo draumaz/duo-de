@@ -1,0 +1,101 @@
+From 530a03156be94e50110669b7efaab99db5ac17c5 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Fri, 18 Dec 2026 18:02:20 -0800
+Subject: [PATCH] Duo: remove redundant app handles
+
+Change-Id: I488b9811194fff4d8746a2d02cc53052133ffb80
+---
+ .../wm/shell/common/split/SplitScreenUtils.java    |  6 ++++--
+ .../shell/windowdecor/DefaultWindowDecoration.kt   | 14 +++++++++++---
+ .../windowdecor/DesktopModeWindowDecoration.java   |  4 +++-
+ .../caption/apphandle/AppHandleController.kt       |  3 ++-
+ 4 files changed, 20 insertions(+), 7 deletions(-)
+
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitScreenUtils.java b/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitScreenUtils.java
+index 3a77ca082..119d4fc15 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitScreenUtils.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/common/split/SplitScreenUtils.java
+@@ -380,8 +380,10 @@ public class SplitScreenUtils {
+             @Nullable Configuration displayConfig,
+             @Nullable Resources fallbackResources) {
+         if (isSurfaceDuo()) {
+-            // The Duo has room for the status bar and one app handle per pane.
+-            return false;
++            // The Duo's custom panel windowing owns the layout, so the stock top-centre app
++            // handle and its long-press menu are redundant and can hide other UI. Remove the
++            // app handle from all Duo tasks, in both fullscreen and split.
++            return true;
+         }
+         if (!Flags.hideAppHandleInSplitPortrait()) {
+             return false;
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DefaultWindowDecoration.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DefaultWindowDecoration.kt
+index a30dab922..534da3731 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DefaultWindowDecoration.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DefaultWindowDecoration.kt
+@@ -63,6 +63,7 @@ import com.android.wm.shell.common.LockTaskChangeListener
+ import com.android.wm.shell.common.MultiInstanceHelper
+ import com.android.wm.shell.common.ShellExecutor
+ import com.android.wm.shell.common.SyncTransactionQueue
++import com.android.wm.shell.common.split.SplitScreenUtils
+ import com.android.wm.shell.common.split.SplitScreenUtils.shouldHideAppHandleInSplitPortrait
+ import com.android.wm.shell.desktopmode.DesktopModeUiEventLogger
+ import com.android.wm.shell.desktopmode.DesktopTasksController
+@@ -693,8 +694,11 @@ constructor(
+                 true
+             }
+ 
+-        // Force controllers to show caption when dragging
+-        val forceCaptionShow = Flags.enableDelegateShouldShowCaptionToController() && isDragging
++        // Force controllers to show caption when dragging, except Duo app handles which are
++        // removed entirely.
++        val forceCaptionShow = Flags.enableDelegateShouldShowCaptionToController() && isDragging &&
++            !(captionType == CaptionController.CaptionType.APP_HANDLE &&
++                SplitScreenUtils.isSurfaceDuo())
+ 
+         return RelayoutParams(
+             runningTaskInfo = taskInfo,
+@@ -907,7 +911,11 @@ constructor(
+         isTaskLocked: Boolean,
+     ): Boolean {
+         var showCaption: Boolean
+-        if (isDragging) {
++        if (SplitScreenUtils.isSurfaceDuo() &&
++            captionType == CaptionController.CaptionType.APP_HANDLE) {
++            // Duo app handles are removed, even if something toggles the dragging state.
++            showCaption = false
++        } else if (isDragging) {
+             // If the task is being dragged, the caption should not be hidden so that it continues
+             // receiving input
+             showCaption = true
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecoration.java b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecoration.java
+index fabbf67ad..27d464c5e 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecoration.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/DesktopModeWindowDecoration.java
+@@ -644,7 +644,9 @@ public class DesktopModeWindowDecoration extends WindowDecoration<WindowDecorLin
+ 
+         mLastValidDragArea = calculateValidDragArea();
+ 
+-        if (!hasGlobalFocus || (Flags.hideAppHandleInSplitPortrait() && !isCaptionVisible())) {
++        if (!hasGlobalFocus
++                || (Flags.hideAppHandleInSplitPortrait() && !isCaptionVisible())
++                || (isSurfaceDuo() && !isCaptionVisible())) {
+             closeHandleMenu();
+             closeManageWindowsMenu();
+             closeLayoutMenu();
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/caption/apphandle/AppHandleController.kt b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/caption/apphandle/AppHandleController.kt
+index 6e560e5b2..49fa239df 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/caption/apphandle/AppHandleController.kt
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/windowdecor/caption/apphandle/AppHandleController.kt
+@@ -229,7 +229,8 @@ class AppHandleController(
+ 
+             if (
+                 !params.hasGlobalFocus ||
+-                    (Flags.hideAppHandleInSplitPortrait() && !captionLayout.isCaptionVisible)
++                    (Flags.hideAppHandleInSplitPortrait() && !captionLayout.isCaptionVisible) ||
++                    (SplitScreenUtils.isSurfaceDuo() && !captionLayout.isCaptionVisible)
+             ) {
+                 closeHandleMenu()
+                 closeManageWindowsMenu()
+-- 
+2.56.1
+
