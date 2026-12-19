@@ -1,0 +1,26 @@
+From f58fdc5b90556e17cc3596bc51a9a70a16b6c887 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Fri, 18 Dec 2026 07:41:51 -0800
+Subject: [PATCH] GApps: remove com.thain.duo from default notification
+ listeners
+
+---
+ common/rro_overlays/GmsConfigOverlay/res/values/config.xml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/common/rro_overlays/GmsConfigOverlay/res/values/config.xml b/common/rro_overlays/GmsConfigOverlay/res/values/config.xml
+index 081f42d..d76d6a2 100644
+--- a/common/rro_overlays/GmsConfigOverlay/res/values/config.xml
++++ b/common/rro_overlays/GmsConfigOverlay/res/values/config.xml
+@@ -292,7 +292,7 @@
+     </string-array>
+ 
+    <!-- Colon separated list of package names that should be granted Notification Listener access -->
+-    <string name="config_defaultListenerAccessPackages" translatable="false">com.android.launcher3:com.google.android.apps.nexuslauncher:com.google.android.setupwizard:com.google.android.apps.pixelmigrate:com.google.android.as:com.google.android.projection.gearhead:com.google.pixel.exo:com.thain.duo</string>
++    <string name="config_defaultListenerAccessPackages" translatable="false">com.android.launcher3:com.google.android.apps.nexuslauncher:com.google.android.setupwizard:com.google.android.apps.pixelmigrate:com.google.android.as:com.google.android.projection.gearhead:com.google.pixel.exo</string>
+ 
+     <!-- Default autofill service to enable [DO NOT TRANSLATE] -->
+     <string name="config_defaultAutofillService" translatable="false">com.google.android.gms/.autofill.service.AutofillService</string>
+-- 
+2.56.1
+

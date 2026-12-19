@@ -1,0 +1,52 @@
+From e563128084f7cd2b2bd8cf2998b318b9275287d4 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Wed, 16 Dec 2026 13:46:03 -0800
+Subject: [PATCH] Duo: snap nested split dividers to quarters and shrink handle
+
+Snap nested single-panel split ratios to 25%/50%/75% on drag release and
+use the smaller 40dp divider handle so it is distinct from the 80dp app
+handles.
+
+Change-Id: I8fe3df8f640b78af3548837b282d1c0caad21122
+---
+ .../android/wm/shell/splitscreen/StageCoordinator.java | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+index 6d54c15b3..8817ce6a6 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+@@ -2196,6 +2196,13 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         mDuoBoundsDirty = true;
+     }
+ 
++    /** Snap nested splits to the stock split-screen quarter/half/three-quarter targets. */
++    private static float snapDuoNestedRatio(float ratio) {
++        if (ratio < 0.375f) return 0.25f;
++        if (ratio < 0.625f) return 0.5f;
++        return 0.75f;
++    }
++
+     private StageTaskListener ensureDuoExtraStage(StageTaskListener base) {
+         final boolean mainOwner = base == mMainStage;
+         StageTaskListener extra = mainOwner ? mMainExtraStage : mSideExtraStage;
+@@ -2670,6 +2677,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+ 
+     private void onDuoNestedDividerDragEnd(StageTaskListener base, boolean cancelled) {
+         if (!isDuoMultiSplitEnabled() || mSplitLayout == null || !isDuoNested(base)) return;
++        setDuoNestedRatio(base, snapDuoNestedRatio(getDuoNestedRatio(base)));
+         final WindowContainerTransaction wct = new WindowContainerTransaction();
+         updateWindowBounds(mSplitLayout, wct);
+         mTaskOrganizer.applyTransaction(wct);
+@@ -2690,7 +2698,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+             super(context);
+             mBaseStage = baseStage;
+             mHandleLength = context.getResources().getDimensionPixelSize(
+-                    R.dimen.split_divider_handle_region_width);
++                    R.dimen.split_divider_handle_width);
+             mHandleThickness = context.getResources().getDimensionPixelSize(
+                     R.dimen.split_divider_handle_height);
+             mPaint.setColor(Color.WHITE);
+-- 
+2.56.1
+

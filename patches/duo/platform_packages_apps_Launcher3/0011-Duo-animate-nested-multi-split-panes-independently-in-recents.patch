@@ -1,0 +1,121 @@
+From 457a558800eddc38ec625e3df324706d2cb8d529 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Wed, 16 Dec 2026 15:19:09 -0800
+Subject: [PATCH] Duo: animate nested multi-split panes independently in
+ recents
+
+Use the full split task-id lists to place each task on the correct side, isolate each pane handle's target set so nested tasks are not transformed multiple times, and map nested panes to their actual fractional screen bounds in the recents card. This fixes the taskbar/overview transparency flashing and leftover pane sizing when a swipe begins over a multi-pane Duo split.
+
+Change-Id: I4ba3a49b927987b7e5f59b23730c814b58dc4e0b
+---
+ .../android/quickstep/RemoteTargetGluer.java  | 16 +++++++--
+ .../quickstep/util/TaskViewSimulator.java     | 34 +++++++++++++++++--
+ 2 files changed, 44 insertions(+), 6 deletions(-)
+
+diff --git a/quickstep/src/com/android/quickstep/RemoteTargetGluer.java b/quickstep/src/com/android/quickstep/RemoteTargetGluer.java
+index eb8a1dd..4d2db3a 100644
+--- a/quickstep/src/com/android/quickstep/RemoteTargetGluer.java
++++ b/quickstep/src/com/android/quickstep/RemoteTargetGluer.java
+@@ -214,12 +214,13 @@ public class RemoteTargetGluer {
+         int taskIndex = 0;
+         for (final RemoteAnimationTarget target : leftTopTargets) {
+             setRemoteTargetHandle(mRemoteTargetHandles[taskIndex++], targets, target,
+-                    rightBottomTargets, /* transitionInfo = */ null, mSplitBounds,
+-                    /* task = */ null);
++                    getOtherSplitTargets(target, leftTopTargets, rightBottomTargets),
++                    /* transitionInfo = */ null, mSplitBounds, /* task = */ null);
+         }
+         for (final RemoteAnimationTarget target : rightBottomTargets) {
+             setRemoteTargetHandle(mRemoteTargetHandles[taskIndex++], targets, target,
+-                    leftTopTargets, /* transitionInfo = */ null, mSplitBounds, /* task = */ null);
++                    getOtherSplitTargets(target, leftTopTargets, rightBottomTargets),
++                    /* transitionInfo = */ null, mSplitBounds, /* task = */ null);
+         }
+         // Set the remaining overlay tasks to be their own TaskViewSimulator as fullscreen tasks
+         if (!overlayTargets.isEmpty()) {
+@@ -233,6 +234,15 @@ public class RemoteTargetGluer {
+         }
+     }
+ 
++    private static List<RemoteAnimationTarget> getOtherSplitTargets(
++            RemoteAnimationTarget current, List<RemoteAnimationTarget> leftTopTargets,
++            List<RemoteAnimationTarget> rightBottomTargets) {
++        final List<RemoteAnimationTarget> others = new ArrayList<>(leftTopTargets);
++        others.addAll(rightBottomTargets);
++        others.removeIf(target -> target == current || target.taskId == current.taskId);
++        return others;
++    }
++
+     /**
+      * Similar to {@link #assignTargets(RemoteAnimationTargets)}, except this creates distinct
+      * transform params per app in {@code targets.apps} list.
+diff --git a/quickstep/src/com/android/quickstep/util/TaskViewSimulator.java b/quickstep/src/com/android/quickstep/util/TaskViewSimulator.java
+index 96c27f3..504ac80 100644
+--- a/quickstep/src/com/android/quickstep/util/TaskViewSimulator.java
++++ b/quickstep/src/com/android/quickstep/util/TaskViewSimulator.java
+@@ -88,6 +88,7 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
+     private DeviceProfile mDp;
+     @SplitScreenConstants.SplitPosition
+     private int mSplitPosition = SPLIT_POSITION_UNDEFINED;
++    private boolean mUseTargetBoundsForSplitRect;
+ 
+     private final Matrix mMatrix = new Matrix();
+     private final Matrix mMatrixTmp = new Matrix();
+@@ -194,8 +195,32 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
+             // fullscreen scale and pivot remains the same since the task fits into the existing
+             // sized task space bounds
+             mTaskRect.set(mFullTaskSize);
+-            mOrientationState.getOrientationHandler()
+-                    .setSplitTaskSwipeRect(mDp, mTaskRect, mSplitBounds, mSplitPosition);
++            if (mUseTargetBoundsForSplitRect) {
++                // Duo nested multi-split: each pane maps to its actual fraction of the screen.
++                final int displayW = mDp.getDeviceProperties().getWidthPx();
++                final int displayH = mDp.getDeviceProperties().getHeightPx();
++                if (displayW > 0 && displayH > 0) {
++                    final float fx0 = Utilities.boundToRange(
++                            mThumbnailPosition.left / (float) displayW, 0f, 1f);
++                    final float fy0 = Utilities.boundToRange(
++                            mThumbnailPosition.top / (float) displayH, 0f, 1f);
++                    final float fx1 = Utilities.boundToRange(
++                            mThumbnailPosition.right / (float) displayW, 0f, 1f);
++                    final float fy1 = Utilities.boundToRange(
++                            mThumbnailPosition.bottom / (float) displayH, 0f, 1f);
++                    mTaskRect.set(
++                            mFullTaskSize.left + Math.round(mFullTaskSize.width() * fx0),
++                            mFullTaskSize.top + Math.round(mFullTaskSize.height() * fy0),
++                            mFullTaskSize.left + Math.round(mFullTaskSize.width() * fx1),
++                            mFullTaskSize.top + Math.round(mFullTaskSize.height() * fy1));
++                } else {
++                    mOrientationState.getOrientationHandler()
++                            .setSplitTaskSwipeRect(mDp, mTaskRect, mSplitBounds, mSplitPosition);
++                }
++            } else {
++                mOrientationState.getOrientationHandler()
++                        .setSplitTaskSwipeRect(mDp, mTaskRect, mSplitBounds, mSplitPosition);
++            }
+         } else if (mIsDesktopTask) {
+             // For desktop, tasks can take up only part of the screen size.
+             // Full task size represents the whole screen size, but scaled down to fit in recents.
+@@ -259,6 +284,7 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
+             @Nullable Task task) {
+         mSplitBounds = splitInfo;
+         if (mSplitBounds == null) {
++            mUseTargetBoundsForSplitRect = false;
+             setPreviewBounds(
+                     runningTarget.startBounds != null
+                             ? runningTarget.startBounds : runningTarget.screenSpaceBounds,
+@@ -267,8 +293,10 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
+         } else {
+             // Always use the end bounds for split as we may be reparenting the task from fullscreen
+             setPreviewBounds(runningTarget.screenSpaceBounds, runningTarget.contentInsets);
+-            mSplitPosition = runningTarget.taskId == splitInfo.leftTopTaskId
++            mSplitPosition = splitInfo.leftTopTaskIds.contains(runningTarget.taskId)
+                     ? SPLIT_POSITION_TOP_OR_LEFT : SPLIT_POSITION_BOTTOM_OR_RIGHT;
++            mUseTargetBoundsForSplitRect = splitInfo.leftTopTaskIds.size() > 1
++                    || splitInfo.rightBottomTaskIds.size() > 1;
+             mPositionHelper.setSplitBounds(mSplitBounds, mSplitPosition);
+         }
+         calculateTaskSize();
+-- 
+2.56.1
+

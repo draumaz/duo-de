@@ -1,0 +1,35 @@
+From 53659b298b769d0ae81527d09f16bc6441186f1d Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Wed, 16 Dec 2026 00:24:08 -0800
+Subject: [PATCH] Kuu: expose title for system static wallpapers
+
+Change-Id: I16a369a98d4cd62ae691ed86dc1a02da1ad7c987
+---
+ .../wallpaper/model/SystemStaticWallpaperInfo.java    | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/src/com/android/wallpaper/model/SystemStaticWallpaperInfo.java b/src/com/android/wallpaper/model/SystemStaticWallpaperInfo.java
+index 2e4da00..9fb7233 100755
+--- a/src/com/android/wallpaper/model/SystemStaticWallpaperInfo.java
++++ b/src/com/android/wallpaper/model/SystemStaticWallpaperInfo.java
+@@ -229,6 +229,17 @@ public class SystemStaticWallpaperInfo extends WallpaperInfo {
+         return getAsset(context);
+     }
+ 
++    @Override
++    public String getTitle(Context context) {
++        if (mTitleResId != 0) {
++            Resources res = getPackageResources(context);
++            if (res != null) {
++                return res.getString(mTitleResId);
++            }
++        }
++        return null;
++    }
++
+     @Override
+     public List<String> getAttributions(Context context) {
+         if (mAttributions == null) {
+-- 
+2.56.1
+

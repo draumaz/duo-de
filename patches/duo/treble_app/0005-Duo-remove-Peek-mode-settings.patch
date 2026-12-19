@@ -1,0 +1,64 @@
+From 7354ad73f0aaa5bd7bfe5d73f94f1a1687c2ea1d Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Fri, 18 Dec 2026 07:41:51 -0800
+Subject: [PATCH] Duo: remove Peek mode settings
+
+---
+ app/src/main/java/me/phh/treble/app/Duo.kt         | 6 ------
+ app/src/main/java/me/phh/treble/app/DuoSettings.kt | 2 --
+ app/src/main/res/xml/pref_duo.xml                  | 9 ---------
+ 3 files changed, 17 deletions(-)
+
+diff --git a/app/src/main/java/me/phh/treble/app/Duo.kt b/app/src/main/java/me/phh/treble/app/Duo.kt
+index 750e331..22e790c 100644
+--- a/app/src/main/java/me/phh/treble/app/Duo.kt
++++ b/app/src/main/java/me/phh/treble/app/Duo.kt
+@@ -131,12 +131,6 @@ object Duo: EntryStartup {
+                 }
+             }
+ 
+-            DuoSettings.peekModeEnabled -> {
+-                val b = sp.getBoolean(key, false)
+-                val value = if(b) "1" else "0"
+-                Misc.safeSetprop("persist.sys.phh.duo.peek_mode_enabled", value)
+-            }
+-
+             DuoSettings.touchBoostEnabled -> {
+                 val b = sp.getBoolean(key, true)
+                 val value = if(b) "1" else "0"
+diff --git a/app/src/main/java/me/phh/treble/app/DuoSettings.kt b/app/src/main/java/me/phh/treble/app/DuoSettings.kt
+index eb2e8c0..107fd4f 100644
+--- a/app/src/main/java/me/phh/treble/app/DuoSettings.kt
++++ b/app/src/main/java/me/phh/treble/app/DuoSettings.kt
+@@ -14,8 +14,6 @@ object DuoSettings : Settings {
+     val penChargingCategory = "key_duo_pen_charging_category"
+     val wirelessPenCharging = "wireless_pen_charging"
+     val chargePenOnlyWhenDeviceIsCharging = "charge_pen_while_device_is_charging"
+-    val peekModeEnabled = "key_duo_show_peek_overlay"
+-    val peekModeHingeClockPosition = "key_duo_hinge_clock_peek_location"
+     val performanceCategory = "key_duo_performance_category"
+     val touchBoostEnabled = "key_duo_touch_boost"
+ 
+diff --git a/app/src/main/res/xml/pref_duo.xml b/app/src/main/res/xml/pref_duo.xml
+index 15f0163..b74f6da 100644
+--- a/app/src/main/res/xml/pref_duo.xml
++++ b/app/src/main/res/xml/pref_duo.xml
+@@ -33,15 +33,6 @@
+         />
+     </PreferenceCategory>
+ 
+-    <PreferenceCategory android:title="Peek Mode">
+-        <SwitchPreference
+-            android:defaultValue="true"
+-            android:key="key_duo_show_peek_overlay"
+-            android:title="Show Peek Mode Overlay"
+-            android:summary="Enable Peek mode clock and Glance bar."
+-        />
+-    </PreferenceCategory>
+-
+     <PreferenceCategory android:title="Performance" android:key="key_duo_performance_category">
+         <SwitchPreference
+             android:defaultValue="true"
+-- 
+2.56.1
+

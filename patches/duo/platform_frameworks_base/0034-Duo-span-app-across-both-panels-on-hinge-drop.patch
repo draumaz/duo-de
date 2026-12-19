@@ -1,0 +1,642 @@
+From e46f4d0443d4dd88d55a8795f110168b7362c8c9 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Fri, 18 Dec 2026 15:06:54 -0800
+Subject: [PATCH] Duo: span app across both panels on hinge drop
+
+Add a highest-priority center-band hinge target to SplitDragPolicy on
+unfolded multi-panel Duo displays. Dropping a task, shortcut or intent on
+the hinge exits any split/nested sub-panel state, evicts split tasks back
+to the default task display area, and launches the dragged app fullscreen
+spanning both panels in DefaultTaskDisplayArea. Fullscreen drops on an
+unfolded Duo use the same spanned launch path.
+
+Highlight both drop-zone panels for the span target with an accessibility
+announcement, expose spanned launch APIs through SplitScreenController,
+and add SplitDragPolicy tests for target hit regions, task/shortcut/intent
+dispatch, and coexistence with nested panel replacement targets.
+
+Change-Id: I0c3ab830496b7949d05dcded9d7aea9b4c251b1a
+---
+ .../Shell/res/values/strings.xml              |   2 +
+ .../wm/shell/draganddrop/DragLayout.java      |  17 ++-
+ .../wm/shell/draganddrop/SplitDragPolicy.java | 117 ++++++++++++++-
+ .../splitscreen/SplitScreenController.java    |  35 +++++
+ .../shell/splitscreen/StageCoordinator.java   | 123 +++++++++++++++
+ .../draganddrop/SplitDragPolicyTest.java      | 141 ++++++++++++++++++
+ 6 files changed, 432 insertions(+), 3 deletions(-)
+
+diff --git a/libs/WindowManager/Shell/res/values/strings.xml b/libs/WindowManager/Shell/res/values/strings.xml
+index f8828a50e..79cbd1a19 100644
+--- a/libs/WindowManager/Shell/res/values/strings.xml
++++ b/libs/WindowManager/Shell/res/values/strings.xml
+@@ -121,6 +121,8 @@
+     <string name="accessibility_split_bottom">Split bottom</string>
+     <!-- Accessibility label for replacing both panes of a nested split panel [CHAR LIMIT=NONE] -->
+     <string name="accessibility_split_replace_panel">Replace both panes</string>
++    <!-- Accessibility label for spanning an app across both panels at the hinge [CHAR LIMIT=NONE] -->
++    <string name="accessibility_split_span">Span across both panels</string>
+ 
+     <!-- One-Handed Tutorial title [CHAR LIMIT=60] -->
+     <string name="one_handed_tutorial_title">Using one-handed mode</string>
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/DragLayout.java b/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/DragLayout.java
+index aca52fcf8..e9017e761 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/DragLayout.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/DragLayout.java
+@@ -25,6 +25,7 @@ import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+ import static android.view.ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_REGION;
+ 
+ import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_DUO_REPLACE_PANEL;
++import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_DUO_SPAN;
+ import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_SPLIT_BOTTOM;
+ import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_SPLIT_LEFT;
+ import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_SPLIT_RIGHT;
+@@ -541,6 +542,10 @@ public class DragLayout extends LinearLayout
+                                     R.string.accessibility_split_replace_panel));
+                         }
+                         break;
++                    case TYPE_DUO_SPAN:
++                        mDropZoneView1.announceForAccessibility(mContext.getString(
++                                R.string.accessibility_split_span));
++                        break;
+                 }
+             }
+             if (target != null && mPolicy.getNumTargets() > 1) {
+@@ -561,7 +566,7 @@ public class DragLayout extends LinearLayout
+     /** Returns which half of the target panel a Duo nested split would occupy. */
+     private int getNestedHighlightSide(@Nullable SplitDragPolicy.Target target, int x, int y) {
+         if (target == null || target.type == SplitDragPolicy.Target.TYPE_FULLSCREEN
+-                || target.type == TYPE_DUO_REPLACE_PANEL
++                || target.type == TYPE_DUO_REPLACE_PANEL || target.type == TYPE_DUO_SPAN
+                 || mSplitScreenController == null) {
+             return DropZoneView.NESTED_SIDE_NONE;
+         }
+@@ -597,7 +602,7 @@ public class DragLayout extends LinearLayout
+     /** Returns the nested pane split ratio for the target panel, or 0.5 when not nested. */
+     private float getNestedHighlightRatio(@Nullable SplitDragPolicy.Target target) {
+         if (target == null || target.type == SplitDragPolicy.Target.TYPE_FULLSCREEN
+-                || target.type == TYPE_DUO_REPLACE_PANEL
++                || target.type == TYPE_DUO_REPLACE_PANEL || target.type == TYPE_DUO_SPAN
+                 || mSplitScreenController == null) {
+             return 0.5f;
+         }
+@@ -796,6 +801,14 @@ public class DragLayout extends LinearLayout
+ 
+     private void applyHighlight(SplitDragPolicy.Target target, int nestedSide,
+             float nestedRatio) {
++        if (target.type == TYPE_DUO_SPAN) {
++            // Highlight the whole display (both panels) for a spanned drop.
++            mDropZoneView1.setNestedHighlight(DropZoneView.NESTED_SIDE_NONE);
++            mDropZoneView2.setNestedHighlight(DropZoneView.NESTED_SIDE_NONE);
++            mDropZoneView1.setShowingHighlight(true);
++            mDropZoneView2.setShowingHighlight(true);
++            return;
++        }
+         final boolean leftOrTop = target.type == TYPE_DUO_REPLACE_PANEL
+                 ? target.splitPosition == SPLIT_POSITION_TOP_OR_LEFT
+                 : target.type == TYPE_SPLIT_LEFT || target.type == TYPE_SPLIT_TOP;
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/SplitDragPolicy.java b/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/SplitDragPolicy.java
+index 0fad90a5b..968ddae40 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/SplitDragPolicy.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/draganddrop/SplitDragPolicy.java
+@@ -33,6 +33,7 @@ import static android.content.Intent.FLAG_ACTIVITY_MULTIPLE_TASK;
+ import static android.content.Intent.FLAG_ACTIVITY_NEW_TASK;
+ 
+ import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_DUO_REPLACE_PANEL;
++import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_DUO_SPAN;
+ import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_FULLSCREEN;
+ import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_SPLIT_BOTTOM;
+ import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_SPLIT_LEFT;
+@@ -86,6 +87,7 @@ public class SplitDragPolicy implements DropTarget {
+ 
+     private static final String TAG = SplitDragPolicy.class.getSimpleName();
+     private static final float DUO_NESTED_REPLACE_ZONE_FRACTION = 0.2f;
++    private static final float DUO_SPAN_ZONE_FRACTION = 0.2f;
+ 
+     private final Context mContext;
+     // Used only for launching a fullscreen task (or as a fallback if there is no split starter)
+@@ -227,6 +229,7 @@ public class SplitDragPolicy implements DropTarget {
+                 addDuoNestedReplaceTarget(SPLIT_POSITION_BOTTOM_OR_RIGHT, bottomOrRightBounds,
+                         isLeftRightSplit);
+             }
++            addDuoSpannedTarget(displayRegion, fullscreenDrawRegion, isLeftRightSplit);
+         } else {
+             // Split-screen not allowed, so only show the fullscreen target
+             mTargets.add(new Target(TYPE_FULLSCREEN, fullscreenHitRegion, fullscreenDrawRegion, -1));
+@@ -234,6 +237,36 @@ public class SplitDragPolicy implements DropTarget {
+         return mTargets;
+     }
+ 
++    /** True when the display spans both panels of an unfolded Surface Duo. */
++    private boolean isDuoSpannedDisplay() {
++        if (mSplitScreen == null || mSession == null) return false;
++        final int w = mSession.displayLayout.width();
++        final int h = mSession.displayLayout.height();
++        return mSplitScreen.isDuoSpannedDisplay(new Rect(0, 0, w, h));
++    }
++
++    private void addDuoSpannedTarget(Rect displayRegion, Rect fullscreenDrawRegion,
++            boolean isLeftRightSplit) {
++        if (!isDuoSpannedDisplay()) return;
++        final Rect hitRegion = new Rect(displayRegion);
++        if (isLeftRightSplit) {
++            final int width = Math.max(1,
++                    Math.round(displayRegion.width() * DUO_SPAN_ZONE_FRACTION));
++            final int left = displayRegion.left
++                    + Math.max(0, (displayRegion.width() - width) / 2);
++            hitRegion.left = left;
++            hitRegion.right = Math.min(displayRegion.right, left + width);
++        } else {
++            final int height = Math.max(1,
++                    Math.round(displayRegion.height() * DUO_SPAN_ZONE_FRACTION));
++            final int top = displayRegion.top
++                    + Math.max(0, (displayRegion.height() - height) / 2);
++            hitRegion.top = top;
++            hitRegion.bottom = Math.min(displayRegion.bottom, top + height);
++        }
++        mTargets.add(new Target(TYPE_DUO_SPAN, hitRegion, new Rect(fullscreenDrawRegion), -1));
++    }
++
+     private void addDuoNestedReplaceTarget(@SplitPosition int position, Rect panelBounds,
+             boolean isLeftRightSplit) {
+         if (mSplitScreen == null || !mSplitScreen.isDuoNestedPosition(position)) return;
+@@ -292,6 +325,26 @@ public class SplitDragPolicy implements DropTarget {
+         final boolean leftOrTop = target.type == TYPE_SPLIT_TOP || target.type == TYPE_SPLIT_LEFT;
+         final boolean replacePanel = target.type == TYPE_DUO_REPLACE_PANEL;
+ 
++        // Duo hinge drop (or a fullscreen drop on an unfolded Duo): replace any open split
++        // sub-panels with one task spanning both panels in the default task display area.
++        if (target.type == TYPE_DUO_SPAN
++                || (target.type == TYPE_FULLSCREEN && isDuoSpannedDisplay())) {
++            if (launchDuoSpanned(mSession, hideTaskToken)) {
++                return;
++            }
++            if (target.type == TYPE_DUO_SPAN) {
++                // Invalid payload: fall back to a regular fullscreen launch rather than split.
++                if (mSession.appData != null) {
++                    launchApp(mSession, mFullscreenStarter, SPLIT_POSITION_UNDEFINED,
++                            hideTaskToken, target.index);
++                } else {
++                    launchIntent(mSession, mFullscreenStarter, SPLIT_POSITION_UNDEFINED,
++                            hideTaskToken, target.index);
++                }
++                return;
++            }
++        }
++
+         @SplitPosition int position = SPLIT_POSITION_UNDEFINED;
+         if (target.type != TYPE_FULLSCREEN && mSplitScreen != null) {
+             // Update launch options for the split side we are targeting.
+@@ -341,6 +394,66 @@ public class SplitDragPolicy implements DropTarget {
+ 
+     }
+ 
++    /**
++     * Launches the dragged app, task, shortcut or intent fullscreen across both Duo panels,
++     * exiting any split/sub-panel state first.
++     */
++    private boolean launchDuoSpanned(DragSession session,
++            @Nullable WindowContainerToken hideTaskToken) {
++        if (mSplitScreen == null || session == null) return false;
++        if (session.appData != null) {
++            final ClipDescription description = session.getClipDescription();
++            final boolean isTask = description.hasMimeType(MIMETYPE_APPLICATION_TASK);
++            final boolean isShortcut = description.hasMimeType(MIMETYPE_APPLICATION_SHORTCUT);
++            final ActivityOptions baseActivityOpts = ActivityOptions.makeBasic();
++            baseActivityOpts.setDisallowEnterPictureInPictureWhileLaunching(true);
++            baseActivityOpts.setPendingIntentBackgroundActivityStartMode(
++                    MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS);
++            final Bundle opts = baseActivityOpts.toBundle();
++            if (session.appData.hasExtra(EXTRA_ACTIVITY_OPTIONS)) {
++                opts.putAll(session.appData.getBundleExtra(EXTRA_ACTIVITY_OPTIONS));
++            }
++            final UserHandle user =
++                    session.appData.getParcelableExtra(EXTRA_USER, UserHandle.class);
++            if (isTask) {
++                final int taskId =
++                        session.appData.getIntExtra(EXTRA_TASK_ID, INVALID_TASK_ID);
++                if (taskId == INVALID_TASK_ID) return false;
++                mSplitScreen.startDuoSpannedTask(taskId, opts, hideTaskToken);
++                return true;
++            } else if (isShortcut) {
++                final String packageName =
++                        session.appData.getStringExtra(EXTRA_PACKAGE_NAME);
++                final String id = session.appData.getStringExtra(EXTRA_SHORTCUT_ID);
++                if (packageName == null || id == null || user == null) return false;
++                mSplitScreen.startDuoSpannedShortcut(packageName, id, opts, user,
++                        hideTaskToken);
++                return true;
++            } else {
++                final PendingIntent launchIntent =
++                        session.appData.getParcelableExtra(EXTRA_PENDING_INTENT);
++                if (launchIntent == null || user == null) return false;
++                mSplitScreen.startDuoSpannedIntent(launchIntent, null /* fillInIntent */,
++                        user.getIdentifier(), opts, hideTaskToken);
++                return true;
++            }
++        } else if (session.launchableIntent != null) {
++            final ActivityOptions baseActivityOpts = ActivityOptions.makeBasic();
++            baseActivityOpts.setDisallowEnterPictureInPictureWhileLaunching(true);
++            baseActivityOpts.setPendingIntentBackgroundActivityStartMode(
++                    MODE_BACKGROUND_ACTIVITY_START_DENIED);
++            baseActivityOpts.setPendingIntentLaunchFlags(FLAG_ACTIVITY_NEW_TASK
++                    | FLAG_ACTIVITY_MULTIPLE_TASK);
++            final int userId =
++                    session.launchableIntent.getCreatorUserHandle().getIdentifier();
++            mSplitScreen.startDuoSpannedIntent(session.launchableIntent,
++                    null /* fillInIntent */, userId, baseActivityOpts.toBundle(),
++                    hideTaskToken);
++            return true;
++        }
++        return false;
++    }
++
+     private boolean isInFirstHalf(Target target) {
+         return mSplitScreen.isLeftRightSplit()
+                 ? mLastY < target.drawRegion.centerY()
+@@ -638,13 +751,15 @@ public class SplitDragPolicy implements DropTarget {
+         static final int TYPE_SPLIT_RIGHT = 3;
+         static final int TYPE_SPLIT_BOTTOM = 4;
+         static final int TYPE_DUO_REPLACE_PANEL = 5;
++        static final int TYPE_DUO_SPAN = 6;
+         @IntDef(value = {
+                 TYPE_FULLSCREEN,
+                 TYPE_SPLIT_LEFT,
+                 TYPE_SPLIT_TOP,
+                 TYPE_SPLIT_RIGHT,
+                 TYPE_SPLIT_BOTTOM,
+-                TYPE_DUO_REPLACE_PANEL
++                TYPE_DUO_REPLACE_PANEL,
++                TYPE_DUO_SPAN
+         })
+         @Retention(RetentionPolicy.SOURCE)
+         @interface Type{}
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
+index 1d5df1cec..5318dd922 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/SplitScreenController.java
+@@ -491,6 +491,11 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
+         return mStageCoordinator.isLeftRightSplit();
+     }
+ 
++    /** True when {@code displayBounds} span both panels of an unfolded Surface Duo. */
++    public boolean isDuoSpannedDisplay(@NonNull Rect displayBounds) {
++        return SplitScreenUtils.isDuoSpanned(displayBounds);
++    }
++
+     /** Check split is foreground and task is under split or not by taskId. */
+     public boolean isTaskInSplitScreenForeground(int taskId) {
+         return isTaskInSplitScreen(taskId) && isSplitScreenVisible();
+@@ -653,6 +658,36 @@ public class SplitScreenController implements SplitDragPolicy.Starter,
+                 options, user, hideTaskToken);
+     }
+ 
++    /**
++     * Exits any split/sub-panel state and launches an existing task fullscreen spanning both
++     * Duo panels.
++     */
++    public void startDuoSpannedTask(int taskId, @Nullable Bundle options,
++            @Nullable WindowContainerToken hideTaskToken) {
++        mStageCoordinator.startDuoSpannedTask(taskId, options, hideTaskToken);
++    }
++
++    /**
++     * Exits any split/sub-panel state and launches a pending intent fullscreen spanning both
++     * Duo panels.
++     */
++    public void startDuoSpannedIntent(PendingIntent intent, Intent fillInIntent, int userId,
++            @Nullable Bundle options, @Nullable WindowContainerToken hideTaskToken) {
++        mStageCoordinator.startDuoSpannedIntent(intent, fillInIntent, userId, options,
++                hideTaskToken);
++    }
++
++    /**
++     * Exits any split/sub-panel state and launches a shortcut fullscreen spanning both Duo
++     * panels.
++     */
++    public void startDuoSpannedShortcut(String packageName, String shortcutId,
++            @Nullable Bundle options, UserHandle user,
++            @Nullable WindowContainerToken hideTaskToken) {
++        mStageCoordinator.startDuoSpannedShortcut(packageName, shortcutId, options, user,
++                hideTaskToken);
++    }
++
+     /**
+      * Request split-select to add a second app into the pane containing {@code taskInfo}.
+      * Returns true if the request was dispatched to Launcher.
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+index ac84a1b89..8c4a91b17 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+@@ -72,6 +72,7 @@ import static com.android.wm.shell.splitscreen.SplitScreenController.EXIT_REASON
+ import static com.android.wm.shell.splitscreen.SplitScreenController.EXIT_REASON_CHILD_TASK_ENTER_PIP;
+ import static com.android.wm.shell.splitscreen.SplitScreenController.EXIT_REASON_DESKTOP_MODE;
+ import static com.android.wm.shell.splitscreen.SplitScreenController.EXIT_REASON_DEVICE_FOLDED;
++import static com.android.wm.shell.splitscreen.SplitScreenController.EXIT_REASON_DRAG_TO_FULLSCREEN;
+ import static com.android.wm.shell.splitscreen.SplitScreenController.EXIT_REASON_DRAG_DIVIDER;
+ import static com.android.wm.shell.splitscreen.SplitScreenController.EXIT_REASON_FULLSCREEN_REQUEST;
+ import static com.android.wm.shell.splitscreen.SplitScreenController.EXIT_REASON_FULLSCREEN_SHORTCUT;
+@@ -201,6 +202,7 @@ import com.google.android.msdl.domain.MSDLPlayer;
+ 
+ import java.io.PrintWriter;
+ import java.util.ArrayList;
++import java.util.Collections;
+ import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.List;
+@@ -3607,6 +3609,127 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         }
+     }
+ 
++    // ---------------------------------------------------------------------------------------------
++    // Duo hinge span drop: replace any split/sub-panel state with one app across both panels.
++    // ---------------------------------------------------------------------------------------------
++
++    /** Exits every split/sub-panel stage into the default task area and hides split chrome. */
++    private void prepareDuoSpannedSubpanels(WindowContainerTransaction wct,
++            @Nullable WindowContainerToken hideTaskToken) {
++        if (isSplitActive()) {
++            prepareExitSplitScreen(STAGE_TYPE_UNDEFINED, wct, EXIT_REASON_DRAG_TO_FULLSCREEN);
++            setDividerVisibility(false, null);
++            clearSplitPairedInRecents(EXIT_REASON_DRAG_TO_FULLSCREEN);
++            onExitingSplit();
++        }
++        if (hideTaskToken != null) {
++            wct.reorder(hideTaskToken, false /* onTop */);
++        }
++    }
++
++    /** Forces fullscreen launch options into the default (spanned) task display area on Duo. */
++    private Bundle prepareDuoSpannedOptions(@Nullable Bundle options) {
++        final Bundle opts = options != null ? new Bundle(options) : new Bundle();
++        final ActivityOptions ao = opts.isEmpty()
++                ? ActivityOptions.makeBasic() : ActivityOptions.fromBundle(opts);
++        final DisplayAreaInfo defaultTda = mRootTDAOrganizer != null
++                ? mRootTDAOrganizer.getDisplayAreaInfo(mDisplayId) : null;
++        if (defaultTda != null) {
++            ao.setLaunchTaskDisplayArea(defaultTda.token);
++        }
++        ao.setLaunchBounds(new Rect());
++        ao.setLaunchWindowingMode(WINDOWING_MODE_FULLSCREEN);
++        ao.setReparentLeafTaskToTda(true);
++        ao.setDisallowEnterPictureInPictureWhileLaunching(true);
++        return ao.toBundle();
++    }
++
++    @Nullable
++    private ShortcutInfo findDuoSpannedShortcutInfo(String packageName, String shortcutId,
++            UserHandle user) {
++        final LauncherApps launcherApps = mContext.getSystemService(LauncherApps.class);
++        if (launcherApps == null) return null;
++        try {
++            final LauncherApps.ShortcutQuery query = new LauncherApps.ShortcutQuery();
++            query.setPackage(packageName);
++            query.setShortcutIds(Collections.singletonList(shortcutId));
++            query.setQueryFlags(
++                    LauncherApps.ShortcutQuery.FLAG_MATCH_ALL_KINDS_WITH_ALL_PINNED);
++            final List<ShortcutInfo> shortcuts = launcherApps.getShortcuts(query, user);
++            return shortcuts != null && !shortcuts.isEmpty() ? shortcuts.get(0) : null;
++        } catch (Exception e) {
++            Log.w(TAG, "Failed to resolve shortcut for Duo span", e);
++            return null;
++        }
++    }
++
++    /**
++     * Exits any split/sub-panel state and launches an existing task fullscreen spanning both Duo
++     * panels.
++     */
++    void startDuoSpannedTask(int taskId, @Nullable Bundle options,
++            @Nullable WindowContainerToken hideTaskToken) {
++        if (taskId == INVALID_TASK_ID) return;
++        ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "startDuoSpannedTask: task=%d", taskId);
++        final WindowContainerTransaction wct = new WindowContainerTransaction();
++        prepareDuoSpannedSubpanels(wct, hideTaskToken);
++        Bundle launchOptions = prepareDuoSpannedOptions(options);
++        final RunningTaskInfo taskInfo = mTaskOrganizer.getRunningTaskInfo(taskId);
++        if (taskInfo != null && taskInfo.getWindowingMode() == WINDOWING_MODE_FREEFORM) {
++            final Bundle[] outOptions = new Bundle[]{launchOptions};
++            prepareTasksForSplitScreen(new int[]{taskId}, wct, outOptions);
++            launchOptions = outOptions[0];
++        }
++        if (mRecentTasks.isPresent()) {
++            mRecentTasks.get().removeSplitPair(taskId);
++        }
++        wct.startTask(taskId, launchOptions);
++        mSplitTransitions.startFullscreenTransition(wct, null /* remoteTransition */);
++    }
++
++    /**
++     * Exits any split/sub-panel state and launches a pending intent fullscreen spanning both Duo
++     * panels.
++     */
++    void startDuoSpannedIntent(PendingIntent intent, Intent fillInIntent, int userId,
++            @Nullable Bundle options, @Nullable WindowContainerToken hideTaskToken) {
++        if (intent == null) return;
++        ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "startDuoSpannedIntent: userId=%d", userId);
++        final WindowContainerTransaction wct = new WindowContainerTransaction();
++        prepareDuoSpannedSubpanels(wct, hideTaskToken);
++        wct.sendPendingIntent(intent, fillInIntent, prepareDuoSpannedOptions(options));
++        mSplitTransitions.startFullscreenTransition(wct, null /* remoteTransition */);
++    }
++
++    /**
++     * Exits any split/sub-panel state and launches a shortcut fullscreen spanning both Duo panels.
++     */
++    void startDuoSpannedShortcut(String packageName, String shortcutId,
++            @Nullable Bundle options, UserHandle user,
++            @Nullable WindowContainerToken hideTaskToken) {
++        if (packageName == null || shortcutId == null || user == null) return;
++        ProtoLog.d(WM_SHELL_SPLIT_SCREEN, "startDuoSpannedShortcut: pkg=%s id=%s user=%d",
++                packageName, shortcutId, user.getIdentifier());
++        final WindowContainerTransaction wct = new WindowContainerTransaction();
++        prepareDuoSpannedSubpanels(wct, hideTaskToken);
++        final Bundle launchOptions = prepareDuoSpannedOptions(options);
++        final ShortcutInfo shortcutInfo =
++                findDuoSpannedShortcutInfo(packageName, shortcutId, user);
++        if (shortcutInfo != null) {
++            wct.startShortcut(mContext.getPackageName(), shortcutInfo, launchOptions);
++            mSplitTransitions.startFullscreenTransition(wct, null /* remoteTransition */);
++            return;
++        }
++        mTaskOrganizer.applyTransaction(wct);
++        try {
++            final LauncherApps launcherApps = mContext.getSystemService(LauncherApps.class);
++            launcherApps.startShortcut(packageName, shortcutId, null /* sourceBounds */,
++                    launchOptions, user);
++        } catch (Exception e) {
++            Log.w(TAG, "Failed to launch shortcut into Duo span", e);
++        }
++    }
++
+     @Override
+     public void onStageRootTaskAppeared(StageTaskListener stage) {
+         connectDuoExtraStageIfReady(stage);
+diff --git a/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/draganddrop/SplitDragPolicyTest.java b/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/draganddrop/SplitDragPolicyTest.java
+index d703a1f59..17193da7a 100644
+--- a/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/draganddrop/SplitDragPolicyTest.java
++++ b/libs/WindowManager/Shell/tests/unittest/src/com/android/wm/shell/draganddrop/SplitDragPolicyTest.java
+@@ -31,6 +31,7 @@ import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSIT
+ import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_TOP_OR_LEFT;
+ import static com.android.wm.shell.shared.split.SplitScreenConstants.SPLIT_POSITION_UNDEFINED;
+ import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_DUO_REPLACE_PANEL;
++import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_DUO_SPAN;
+ import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_FULLSCREEN;
+ import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_SPLIT_BOTTOM;
+ import static com.android.wm.shell.draganddrop.SplitDragPolicy.Target.TYPE_SPLIT_LEFT;
+@@ -331,6 +332,23 @@ public class SplitDragPolicyTest extends ShellTestCase {
+         assertEquals(2, targets.size());
+     }
+ 
++    @Test
++    public void testDuoHingeSpanAndNestedPanelTargetsCoexist() {
++        enableDuoSpannedDisplay();
++        final ClipData data = createAppClipData(MIMETYPE_APPLICATION_ACTIVITY);
++        createNestedDuoSession(data, 0 /* dragFlags */);
++        assertExactTargetTypes(mPolicy.getTargets(mInsets), TYPE_SPLIT_LEFT,
++                TYPE_SPLIT_RIGHT, TYPE_DUO_REPLACE_PANEL, TYPE_DUO_SPAN);
++
++        final Target panelCenter = mPolicy.getTargetAtLocation(50, 50);
++        assertNotNull(panelCenter);
++        assertEquals(TYPE_DUO_REPLACE_PANEL, panelCenter.type);
++
++        final Target hinge = mPolicy.getTargetAtLocation(100, 50);
++        assertNotNull(hinge);
++        assertEquals(TYPE_DUO_SPAN, hinge.type);
++    }
++
+     @Test
+     public void testNestedDuoPanelCenterTaskDropReplacesPanel() {
+         final ClipData data = createAppClipData(MIMETYPE_APPLICATION_TASK);
+@@ -377,6 +395,129 @@ public class SplitDragPolicyTest extends ShellTestCase {
+                 isNull());
+     }
+ 
++    private void enableDuoSpannedDisplay() {
++        doReturn(true).when(mSplitScreenStarter).isDuoSpannedDisplay(any(Rect.class));
++    }
++
++    @Test
++    public void testDuoHingeSpanTargetInLeftRightSplit() {
++        enableDuoSpannedDisplay();
++        doReturn(true).when(mSplitScreenStarter).isLeftRightSplit();
++        setRunningTask(mFullscreenAppTask);
++        final ClipData data = createAppClipData(MIMETYPE_APPLICATION_ACTIVITY);
++        DragSession dragSession = new DragSession(mActivityTaskManager,
++                mLandscapeDisplayLayout, data, 0 /* dragFlags */);
++        dragSession.initialize(false /* skipUpdateRunningTask */);
++        mPolicy.start(dragSession, mLoggerSessionId);
++        ArrayList<Target> targets = assertExactTargetTypes(
++                mPolicy.getTargets(mInsets), TYPE_SPLIT_LEFT, TYPE_SPLIT_RIGHT,
++                TYPE_DUO_SPAN);
++
++        final Target center = mPolicy.getTargetAtLocation(100, 50);
++        assertNotNull(center);
++        assertEquals(TYPE_DUO_SPAN, center.type);
++
++        final Target left = mPolicy.getTargetAtLocation(20, 50);
++        assertNotNull(left);
++        assertEquals(TYPE_SPLIT_LEFT, left.type);
++
++        final Target right = mPolicy.getTargetAtLocation(180, 50);
++        assertNotNull(right);
++        assertEquals(TYPE_SPLIT_RIGHT, right.type);
++    }
++
++    @Test
++    public void testDuoHingeSpanTargetInTopBottomSplit() {
++        enableDuoSpannedDisplay();
++        doReturn(false).when(mSplitScreenStarter).isLeftRightSplit();
++        setRunningTask(mFullscreenAppTask);
++        final ClipData data = createAppClipData(MIMETYPE_APPLICATION_ACTIVITY);
++        DragSession dragSession = new DragSession(mActivityTaskManager,
++                mPortraitDisplayLayout, data, 0 /* dragFlags */);
++        dragSession.initialize(false /* skipUpdateRunningTask */);
++        mPolicy.start(dragSession, mLoggerSessionId);
++        assertExactTargetTypes(mPolicy.getTargets(mInsets), TYPE_SPLIT_TOP, TYPE_SPLIT_BOTTOM,
++                TYPE_DUO_SPAN);
++
++        final Target center = mPolicy.getTargetAtLocation(50, 100);
++        assertNotNull(center);
++        assertEquals(TYPE_DUO_SPAN, center.type);
++
++        final Target top = mPolicy.getTargetAtLocation(50, 20);
++        assertNotNull(top);
++        assertEquals(TYPE_SPLIT_TOP, top.type);
++
++        final Target bottom = mPolicy.getTargetAtLocation(50, 180);
++        assertNotNull(bottom);
++        assertEquals(TYPE_SPLIT_BOTTOM, bottom.type);
++    }
++
++    @Test
++    public void testDuoHingeSpanDrops() {
++        enableDuoSpannedDisplay();
++        doReturn(true).when(mSplitScreenStarter).isLeftRightSplit();
++        setRunningTask(mFullscreenAppTask);
++
++        final ClipData taskData = createAppClipData(MIMETYPE_APPLICATION_TASK);
++        DragSession taskSession = new DragSession(mActivityTaskManager,
++                mLandscapeDisplayLayout, taskData, 0 /* dragFlags */);
++        taskSession.initialize(false /* skipUpdateRunningTask */);
++        mPolicy.start(taskSession, mLoggerSessionId);
++        mPolicy.getTargets(mInsets);
++        final Target taskTarget = mPolicy.getTargetAtLocation(100, 50);
++        assertNotNull(taskTarget);
++        assertEquals(TYPE_DUO_SPAN, taskTarget.type);
++        mPolicy.onDropped(taskTarget, null /* hideTaskToken */);
++        verify(mSplitScreenStarter).startDuoSpannedTask(eq(12345), any(), isNull());
++
++        final ClipData shortcutData = createAppClipData(MIMETYPE_APPLICATION_SHORTCUT);
++        DragSession shortcutSession = new DragSession(mActivityTaskManager,
++                mLandscapeDisplayLayout, shortcutData, 0 /* dragFlags */);
++        shortcutSession.initialize(false /* skipUpdateRunningTask */);
++        mPolicy.start(shortcutSession, mLoggerSessionId);
++        mPolicy.getTargets(mInsets);
++        final Target shortcutTarget = mPolicy.getTargetAtLocation(100, 50);
++        assertNotNull(shortcutTarget);
++        assertEquals(TYPE_DUO_SPAN, shortcutTarget.type);
++        mPolicy.onDropped(shortcutTarget, null /* hideTaskToken */);
++        verify(mSplitScreenStarter).startDuoSpannedShortcut(eq("package"),
++                eq("shortcut_id"), any(), eq(myUserHandle()), isNull());
++
++        final PendingIntent pendingIntent = DragTestUtils.createLaunchableIntent(super.mContext);
++        final ClipData intentData = DragTestUtils.createIntentClipData(pendingIntent);
++        DragSession intentSession = new DragSession(mActivityTaskManager,
++                mLandscapeDisplayLayout, intentData,
++                DRAG_FLAG_START_INTENT_SENDER_ON_UNHANDLED_DRAG);
++        intentSession.initialize(false /* skipUpdateRunningTask */);
++        mPolicy.start(intentSession, mLoggerSessionId);
++        mPolicy.getTargets(mInsets);
++        final Target intentTarget = mPolicy.getTargetAtLocation(100, 50);
++        assertNotNull(intentTarget);
++        assertEquals(TYPE_DUO_SPAN, intentTarget.type);
++        mPolicy.onDropped(intentTarget, null /* hideTaskToken */);
++        verify(mSplitScreenStarter).startDuoSpannedIntent(eq(pendingIntent), isNull(),
++                anyInt(), any(), isNull());
++    }
++
++    @Test
++    public void testDuoFullscreenDropOnSpannedDisplaySpans() {
++        enableDuoSpannedDisplay();
++        doReturn(true).when(mSplitScreenStarter).isLeftRightSplit();
++        setRunningTask(mHomeTask);
++        final PendingIntent pendingIntent = DragTestUtils.createLaunchableIntent(super.mContext);
++        final ClipData data = DragTestUtils.createIntentClipData(pendingIntent);
++        DragSession dragSession = new DragSession(mActivityTaskManager,
++                mLandscapeDisplayLayout, data, DRAG_FLAG_START_INTENT_SENDER_ON_UNHANDLED_DRAG);
++        dragSession.initialize(false /* skipUpdateRunningTask */);
++        mPolicy.start(dragSession, mLoggerSessionId);
++        ArrayList<Target> targets = assertExactTargetTypes(
++                mPolicy.getTargets(mInsets), TYPE_FULLSCREEN);
++        mPolicy.onDropped(filterTargetByType(targets, TYPE_FULLSCREEN),
++                null /* hideTaskToken */);
++        verify(mSplitScreenStarter).startDuoSpannedIntent(eq(pendingIntent), isNull(),
++                anyInt(), any(), isNull());
++    }
++
+     private Target filterTargetByType(ArrayList<Target> targets, int type) {
+         for (Target t : targets) {
+             if (type == t.type) {
+-- 
+2.56.1
+

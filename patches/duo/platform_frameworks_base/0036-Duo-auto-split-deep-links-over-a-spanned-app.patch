@@ -1,0 +1,150 @@
+From 4aeb64c05a36bda1d784eda3b8c302a46dd1f623 Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Fri, 18 Dec 2026 17:09:23 -0800
+Subject: [PATCH] Duo: auto-split deep links over a spanned app
+
+Change-Id: I97ce650196272c8b931c874759c5b9bb9cdaa13f
+---
+ .../shell/splitscreen/StageCoordinator.java   | 112 ++++++++++++++++++
+ 1 file changed, 112 insertions(+)
+
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+index 8c4a91b17..d0bbc09ad 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+@@ -18,6 +18,7 @@ package com.android.wm.shell.splitscreen;
+ 
+ import static android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS;
+ import static android.app.ActivityTaskManager.INVALID_TASK_ID;
++import static android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD;
+ import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
+ import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
+ import static android.app.WindowConfiguration.WINDOWING_MODE_UNDEFINED;
+@@ -4916,6 +4917,104 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+                 ? STAGE_TYPE_MAIN : STAGE_TYPE_SIDE;
+     }
+ 
++    @Nullable
++    private Rect getDuoSpannedDisplayBounds() {
++        if (!SplitScreenUtils.isSurfaceDuo()) return null;
++        if (mSplitLayout != null) {
++            final Rect bounds = mSplitLayout.getRootBounds();
++            if (SplitScreenUtils.isDuoSpanned(bounds)) return new Rect(bounds);
++        }
++        final DisplayAreaInfo info = mRootTDAOrganizer.getDisplayAreaInfo(mDisplayId);
++        if (info != null) {
++            final Rect bounds = info.configuration.windowConfiguration.getBounds();
++            if (SplitScreenUtils.isDuoSpanned(bounds)) return new Rect(bounds);
++        }
++        return null;
++    }
++
++    private boolean isDuoAutoSplitEligibleTask(@Nullable RunningTaskInfo taskInfo,
++            @NonNull Rect displayBounds) {
++        if (taskInfo == null || taskInfo.taskId == INVALID_TASK_ID
++                || taskInfo.displayId != mDisplayId) {
++            return false;
++        }
++        if (taskInfo.getActivityType() != ACTIVITY_TYPE_STANDARD
++                || taskInfo.getWindowingMode() != WINDOWING_MODE_FULLSCREEN) {
++            return false;
++        }
++        final Rect bounds = taskInfo.configuration.windowConfiguration.getBounds();
++        return bounds.width() >= displayBounds.width() - 2
++                && bounds.height() >= displayBounds.height() - 2;
++    }
++
++    @Nullable
++    private static String getDuoTaskPackage(@Nullable RunningTaskInfo taskInfo) {
++        if (taskInfo == null) return null;
++        if (taskInfo.baseActivity != null) return taskInfo.baseActivity.getPackageName();
++        if (taskInfo.topActivity != null) return taskInfo.topActivity.getPackageName();
++        if (taskInfo.baseIntent == null) return null;
++        final ComponentName component = taskInfo.baseIntent.getComponent();
++        return component != null ? component.getPackageName() : taskInfo.baseIntent.getPackage();
++    }
++
++    @Nullable
++    private RunningTaskInfo findDuoAutoSplitPreviousTask(@NonNull RunningTaskInfo triggerTask,
++            @NonNull Rect displayBounds) {
++        // Find the previous top task first so that launching an app from Home/Recents never
++        // splits with a stale spanning app left in the background.
++        RunningTaskInfo previousTop = null;
++        final List<RunningTaskInfo> tasks = mTaskOrganizer.getRunningTasks(mDisplayId);
++        for (int i = 0; i < tasks.size(); i++) {
++            final RunningTaskInfo task = tasks.get(i);
++            if (task == null || task.taskId == triggerTask.taskId) continue;
++            if (previousTop == null) {
++                previousTop = task;
++                continue;
++            }
++            final boolean taskFocused = task.isFocused;
++            final boolean topFocused = previousTop.isFocused;
++            if (taskFocused && !topFocused
++                    || taskFocused == topFocused
++                    && task.lastActiveTime > previousTop.lastActiveTime) {
++                previousTop = task;
++            }
++        }
++        if (previousTop == null || !isDuoAutoSplitEligibleTask(previousTop, displayBounds)) {
++            return null;
++        }
++        final String triggerPackage = getDuoTaskPackage(triggerTask);
++        final String previousPackage = getDuoTaskPackage(previousTop);
++        if (triggerPackage == null || previousPackage == null
++                || triggerPackage.equals(previousPackage)) {
++            return null;
++        }
++        return previousTop;
++    }
++
++    @Nullable
++    private WindowContainerTransaction tryEnterDuoSplitOnExternalLaunch(
++            @NonNull IBinder transition, @NonNull TransitionRequestInfo request,
++            @Nullable RunningTaskInfo triggerTask) {
++        if (triggerTask == null) return null;
++        final Rect displayBounds = getDuoSpannedDisplayBounds();
++        if (displayBounds == null) return null;
++        if (!isDuoAutoSplitEligibleTask(triggerTask, displayBounds)) return null;
++        final RunningTaskInfo previousTask =
++                findDuoAutoSplitPreviousTask(triggerTask, displayBounds);
++        if (previousTask == null) return null;
++        ProtoLog.d(WM_SHELL_SPLIT_SCREEN,
++                "handleRequest: Duo auto-split external launch trigger=%d previous=%d",
++                triggerTask.taskId, previousTask.taskId);
++        final WindowContainerTransaction out = new WindowContainerTransaction();
++        // Adds the launched task to the side stage and reparents the remaining top task in the
++        // default task display area (the spanned app) into the main stage.
++        prepareEnterSplitScreen(out, triggerTask, SPLIT_POSITION_BOTTOM_OR_RIGHT,
++                false /* resizeAnim */);
++        mSplitTransitions.setEnterTransition(transition, request.getRemoteTransition(),
++                TRANSIT_SPLIT_SCREEN_PAIR_OPEN, false /* resizeAnim */, SNAP_TO_2_50_50);
++        return out;
++    }
++
+     @Override
+     public WindowContainerTransaction handleRequest(@NonNull IBinder transition,
+             @Nullable TransitionRequestInfo request) {
+@@ -4973,6 +5072,19 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         // getCurrentStageOfTask.
+         final StageTaskListener endStage = getStageOfTaskByParent(triggerTask);
+ 
++        // Duo: launching a second app (e.g. a deep link opening the browser) while one standard
++        // app spans both panels should enter the hinge-pinned system split instead of replacing
++        // the current app. Move the launched task into the side stage and the previous top task
++        // into the main stage in this same transition.
++        if (!isSplitActive() && endStage == null && isOpening
++                && !isPendingEnter(transition) && !inDesktopMode && !isLaunchingDesktopTask) {
++            final WindowContainerTransaction duoAutoSplit =
++                    tryEnterDuoSplitOnExternalLaunch(transition, request, triggerTask);
++            if (duoAutoSplit != null) {
++                return duoAutoSplit;
++            }
++        }
++
+         if (isClientRequestedFullscreenRequest) {
+             // Let the request be handled by the ClientFullscreenRequestController.
+             ProtoLog.d(WM_SHELL_SPLIT_SCREEN,
+-- 
+2.56.1
+

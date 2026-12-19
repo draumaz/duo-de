@@ -102,7 +102,7 @@ if [ "$NO_UPLOAD" = 0 ]; then
   if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
     log "creating pre-release $TAG"
     gh release create "$TAG" --repo "$REPO" --prerelease --title "OTA test $TAG" \
-       --notes "OTA test build for the DUO-DE updater (not a release). Image: $ASSET, build date $BUILD_DATE."
+       --notes "OTA test build for the Kuu updater (not a release). Image: $ASSET, build date $BUILD_DATE."
   fi
   log "uploading $ASSET (this takes a while)"
   gh release upload "$TAG" "$XZ" --repo "$REPO" --clobber

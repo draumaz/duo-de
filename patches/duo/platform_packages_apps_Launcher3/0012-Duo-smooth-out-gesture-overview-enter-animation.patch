@@ -1,0 +1,111 @@
+From 1128c57cd00ae9c007a16c9b42fd11409bc65b6f Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Thu, 17 Dec 2026 07:08:37 -0800
+Subject: [PATCH] Duo: smooth out gesture overview enter animation
+
+Swipe-up-to-recents felt too fast and jumpy: gesture-nav overview enter used
+OVERSHOOT_1_2 bouncy interpolators and a 380 ms slide-in, and the release
+settle after a held drag snapped back quickly.
+
+- gesture-nav NORMAL/HINT -> OVERVIEW uses EMPHASIZED_DECELERATE (and
+  FAST_OUT_SLOW_IN/LINEAR for fades) instead of OVERSHOOT_1_2 (3-button branch
+  unchanged)
+- extend OVERVIEW_SLIDE_IN_DURATION 380 -> 480 ms
+- slow the overview translation settle velocity 0.8 -> 0.4 dp/ms
+
+Change-Id: I7c890741a396ddc654884403004aec07cf477ae0
+---
+ .../uioverrides/states/OverviewState.java     |  2 +-
+ ...ButtonNavbarToOverviewTouchController.java |  2 +-
+ .../util/RecentsAtomicAnimationFactory.kt     | 37 +++++++++++--------
+ 3 files changed, 23 insertions(+), 18 deletions(-)
+
+diff --git a/quickstep/src/com/android/launcher3/uioverrides/states/OverviewState.java b/quickstep/src/com/android/launcher3/uioverrides/states/OverviewState.java
+index af04c68..f391ebb 100644
+--- a/quickstep/src/com/android/launcher3/uioverrides/states/OverviewState.java
++++ b/quickstep/src/com/android/launcher3/uioverrides/states/OverviewState.java
+@@ -41,7 +41,7 @@ import com.android.quickstep.views.RecentsView;
+  */
+ public class OverviewState extends LauncherState {
+ 
+-    private static final int OVERVIEW_SLIDE_IN_DURATION = 380;
++    private static final int OVERVIEW_SLIDE_IN_DURATION = 480;
+     private static final int OVERVIEW_POP_IN_DURATION = 250;
+     private static final int OVERVIEW_EXIT_DURATION = 250;
+ 
+diff --git a/quickstep/src/com/android/launcher3/uioverrides/touchcontrollers/NoButtonNavbarToOverviewTouchController.java b/quickstep/src/com/android/launcher3/uioverrides/touchcontrollers/NoButtonNavbarToOverviewTouchController.java
+index 1c5b393..7abe68f 100644
+--- a/quickstep/src/com/android/launcher3/uioverrides/touchcontrollers/NoButtonNavbarToOverviewTouchController.java
++++ b/quickstep/src/com/android/launcher3/uioverrides/touchcontrollers/NoButtonNavbarToOverviewTouchController.java
+@@ -72,7 +72,7 @@ public class NoButtonNavbarToOverviewTouchController extends PortraitStatesTouch
+     // How much of the movement to use for translating overview after swipe and hold.
+     private static final float OVERVIEW_MOVEMENT_FACTOR = 0.25f;
+     private static final long TRANSLATION_ANIM_MIN_DURATION_MS = 80;
+-    private static final float TRANSLATION_ANIM_VELOCITY_DP_PER_MS = 0.8f;
++    private static final float TRANSLATION_ANIM_VELOCITY_DP_PER_MS = 0.4f;
+ 
+     private final VibratorWrapper mVibratorWrapper;
+     private final BiConsumer<AnimatorSet, Long> mCancelSplitRunnable;
+diff --git a/quickstep/src/com/android/quickstep/util/RecentsAtomicAnimationFactory.kt b/quickstep/src/com/android/quickstep/util/RecentsAtomicAnimationFactory.kt
+index 7a015e4..70a262f 100644
+--- a/quickstep/src/com/android/quickstep/util/RecentsAtomicAnimationFactory.kt
++++ b/quickstep/src/com/android/quickstep/util/RecentsAtomicAnimationFactory.kt
+@@ -210,17 +210,22 @@ open class RecentsAtomicAnimationFactory<CONTAINER, STATE_TYPE : BaseState<STATE
+                 fromState == HINT_STATE_TWO_BUTTON) && toState == OVERVIEW
+         ) {
+             if (DisplayController.getNavigationMode(container).hasGestures) {
+-                config.setInterpolator(
+-                    ANIM_WORKSPACE_SCALE,
+-                    if (fromState == NORMAL) ACCELERATE else OVERSHOOT_1_2,
+-                )
+-                config.setInterpolator(ANIM_WORKSPACE_TRANSLATE, ACCELERATE)
+-
++                // Gesture-driven overview reveal: ease in smoothly without the overshoot
++                // bounce that made the swipe-up-to-recents transition feel jumpy.
++                config.setInterpolator(ANIM_WORKSPACE_SCALE, EMPHASIZED_DECELERATE)
++                config.setInterpolator(ANIM_WORKSPACE_TRANSLATE, EMPHASIZED_DECELERATE)
+                 // Scrolling in tasks, so show straight away
+                 config.setInterpolator(
+                     ANIM_OVERVIEW_FADE,
+-                    if (overview.hasTaskViews()) INSTANT else OVERSHOOT_1_2,
++                    if (overview.hasTaskViews()) INSTANT else FAST_OUT_SLOW_IN,
+                 )
++                config.setInterpolator(ANIM_WORKSPACE_FADE, EMPHASIZED_DECELERATE)
++                config.setInterpolator(ANIM_ALL_APPS_FADE, EMPHASIZED_DECELERATE)
++                config.setInterpolator(ANIM_OVERVIEW_SCALE, EMPHASIZED_DECELERATE)
++                config.setInterpolator(ANIM_DEPTH, EMPHASIZED_DECELERATE)
++                config.setInterpolator(ANIM_SCRIM_FADE, LINEAR)
++                config.setInterpolator(ANIM_OVERVIEW_TRANSLATE_X, EMPHASIZED_DECELERATE)
++                config.setInterpolator(ANIM_OVERVIEW_TRANSLATE_Y, EMPHASIZED_DECELERATE)
+             } else {
+                 config.setInterpolator(ANIM_WORKSPACE_SCALE, OVERSHOOT_1_2)
+                 config.setInterpolator(ANIM_OVERVIEW_FADE, OVERSHOOT_1_2)
+@@ -229,16 +234,16 @@ open class RecentsAtomicAnimationFactory<CONTAINER, STATE_TYPE : BaseState<STATE
+                 if (overview.visibility != View.VISIBLE || overview.contentAlpha == 0f) {
+                     RecentsView.RECENTS_SCALE_PROPERTY[overview] = RECENTS_PREPARE_SCALE
+                 }
++                config.setInterpolator(ANIM_WORKSPACE_FADE, OVERSHOOT_1_2)
++                config.setInterpolator(ANIM_ALL_APPS_FADE, OVERSHOOT_1_2)
++                config.setInterpolator(ANIM_OVERVIEW_SCALE, OVERSHOOT_1_2)
++                config.setInterpolator(ANIM_DEPTH, OVERSHOOT_1_2)
++                config.setInterpolator(ANIM_SCRIM_FADE) { t: Float ->
++                    OVERSHOOT_1_2.getInterpolation(t).coerceAtMost(1f)
++                }
++                config.setInterpolator(ANIM_OVERVIEW_TRANSLATE_X, OVERSHOOT_1_2)
++                config.setInterpolator(ANIM_OVERVIEW_TRANSLATE_Y, OVERSHOOT_1_2)
+             }
+-            config.setInterpolator(ANIM_WORKSPACE_FADE, OVERSHOOT_1_2)
+-            config.setInterpolator(ANIM_ALL_APPS_FADE, OVERSHOOT_1_2)
+-            config.setInterpolator(ANIM_OVERVIEW_SCALE, OVERSHOOT_1_2)
+-            config.setInterpolator(ANIM_DEPTH, OVERSHOOT_1_2)
+-            config.setInterpolator(ANIM_SCRIM_FADE) { t: Float ->
+-                OVERSHOOT_1_2.getInterpolation(t).coerceAtMost(1f)
+-            }
+-            config.setInterpolator(ANIM_OVERVIEW_TRANSLATE_X, OVERSHOOT_1_2)
+-            config.setInterpolator(ANIM_OVERVIEW_TRANSLATE_Y, OVERSHOOT_1_2)
+         } else if (fromState == HINT_STATE && toState == NORMAL) {
+             config.setInterpolator(ANIM_DEPTH, DECELERATE_3)
+             config.duration =
+-- 
+2.56.1
+

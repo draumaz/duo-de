@@ -1,18 +1,18 @@
 # Surface Duo 1 5.4 kernel boot image
 
-`boot.img` is the matched 5.4 boot image (kernel `5.4.302-duo-de-5.4+`, kernel
-commit `2f72bb9ce`, plus `sm8150-v2.dtb` and the live Android ramdisk).
+`boot.img` is the matched 5.4 boot image (kernel `5.4.302-kuu-5.4+`, kernel
+commit `4a60ad557`, plus `sm8150-v2.dtb` and the live Android ramdisk).
 
-- SHA-256: `5ee04c04a28011f180c172b18c141a21754a1ec282f2b4e17b9baf825b06f56b`
+- SHA-256: `8029bf6fd53e5b7376e581ca501561342122e6e8ba634c68e9f4b1f68cf1674c`
 - Source backup copy: `kernel_backups/boot_54_live_android.img` in the
   workspace root.
 - `stage-boot-image.sh` copies it to
   `aosp/vendor/surface/prebuilts/boot/5.4/boot.img` and generates
   `boot.img.sha256` (also done by `build.sh` `stageBootImage()`).
-- `duo-de/patches/duo/vendor_surface/0003-...patch` copies both files to
+- `kuu/patches/duo/vendor_surface/0003-...patch` and `0004-...patch` copies both files to
   `/system/etc/duo/boot.img` and `/system/etc/duo/boot.sha256` in the system
   image.
-- `duo-de/patches/duo/device_phh_treble/0038-...patch` adds logic to
+- `kuu/patches/duo/device_phh_treble/0038-...patch` adds logic to
   `rw-system.sh`: on Surface Duo 1 (`ro.hardware=surfaceduo`) first boot after
   flashing writes the embedded boot image to the active `boot<slot>` partition
   if it differs, records `/metadata/duo_boot_sha256`, and triggers one reboot

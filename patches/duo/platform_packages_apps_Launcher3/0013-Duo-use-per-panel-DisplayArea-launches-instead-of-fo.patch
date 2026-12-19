@@ -1,0 +1,230 @@
+From 39f80bc67b087e667182e471e3dbfe83582152ea Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Fri, 18 Dec 2026 00:04:43 -0800
+Subject: [PATCH] Duo: use per-panel DisplayArea launches instead of forcing
+ freeform
+
+When the Surface Duo is unfolded and the per-panel DisplayArea policy is active, stop ActivityOptionsWrapper from forcing freeform windowing mode and display-wide launch bounds; keep the NORMAL state transition for AllApps/overview and let WM panelForLaunch route from intent source bounds.
+
+Update TaskbarActivityContext to set source bounds from the tapped icon on unfolded Duo, pass them through normal/deep-shortcut/managed-profile launches, and leave single-app launch windowing mode undefined instead of forcing fullscreen on the spanned TaskDisplayArea. Desktop freeform launches remain unchanged.
+
+Change-Id: I79794986ddb6a3d2eb99ffa1532732a633e9a045
+---
+ .../taskbar/TaskbarActivityContext.java       | 55 ++++++++++++++++---
+ .../util/ActivityOptionsWrapper.java          | 28 +++++++++-
+ 2 files changed, 72 insertions(+), 11 deletions(-)
+
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
+index a63270a..5b559f3 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
+@@ -17,6 +17,7 @@ package com.android.launcher3.taskbar;
+ 
+ import static android.app.WindowConfiguration.WINDOWING_MODE_FREEFORM;
+ import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
++import static android.app.WindowConfiguration.WINDOWING_MODE_UNDEFINED;
+ import static android.os.Trace.TRACE_TAG_APP;
+ import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+ import static android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM;
+@@ -82,6 +83,7 @@ import android.hardware.display.DisplayManager;
+ import android.net.Uri;
+ import android.os.IRemoteCallback;
+ import android.os.Process;
++import android.os.SystemProperties;
+ import android.os.Trace;
+ import android.provider.Settings;
+ import android.provider.Settings.Secure;
+@@ -183,6 +185,7 @@ import com.android.launcher3.util.ActivityOptionsWrapper;
+ import com.android.launcher3.util.ApiWrapper;
+ import com.android.launcher3.util.ApplicationInfoWrapper;
+ import com.android.launcher3.util.AsyncView;
++import com.android.launcher3.util.DuoPanels;
+ import com.android.launcher3.util.Executors;
+ import com.android.launcher3.util.FlagDebugUtils;
+ import com.android.launcher3.util.LauncherBindableItemsContainer;
+@@ -1318,10 +1321,34 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+             int windowingMode) {
+         final ActivityOptionsWrapper opts = getActivityLaunchOptions(null, item);
+         opts.options.setLaunchDisplayId(getDisplayId());
+-        opts.options.setLaunchWindowingMode(windowingMode);
++        final int resolvedMode = windowingMode == WINDOWING_MODE_FULLSCREEN
++                && isDuoPanelRoutingActive()
++                ? WINDOWING_MODE_UNDEFINED : windowingMode;
++        if (resolvedMode != WINDOWING_MODE_UNDEFINED) {
++            opts.options.setLaunchWindowingMode(resolvedMode);
++        }
+         return opts;
+     }
+ 
++    private boolean isDuoPanelRoutingActive() {
++        if (SystemProperties.getBoolean("persist.debug.phh.duo.disable_panels", false)
++                || !SystemProperties.getBoolean("persist.sys.phh.duo.panels", true)) {
++            return false;
++        }
++        final DeviceProfile dp = getDeviceProfile();
++        if (dp == null) return false;
++        final int widthPx = dp.getDeviceProperties().getWidthPx();
++        final int heightPx = dp.getDeviceProperties().getHeightPx();
++        return DuoPanels.halves(widthPx, heightPx) != null
++                || DuoPanels.verticalHalves(widthPx, heightPx) != null;
++    }
++
++    @Nullable
++    private Rect getDuoLaunchSourceBounds(@Nullable View launchingIconView) {
++        if (launchingIconView == null || !isDuoPanelRoutingActive()) return null;
++        return Utilities.getViewBounds(launchingIconView);
++    }
++
+     private ActivityOptionsWrapper getActivityLaunchDesktopOptions(@Nullable ItemInfo item) {
+         ActivityOptions options;
+         if (enableTaskbarDeskToFullscreenSwitch()) {
+@@ -2093,6 +2120,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+                     // Else launch the selected task
+                     Intent intent = new Intent(info.getIntent())
+                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
++                    final Rect duoSourceBounds = getDuoLaunchSourceBounds(view);
+                     try {
+                         if (mIsSafeModeEnabled
+                                 && !new ApplicationInfoWrapper(this, intent).isSystem()) {
+@@ -2103,6 +2131,9 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+                                     TestProtocol.SEQUENCE_MAIN, "start: taskbarPromiseIcon");
+                             intent = ApiWrapper.INSTANCE.get(this).getAppMarketActivityIntent(
+                                     info.getTargetPackage(), Process.myUserHandle());
++                            if (duoSourceBounds != null) {
++                                intent.setSourceBounds(duoSourceBounds);
++                            }
+                             startActivity(intent, getSingleActivityLaunchOptions(info).toBundle());
+                         } else if (info.itemType == Favorites.ITEM_TYPE_DEEP_SHORTCUT) {
+                             TestLogging.recordEvent(
+@@ -2113,7 +2144,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+                             String id = info.getDeepShortcutId();
+                             String packageName = intent.getPackage();
+                             getSystemService(LauncherApps.class)
+-                                    .startShortcut(packageName, id, null,
++                                    .startShortcut(packageName, id, duoSourceBounds,
+                                             getSingleActivityLaunchOptions(info).toBundle(),
+                                             info.user);
+                         } else {
+@@ -2434,10 +2465,10 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+                 recents.handleAppPairLaunchInApp((AppPairIcon) launchingIconView, itemInfos);
+             }
+         } else if (showDesktopTaskbarForFreeformDisplay()) {
+-            launchSingleAppFromFreeFormDisplayTaskbar(itemInfos.get(0));
++            launchSingleAppFromFreeFormDisplayTaskbar(itemInfos.get(0), launchingIconView);
+         } else {
+             // Tapped a single app, nothing complicated here.
+-            startItemInfoActivity(itemInfos.get(0), null /*foundTask*/);
++            startItemInfoActivity(itemInfos.get(0), null /*foundTask*/, launchingIconView);
+         }
+     }
+ 
+@@ -2445,9 +2476,10 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+      * Handles launching {@link SingleTask} on freeform displays - projected / extended / desktop
+      * first.
+      */
+-    private void launchSingleAppFromFreeFormDisplayTaskbar(ItemInfo info) {
++    private void launchSingleAppFromFreeFormDisplayTaskbar(ItemInfo info,
++            @Nullable View launchingIconView) {
+         if (!info.user.equals(Process.myUserHandle())) {
+-            startItemInfoActivity(info, /* taskInRecents= */ null);
++            startItemInfoActivity(info, /* taskInRecents= */ null, launchingIconView);
+             return;
+         }
+ 
+@@ -2488,7 +2520,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+             }
+ 
+             // Fallback to existing implementation if app doesn't launch through recents API.
+-            startItemInfoActivity(info, /* taskInRecents= */ null);
++            startItemInfoActivity(info, /* taskInRecents= */ null, launchingIconView);
+         });
+     }
+ 
+@@ -2552,7 +2584,7 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+                                             -1 /*cuj*/)));
+         } else {
+             Runnable launchTask =
+-                    () -> startItemInfoActivity(itemInfos.get(0), foundTask);
++                    () -> startItemInfoActivity(itemInfos.get(0), foundTask, launchingIconView);
+             runAfterReturningToDesktopIfInOverview(
+                     recents, launchTask, getTaskbarUiThread());
+         }
+@@ -2564,13 +2596,18 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+      * {@link ActivityManagerWrapper#startActivityFromRecents(int, ActivityOptions)}
+      */
+     @UiThread
+-    private void startItemInfoActivity(ItemInfo info, @Nullable Task taskInRecents) {
++    private void startItemInfoActivity(ItemInfo info, @Nullable Task taskInRecents,
++            @Nullable View launchingIconView) {
+         Intent intent = new Intent(info.getIntent())
+                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+         try {
+             TestLogging.recordEvent(TestProtocol.SEQUENCE_MAIN, "start: taskbarAppIcon");
+             final ActivityOptionsWrapper opts = getActivityLaunchOptions(null, info);
+             opts.options.setLaunchDisplayId(getDisplayId());
++            final Rect duoSourceBounds = getDuoLaunchSourceBounds(launchingIconView);
++            if (duoSourceBounds != null) {
++                intent.setSourceBounds(duoSourceBounds);
++            }
+             if (!info.user.equals(Process.myUserHandle())) {
+                 // TODO b/376819104: support Desktop launch animations for apps in managed profiles
+                 getSystemService(LauncherApps.class).startMainActivity(
+diff --git a/src/com/android/launcher3/util/ActivityOptionsWrapper.java b/src/com/android/launcher3/util/ActivityOptionsWrapper.java
+index 7eb4351..19b329d 100644
+--- a/src/com/android/launcher3/util/ActivityOptionsWrapper.java
++++ b/src/com/android/launcher3/util/ActivityOptionsWrapper.java
+@@ -26,6 +26,7 @@ import android.os.Bundle;
+ 
+ import com.android.launcher3.Launcher;
+ import com.android.launcher3.LauncherFiles;
++import com.android.launcher3.Utilities;
+ import com.android.launcher3.views.ActivityContext;
+ 
+ import java.lang.reflect.Method;
+@@ -69,13 +70,21 @@ public class ActivityOptionsWrapper {
+                         .getDeviceProfile()
+                         .getDeviceProperties()
+                         .getWidthPx();
+-        Boolean initialX = ActivityContext.lookupContext(this.context).getDeviceProfile().initialX;
+-
+         int heightPx =
+                 ActivityContext.lookupContext(this.context)
+                         .getDeviceProfile()
+                         .getDeviceProperties()
+                         .getHeightPx();
++        if (isDuoPanelRoutingActive(widthPx, heightPx)) {
++            // The two-panel DisplayArea policy routes the launch from intent sourceBounds and
++            // gives each panel a fullscreen TaskDisplayArea; forcing freeform here would fight it.
++            if (context instanceof Launcher) {
++                ((Launcher) context).getStateManager().goToState(NORMAL);
++            }
++            return options.toBundle();
++        }
++        Boolean initialX = ActivityContext.lookupContext(this.context).getDeviceProfile().initialX;
++
+         Rect rect = new Rect(50, 120, 1294, 1710);
+         int[][] halves = isTabletMode ? DuoPanels.halves(widthPx, heightPx) : null;
+         if (halves != null) {
+@@ -128,4 +137,19 @@ public class ActivityOptionsWrapper {
+     public void setWrapperContext(Context context) {
+         this.context = context;
+     }
++
++    private static boolean isDuoPanelRoutingActive(int widthPx, int heightPx) {
++        if (getBooleanProperty("persist.debug.phh.duo.disable_panels", false)
++                || !getBooleanProperty("persist.sys.phh.duo.panels", true)) {
++            return false;
++        }
++        return DuoPanels.halves(widthPx, heightPx) != null
++                || DuoPanels.verticalHalves(widthPx, heightPx) != null;
++    }
++
++    private static boolean getBooleanProperty(String key, boolean defaultValue) {
++        final String value = Utilities.getSystemProperty(key, defaultValue ? "1" : "0");
++        return "1".equals(value) || "true".equalsIgnoreCase(value)
++                || "yes".equalsIgnoreCase(value) || "on".equalsIgnoreCase(value);
++    }
+ }
+-- 
+2.56.1
+

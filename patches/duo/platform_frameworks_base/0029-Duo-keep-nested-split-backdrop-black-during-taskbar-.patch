@@ -1,0 +1,105 @@
+From 9620bc1fb6b8e6c0b50cb0e401369a33178fca5b Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Thu, 17 Dec 2026 17:07:03 -0800
+Subject: [PATCH] Duo: keep nested split backdrop black during taskbar gestures
+
+The Duo nested divider only painted the white handle on a transparent window, and the split panes had no persistent black surface behind them. When a taskbar/recents gesture started, the stage dim layers were hidden or transformed and the panes were rounded, exposing wallpaper between and around the nested panes until the gesture ended.
+
+Add an opaque black color layer parented directly to the task display area below all tasks while a Duo multi-split pane is nested. Gate it on nested state and split visibility rather than transient split-root visibility, so it stays up throughout taskbar/recents gestures and is released when nesting or the split ends.
+
+Also give DuoNestedDividerView the existing opaque split divider background so the nested handle strip stays black independently of the backdrop.
+
+Change-Id: I727890ecac043b8c05277a3afaf703bfef667add
+---
+ .../shell/splitscreen/StageCoordinator.java   | 51 +++++++++++++++++++
+ 1 file changed, 51 insertions(+)
+
+diff --git a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+index 2c22511bf..78fbb700e 100644
+--- a/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
++++ b/libs/WindowManager/Shell/src/com/android/wm/shell/splitscreen/StageCoordinator.java
+@@ -261,6 +261,10 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+     @Nullable private WindowManagerWrapper mDuoNestedDividerWindowManager;
+     private final SurfaceControl.Transaction mDuoNestedDividerTx =
+             new SurfaceControl.Transaction();
++    private static final int DUO_NESTED_BACKDROP_LAYER = -1;
++    private static final String DUO_NESTED_BACKDROP_NAME = "Duo nested backdrop";
++    @Nullable private SurfaceControl mDuoNestedBackdrop;
++    private boolean mDuoNestedBackdropVisible;
+     @SplitPosition
+     private int mSideStagePosition = SPLIT_POSITION_BOTTOM_OR_RIGHT;
+     protected StageOrderOperator mStageOrderOperator;
+@@ -2650,16 +2654,62 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+         cancelDuoNestedSnapAnimation();
+         removeDuoNestedDivider(true /* mainOwner */);
+         removeDuoNestedDivider(false /* mainOwner */);
++        releaseDuoNestedBackdrop();
+     }
+ 
+     private void updateDuoNestedDividers() {
+         final boolean show = isDuoMultiSplitEnabled() && mSplitLayout != null
+                 && mSplitRootTaskInfo != null && isSplitActive() && isSplitScreenVisible()
+                 && mSplitRootTaskInfo.isVisible && !mKeyguardActive;
++        final boolean backdropShow = isDuoMultiSplitEnabled() && mSplitLayout != null
++                && mSplitRootTaskInfo != null && isSplitActive() && isSplitScreenVisible()
++                && !mKeyguardActive && isDuoNestedActive();
++        updateDuoNestedBackdrop(backdropShow);
+         updateDuoNestedDividerForStage(mMainStage, true /* mainOwner */, show);
+         updateDuoNestedDividerForStage(mSideStage, false /* mainOwner */, show);
+     }
+ 
++    private void updateDuoNestedBackdrop(boolean show) {
++        if (!show) {
++            if (mDuoNestedBackdrop == null || !mDuoNestedBackdropVisible) return;
++            final SurfaceControl.Transaction t = mTransactionPool.acquire();
++            t.hide(mDuoNestedBackdrop);
++            t.apply();
++            mTransactionPool.release(t);
++            mDuoNestedBackdropVisible = false;
++            return;
++        }
++        if (mDuoNestedBackdropVisible) return;
++        final SurfaceControl displayArea = mRootTDAOrganizer.getDisplayAreaLeash(mDisplayId);
++        if (displayArea == null || !displayArea.isValid()) return;
++        if (mDuoNestedBackdrop == null) {
++            mDuoNestedBackdrop = new SurfaceControl.Builder()
++                    .setName(DUO_NESTED_BACKDROP_NAME)
++                    .setCallsite("StageCoordinator.updateDuoNestedBackdrop")
++                    .setColorLayer()
++                    .setParent(displayArea)
++                    .build();
++        }
++        final SurfaceControl.Transaction t = mTransactionPool.acquire();
++        t.setColor(mDuoNestedBackdrop, new float[]{0f, 0f, 0f})
++                .setAlpha(mDuoNestedBackdrop, 1f)
++                .setLayer(mDuoNestedBackdrop, DUO_NESTED_BACKDROP_LAYER)
++                .show(mDuoNestedBackdrop);
++        t.apply();
++        mTransactionPool.release(t);
++        mDuoNestedBackdropVisible = true;
++    }
++
++    private void releaseDuoNestedBackdrop() {
++        if (mDuoNestedBackdrop == null) return;
++        final SurfaceControl.Transaction t = mTransactionPool.acquire();
++        t.remove(mDuoNestedBackdrop);
++        t.apply();
++        mTransactionPool.release(t);
++        mDuoNestedBackdrop = null;
++        mDuoNestedBackdropVisible = false;
++    }
++
+     private void updateDuoNestedDividerForStage(StageTaskListener base, boolean mainOwner,
+             boolean splitShown) {
+         final boolean show = splitShown && base != null && isDuoNested(base)
+@@ -2841,6 +2891,7 @@ public class StageCoordinator extends StageCoordinatorAbstract {
+                     R.dimen.split_divider_handle_width);
+             mHandleThickness = context.getResources().getDimensionPixelSize(
+                     R.dimen.split_divider_handle_height);
++            setBackgroundResource(R.color.split_divider_background);
+             mPaint.setColor(Color.WHITE);
+             setWillNotDraw(false);
+             setFocusable(false);
+-- 
+2.56.1
+

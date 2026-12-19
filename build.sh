@@ -15,7 +15,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export BUILD_NUMBER="$(date +%y%m%d)"
 
 BUILD_ROOT="$PWD"
-BUILD_DIR=$PWD/duo-de/builds
+BUILD_DIR=$PWD/kuu/builds
 KEYS_DIR=$PWD/../archfx-priv/keys
 
 SIGN_IMG="false"
@@ -66,7 +66,7 @@ applyPatches() {
     bash $BUILD_ROOT/patch.sh $BUILD_ROOT personal
     echo
 
-    echo "--> Applying DUO-DE patches"
+    echo "--> Applying Kuu patches"
     bash $BUILD_ROOT/patch.sh $BUILD_ROOT duo
     echo
 
@@ -79,7 +79,7 @@ applyPatches() {
 }
 
 stageWifiModule() {
-    local ver="5.4.302-duo-de-5.4+"
+    local ver="5.4.302-kuu-5.4+"
     local src="$SCRIPT_DIR/prebuilts/modules/$ver/qca_cld3_wlan.ko"
     local dst="$PWD/vendor/surface/prebuilts/modules/$ver/qca_cld3_wlan.ko"
     if [ -f "$src" ] && [ -d "$PWD/vendor/surface" ]; then

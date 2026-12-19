@@ -11,7 +11,7 @@ echo
 set -e
 
 BL=$PWD/treble_aosp
-BD=$PWD/duo-de/builds
+BD=$PWD/kuu/builds
 TAG="$(date +v%Y.%m.%d)"
 GUSER="archfx"
 # GREPO="duoPosture"

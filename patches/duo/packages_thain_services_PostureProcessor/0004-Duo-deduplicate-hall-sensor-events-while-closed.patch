@@ -1,0 +1,113 @@
+From c0f0261e4fcc26d2f1e9e84ce3607105455236ad Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Fri, 18 Dec 2026 07:40:23 -0800
+Subject: [PATCH] Duo: deduplicate hall sensor events while closed
+
+Track the previous Hall value as nullable so first boot-while-closed still sleeps and deregisters once, while boot-while-open records state without a spurious wake or duplicate sensor registration. Ignore repeated identical Hall values to stop the 1-2 Hz closed-lid log/goToSleep/unregister spam, remove pending MSG_TURN_OFF_SENSORS before re-scheduling or cancelling, lower Hall registration from SENSOR_DELAY_FASTEST to SENSOR_DELAY_NORMAL, prefer the non-wakeup exact microsoft.sensor.hall_effect sensor, and clean up hinge listener registration plus handler messages in onDestroy().
+---
+ .../com/thain/duo/PostureProcessorService.kt  | 54 ++++++++++++++-----
+ 1 file changed, 41 insertions(+), 13 deletions(-)
+
+diff --git a/src/main/kotlin/com/thain/duo/PostureProcessorService.kt b/src/main/kotlin/com/thain/duo/PostureProcessorService.kt
+index bd2202b..b1d0f5a 100644
+--- a/src/main/kotlin/com/thain/duo/PostureProcessorService.kt
++++ b/src/main/kotlin/com/thain/duo/PostureProcessorService.kt
+@@ -169,11 +169,14 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+             sensorManager!!.registerListener(postureSensorListener, postureSensor, SensorManager.SENSOR_DELAY_UI)
+         }
+ 
+-        hallSensor = sensorManager!!.getSensorList(Sensor.TYPE_ALL).stream().filter { s -> 
+-            s.getStringType().contains("microsoft.sensor.hall_effect")
+-        }.findFirst().orElse(null)
++        val allSensors = sensorManager!!.getSensorList(Sensor.TYPE_ALL)
++        hallSensor = allSensors.firstOrNull { s ->
++            !s.isWakeUpSensor && s.stringType == "microsoft.sensor.hall_effect"
++        } ?: allSensors.firstOrNull { s ->
++            !s.isWakeUpSensor && s.stringType.contains("microsoft.sensor.hall_effect")
++        }
+         hallSensor?.let {
+-            sensorManager!!.registerListener(hallSensorListener, hallSensor, SensorManager.SENSOR_DELAY_FASTEST)
++            sensorManager!!.registerListener(hallSensorListener, hallSensor, SensorManager.SENSOR_DELAY_NORMAL)
+         }
+ 
+         hingeSensor = sensorManager!!.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE, false)
+@@ -381,6 +384,10 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+         hallSensor?.let {
+             sensorManager!!.unregisterListener(hallSensorListener, hallSensor)
+         }
++        hingeSensor?.let {
++            sensorManager!!.unregisterListener(hingeAngleSensorListener, it)
++        }
++        handler.removeCallbacksAndMessages(null)
+         userWm?.let {
+             it.removeView(postureOverlay)
+         }
+@@ -767,12 +774,17 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+ 
+ 
+     inner class HallSensorListener : SensorEventListener {
+-        private var currentHallValue: Int = 0
++        private var currentHallValue: Int? = null
+ 
+         override fun onSensorChanged(sensorEvent: SensorEvent) {
+             val hallValue = sensorEvent.values[0].toInt()
+-            Log.d(TAG, "hall value: " + hallValue)
++            val prevHallValue = currentHallValue
++            if (prevHallValue == hallValue) {
++                return
++            }
++            currentHallValue = hallValue
+             isHallOpen = hallValue != 0
++            Log.d(TAG, "hall value: $prevHallValue -> $hallValue")
+ 
+             if (hallValue == 0) {
+                 if (dualPromoted) {
+@@ -780,22 +792,38 @@ public class PostureProcessorService : Service(), IHwBinder.DeathRecipient {
+                 }
+                 dualPromoted = false
+                 lastHingeAngle = -1
++                handler.removeMessages(MSG_TURN_OFF_SENSORS)
+                 handler.sendEmptyMessageDelayed(MSG_TURN_OFF_SENSORS, 1000)
+-                powerManager?.goToSleep(SystemClock.uptimeMillis(), PowerManager.GO_TO_SLEEP_REASON_LID_SWITCH, 0)
+-            } else if (currentHallValue == 0) {
+-                handler.removeCallbacksAndMessages(null)
+-                powerManager?.wakeUp(SystemClock.uptimeMillis(), PowerManager.WAKE_REASON_LID, "hall opened");
++                powerManager?.goToSleep(
++                    SystemClock.uptimeMillis(),
++                    PowerManager.GO_TO_SLEEP_REASON_LID_SWITCH,
++                    0
++                )
++            } else if (prevHallValue == 0) {
++                handler.removeMessages(MSG_TURN_OFF_SENSORS)
++                powerManager?.wakeUp(
++                    SystemClock.uptimeMillis(),
++                    PowerManager.WAKE_REASON_LID,
++                    "hall opened"
++                )
+ 
+                 Log.d(TAG, "Hall wake up. Register sensors")
+                 postureSensor?.let {
+-                    sensorManager!!.registerListener(postureSensorListener, postureSensor, SensorManager.SENSOR_DELAY_UI)
++                    sensorManager!!.registerListener(
++                        postureSensorListener,
++                        postureSensor,
++                        SensorManager.SENSOR_DELAY_UI
++                    )
+                 }
+ 
+                 hingeSensor?.let {
+-                    sensorManager!!.registerListener(hingeAngleSensorListener, hingeSensor, SensorManager.SENSOR_DELAY_UI)
++                    sensorManager!!.registerListener(
++                        hingeAngleSensorListener,
++                        hingeSensor,
++                        SensorManager.SENSOR_DELAY_UI
++                    )
+                 }
+             }
+-            currentHallValue = hallValue
+         }
+ 
+         override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) { }
+-- 
+2.56.1
+

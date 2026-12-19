@@ -14,7 +14,7 @@ set -e
 export BUILD_NUMBER="$(date +%y%m%d)"
 
 BUILD_ROOT="$PWD"
-BUILD_DIR=$PWD/duo-de/builds
+BUILD_DIR=$PWD/kuu/builds
 
 ABORT_REBASE_PATCHING=false
 
@@ -64,7 +64,7 @@ applyPatches() {
     bash $BUILD_ROOT/patch.sh $BUILD_ROOT personal
     echo
 
-    echo "--> Applying DUO-DE patches"
+    echo "--> Applying Kuu patches"
     bash $BUILD_ROOT/patch.sh $BUILD_ROOT duo
     echo
 

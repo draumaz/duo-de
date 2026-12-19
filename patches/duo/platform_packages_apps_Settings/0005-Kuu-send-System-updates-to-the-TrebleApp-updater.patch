@@ -1,0 +1,54 @@
+From 4bf92ef7d2b970c48e5172539b9ed0aef6e380fc Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Wed, 16 Dec 2026 01:24:45 -0800
+Subject: [PATCH] Kuu: send System updates to the TrebleApp updater
+
+Settings -> System -> System updates currently resolves to an unusable handler/chooser. Prefer the explicit me.phh.treble.app/.UpdaterActivity component when it is installed and fall back to the previous resolution otherwise.
+
+Change-Id: I368584fde4e5ce797348e22b6c2b4d4992040728
+---
+ .../settings/system/SystemUpdateRepository.kt    | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/src/com/android/settings/system/SystemUpdateRepository.kt b/src/com/android/settings/system/SystemUpdateRepository.kt
+index f8804be..4cc3196 100644
+--- a/src/com/android/settings/system/SystemUpdateRepository.kt
++++ b/src/com/android/settings/system/SystemUpdateRepository.kt
+@@ -16,6 +16,7 @@
+ 
+ package com.android.settings.system
+ 
++import android.content.ComponentName
+ import android.content.Context
+ import android.content.Intent
+ import android.content.pm.PackageManager
+@@ -28,6 +29,14 @@ class SystemUpdateRepository(context: Context) {
+      * Finds a matching activity for the system update intent.
+      */
+     fun getSystemUpdateIntent(): Intent? {
++        // Kuu: open TrebleApp's updater directly instead of resolving to a chooser or
++        // another handler that cannot perform the update on this device.
++        val kuuUpdater = Intent(Settings.ACTION_SYSTEM_UPDATE_SETTINGS)
++            .setComponent(TREBLE_APP_UPDATER)
++        if (packageManager.resolveActivity(kuuUpdater, PackageManager.MATCH_SYSTEM_ONLY) != null) {
++            return kuuUpdater
++        }
++
+         val intent = Intent(Settings.ACTION_SYSTEM_UPDATE_SETTINGS)
+         return packageManager.resolveActivity(intent, PackageManager.MATCH_SYSTEM_ONLY)
+             ?.activityInfo
+@@ -35,4 +44,11 @@ class SystemUpdateRepository(context: Context) {
+                 Intent().setClassName(activityInfo.packageName, activityInfo.name)
+             }
+     }
++
++    companion object {
++        private val TREBLE_APP_UPDATER = ComponentName(
++            "me.phh.treble.app",
++            "me.phh.treble.app.UpdaterActivity",
++        )
++    }
+ }
+-- 
+2.56.1
+

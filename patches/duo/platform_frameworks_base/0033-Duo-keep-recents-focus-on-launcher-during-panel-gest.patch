@@ -1,0 +1,66 @@
+From a2b47603f959b15d315d127cb81e5bf6a9e3834a Mon Sep 17 00:00:00 2001
+From: Emma Anderson <workeandrs@gmail.com>
+Date: Fri, 18 Dec 2026 00:31:11 -0800
+Subject: [PATCH] Duo: keep recents focus on launcher during panel gestures
+
+focusTopTask() is used by the recents gesture to focus the transiently launched Launcher/Recents task. With the Duo two-panel DisplayArea policy active, the generic top-to-bottom search picks a still-visible app in Panel0Tasks/Panel1Tasks instead, so the gesture immediately focuses and restores that app, making dismiss-to-desktop glitch and stay up.
+
+When the Duo panel policy is active, prefer the top visible/focusable leaf task in DefaultTaskDisplayArea (Launcher/Recents) and fall back to the original display-wide search if none exists.
+
+Change-Id: I3341a237574c08f843df97fbbf62f6e06f0be26f
+---
+ .../server/wm/ActivityTaskManagerService.java      | 12 +++++++++---
+ .../server/wm/DuoDisplayAreaPolicyProvider.java    | 14 ++++++++++++++
+ 2 files changed, 23 insertions(+), 3 deletions(-)
+
+diff --git a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+index abe9ae858..8ea2c68bb 100644
+--- a/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
++++ b/services/core/java/com/android/server/wm/ActivityTaskManagerService.java
+@@ -2410,9 +2410,15 @@ public class ActivityTaskManagerService extends IActivityTaskManager.Stub {
+                 // TODO(b/493524961): (flag cleanup) consider including "nonAot" in method name.
+                 final boolean skipAlwaysOnTop =
+                         com.android.window.flags.Flags.enableRecentsWithAlwaysOnTopTasksBugfix();
+-                final Task task = dc.getTask((t) -> t.isLeafTask() && t.isTopActivityFocusable()
+-                        && (!skipAlwaysOnTop || !t.isAlwaysOnTop()),
+-                        true /*  traverseTopToBottom */);
++                Task task = null;
++                if (DuoDisplayAreaPolicyProvider.isActive()) {
++                    task = DuoDisplayAreaPolicyProvider.getFocusTopTask(dc);
++                }
++                if (task == null) {
++                    task = dc.getTask((t) -> t.isLeafTask() && t.isTopActivityFocusable()
++                            && (!skipAlwaysOnTop || !t.isAlwaysOnTop()),
++                            true /*  traverseTopToBottom */);
++                }
+                 if (task == null) return;
+                 if (com.android.window.flags.Flags.fixFocusTopTaskLeak()
+                         && transition != null && transition.isCollecting()) {
+diff --git a/services/core/java/com/android/server/wm/DuoDisplayAreaPolicyProvider.java b/services/core/java/com/android/server/wm/DuoDisplayAreaPolicyProvider.java
+index 9cf1de1b6..7f1ca6f2f 100644
+--- a/services/core/java/com/android/server/wm/DuoDisplayAreaPolicyProvider.java
++++ b/services/core/java/com/android/server/wm/DuoDisplayAreaPolicyProvider.java
+@@ -231,6 +231,20 @@ public class DuoDisplayAreaPolicyProvider implements DisplayAreaPolicy.Provider
+         return visible[0];
+     }
+ 
++    /**
++     * When a recents gesture takes focus on a Duo two-panel display, prefer the Launcher/recents
++     * task in DefaultTaskDisplayArea. Otherwise the generic top-to-bottom search picks a visible
++     * app in one of the panel DisplayAreaGroups and yanks focus back to it mid-gesture.
++     */
++    @Nullable
++    static Task getFocusTopTask(DisplayContent dc) {
++        final TaskDisplayArea home = dc.getDefaultTaskDisplayArea();
++        if (home == null) return null;
++        return home.getTask(t -> t.isLeafTask() && t.isTopActivityFocusable()
++                && !t.isAlwaysOnTop() && (t.isVisible() || t.isVisibleRequested()),
++                true /* traverseTopToBottom */);
++    }
++
+     private static int distance(Rect r, int x, int y) {
+         final int dx = Math.max(Math.max(r.left - x, 0), x - r.right);
+         final int dy = Math.max(Math.max(r.top - y, 0), y - r.bottom);
+-- 
+2.56.1
+

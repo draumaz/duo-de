@@ -1,18 +1,68 @@
 # Surface Duo 1 (surfaceduo, DV_B) Linux 5.4.302 Port — Distilled Handoff
 
-_Last updated: 2026-12-15 ~21:30 PST_
+_Last updated: 2026-12-18 ~19:00 PST_
 
 This file is the quick-reference distillation of the whole port session. Deeper
 history is in `PORT_HISTORY.md` (chronological porting log); this file is the
 canonical current reference for verified state, build/flash recipes, kernel
-packaging, root causes, and remaining work. **Read this first.**
+packaging, root causes, and remaining work. **Read this first**, but only load
+the current snapshot, §0, §1/§1.1, the newest image bullet, §5 newest entries,
+and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
+
+## Current snapshot (2026-12-18 ~19:00 PST)
+
+- **Device:** current image adds deep-link/external-launch auto-split
+  (including reused browser tasks) and removes the redundant top-centre app
+  handles on Duo:
+  `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-noapphandle.img`
+  sha256 `57e2f2b61c2d3fd04e9ef6d279e090f67aebe2f55a621ffca80019841ed5ed30`
+  (`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0037`, Launcher3
+  `0013`–`0015`, PostureProcessor `0002`–`0004`, treble_app `0005`,
+  `device_phh_treble/0043`, `vendor_gapps/0006`). Dirty-flashed via fastbootd
+  to `system_a` (`/data` preserved) and booted cleanly on slot `_a`
+  (`5.4.302-kuu-5.4+`, no crash logs). Hardware-verified on this image in
+  folded single-panel mode: fullscreen apps no longer draw the top-centre app
+  handle. Pending on unfolded dual panels (device was folded at flash time):
+  split panels show no app handles and the reused-Firefox deep-link launch
+  from Kestrel enters hinge-pinned split. Previous `autosplit.img`
+  (`44abbb23...`) remains hardware-verified for Taskbar-summon auto-split;
+  previous `spanlaunch.img` (`ea68ab46...`) verified default spanning and
+  hinge drag; previous `hingespan.img` (`29fc1a6b...`) verified hinge span;
+  previous `nopeek-hallfix.img` (`12d21d40...`) verified Peek removal + Hall
+  dedup.
+- **Repos:** `kuu` patch commit `c1afb69` adds
+  `platform_frameworks_base/0037-Duo-remove-redundant-app-handles.patch`
+  (AOSP `frameworks/base` `530a03156`) hiding the top-centre app handle on all
+  Duo fullscreen/split tasks, and commit `27cd60f` adds
+  `platform_frameworks_base/0036-Duo-auto-split-deep-links-over-a-spanned-app.patch`
+  (AOSP `frameworks/base` `4aeb64c05`) adding Shell external-launch auto-split
+  (including reused target tasks). Both are pushed to `origin/dev-17` with
+  this docs follow-up. Previous `kuu` commits: `6eb8787` docs for auto-split;
+  `6a9fc60` adds Launcher3
+  `0015-Duo-auto-split-when-summoning-a-second-app-over-a-sp.patch` (AOSP
+  Launcher3 `07a8bdd`); `86a234e` adds `0035` (AOSP `351e380bf`) and Launcher3
+  `0014` (AOSP `f2d8827`) restoring default spanning launches; `6fc937a` adds
+  hinge-span patch `0034` (AOSP `e46f4d044`); `e7c544a` has PostureProcessor
+  `0003`/`0004`, treble_app `0005`, device `0043`, vendor_gapps `0006` (AOSP
+  PostureProcessor `e29decd`/`c0f0261`, treble_app `7354ad7`, device
+  `6780d82`, gapps `f58fdc5`). Earlier patches: `0032` (`8d74d5145`) and
+  Launcher3 `0013` (`39f80bc`) per-panel routing (superseded by
+  `0035`/`0014`), `0033` (`a2b47603f`), PostureProcessor `0002`
+  (`6a90823`). AOSP changes are committed locally; remotes are
+  `android.googlesource.com`/TrebleDroid, so patches are distributed via
+  `kuu`.
+- **Build host:** Docker builder `duo-de-a17-builder` + incremental
+  `siso ninja` with JDK 25 and `--local_jobs 4`; 16G `/swapfile-duo` is active
+  (8G zram + 16G file swap) because Soong OOMs without it.
 
 ---
 
 ## 0. Hard Rules / Safety
 
-- **Always pass `-s <serial>`** to `adb` and `fastboot`. Other devices are
-  connected (Pixel 9 / watch / an adb TLS device); never touch them.
+- **Always pass `-s 900225303067`** (the wired Surface Duo 1; confirm with
+  `adb devices -l`) to `adb` and `fastboot`. Other devices are connected
+  (Pixel 9 / watch / an adb TLS device); never touch them. Never unlock the
+  device yourself; only flash when `getvar unlocked` is `yes`.
 - **Boot images: prefer non-destructive `fastboot -s <serial> boot <img.img>`.**
   The established persistent-install path is dirty-flashing `boot_a` + `system`
   via **fastbootd** (`adb reboot fastboot` -> `fastboot flash ...`); direct
@@ -24,6 +74,53 @@ packaging, root causes, and remaining work. **Read this first.**
   patch `0039`), tagged `v2026.12.15`, pushed to `origin` only; GitHub release
   `v2026.12.15` re-rolled with the new `.img.xz` + `.img.xz.sha256`. Never
   push to `upstream` (`Archfx/duo-de`). `dev-17-kernel` was merged and deleted.
+- **Kuu rebrand (merged into `dev-17` and kernel `duo-5.4`; `-rebrand` branches deleted):** rebrands
+  Duo-DE to **Kuu** without touching `main-17` or the released tag. Kernel
+  branch **`duo-5.4`** (current HEAD `4a60ad557`, rebrand commit `6ec367ee5`, pushed to `duo/duo-5.4`) changes `CONFIG_LOCALVERSION` to `-kuu-5.4`
+  (`uname -r` = `5.4.302-kuu-5.4+`). Prebuilts: boot image sha256
+  `8029bf6fd53e5b7376e581ca501561342122e6e8ba634c68e9f4b1f68cf1674c` (VP9 crop fix `4a60ad557`; previous `a05ac72f1` image `c618051f...`; prior rebrand image `4dca3e38...`);
+  WLAN module `prebuilts/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko` sha256
+  `2c2c4624b81ac80b4b07974093d49def564ef0e536e1b5a5d8e3bf1e4531e225`.
+  System-side: V07 Pocket Kuu boot animation
+  (`vendor_surface` patch `0005`, sha256 `936f1d33...`), About device text
+  `Kuu, based on Android 17` (`platform_packages_apps_Settings/0004`),
+  Kuu Treble Settings strings and V07-inspired icon
+  (`treble_app/0003`, TrebleApp.apk sha256 `4873ad60...`),
+  Kuu default wallpapers Yökuu/Päiväkuu (`treble_app/0004`,
+  `platform_packages_apps_WallpaperPicker2/0001`,
+  `vendor_ponces/0003`; fresh-setup default `kuu_yokuu`),
+  `vendor_surface` module-path patch `0004`, default 400/320 density override
+  committed on `dev-17` (`device_phh_treble/0040`).
+- **Dogfood fixes (2026-12-16, on `dev-17` / kernel `duo-5.4`):** kernel
+  `a05ac72f1` fixes HID-over-SPI output report framing and returns 0 from
+  `HID_REQ_SET_REPORT`, so the touch HAL's feature-report writes and MT-mode
+  switches succeed (boot image `c618051f...`). `packages_thain_rro_overlays/0001`
+  enables WindowManager's hinge-angle rotation pause on Duo (max angle 330,
+  400 ms hinge timeout, 1000 ms display-switch timeout) to suppress rotation
+  while folding/unfolding; `device_phh_treble/0042` marks device state 3
+  (FOLDED) as `PROPERTY_FOLDABLE_DISPLAY_CONFIGURATION_OUTER_PRIMARY` so
+  WindowManager creates its FoldController under device_state_property_migration.
+  `platform_packages_apps_Settings/0005` sends Settings -> System -> System
+  updates directly to `me.phh.treble.app/.UpdaterActivity`. Hardware-verified on
+  the flashed `ad9360ab...` image (2026-12-16): Settings opens UpdaterActivity
+  directly, rotation stays locked while folding shut, and side-of-finger touch
+  works.
+- **VP9 YouTube battery-drain fix (2026-12-16, kernel `4a60ad557`):** 5.4
+  `vb2_fill_vb2_v4l2_buffer()` only copied `data_offset` for OUTPUT queues, so
+  the stock 4.14 OMX IL's per-buffer extradata slab offsets
+  (`v4l2_plane.reserved[1]` -> `data_offset`) were dropped on the decoder
+  capture queue. Every capture buffer's extradata plane mapped to slab offset
+  0, the SM8150 VP9 firmware wrote extradata to slice 0 only, and the OMX IL
+  fell back to the V4L2 reserved-field crop (a per-frame input tag), emitting
+  an invalid `OMX_IndexConfigCommonOutputCrop` every frame
+  (`Wrong cropped rect (0, N, 0, N)` / per-frame port reconfig / ACodec
+  format-change failures, codec+surface churn). Fix copies `data_offset` for
+  all multiplanar planes in
+  `drivers/media/common/videobuf2/videobuf2-v4l2.c`. Verified on kernel
+  `#140` (`fastboot boot`): IL logs `Read FBD crop from output extra data`,
+  0 reserved-field crops, 0 port-reconfig crop events, 0 `Wrong cropped rect` /
+  ACodec errors (old kernel `#134`: 1304 wrong-crop / 1264 ACodec errors in
+  20 s). Boot image sha256 `8029bf6f...`.
 - Kernel build must use the exact clang toolchain, `nice -n 10`, `-j4`,
   `HOSTCFLAGS="-DOPENSSL_IS_BORINGSSL"`.
 - Kernel working tree is **clean** (no remaining debug hacks). The old
@@ -37,10 +134,12 @@ packaging, root causes, and remaining work. **Read this first.**
   device drops off USB.
 - Device is a `user` Android 17 build: `adb root` fails, no `su`, `/system` and
   `/vendor` are read-only. You cannot `insmod` from shell.
-- Host build note: `soong_build` can peak above 22 GB RSS on AOSP 17. During
-  the final ROM build it was OOM-killed in soong bootstrap (exit -1) until a
-  temporary 32 GB swapfile was activated; that temporary swapfile was removed
-  after the build.
+- Host build note: `soong_build` can peak above 22 GB RSS on AOSP 17 and was
+  OOM-killed in soong bootstrap (exit -1) until swap was added. The host now
+  has 8G zram plus a 16G `/swapfile-duo` (priority 200); verify with
+  `swapon --show` / `free -h` before building. Incremental Java/XML rebuilds
+  should use Docker + `siso` (see `PROMPT.md` §3 and `SKILL.md`), not a full
+  Soong/lunch regen.
 
 ---
 
@@ -49,10 +148,12 @@ packaging, root causes, and remaining work. **Read this first.**
 ### Key paths
 - Kernel source: `<workspace>/kernel_sm8150_54`
   - branch `duo-5.4`, remote `duo` = `https://github.com/draumaz/kernel_microsoft_surfaceduo.git`
-  - **current HEAD: `2f72bb9ce`** (pushed to `duo/duo-5.4`, clean tree)
+  - **current HEAD: `4a60ad557`** (VP9 capture-plane `data_offset` fix;
+    previous `a05ac72f1` fixed spi-hid feature-report/output framing;
+    rebrand HEAD `6ec367ee5`, pre-rebrand `2f72bb9ce`)
 - Stock 4.14 reference tree: `<workspace>/kernel_microsoft_surfaceduo`
-- ROM build system: `<workspace>/duo-de` (`dev-17`/`main-17` at
-  release HEAD, tag `v2026.12.15`, pushed to `origin`; release re-rolled).
+- ROM build system: `<workspace>/kuu` (working branch `dev-17`, Kuu rebrand merged and
+  pushed to `origin`; `main-17` remains at release HEAD `876bf67`, tag `v2026.12.15`).
   Linked AOSP source repo `aosp/device/phh/treble` also has local commits
   `8051056` (remove 320dpi default), `e94d78d` (fix touch boost script),
   `69a5404` (bundle 5.4 boot image + auto-install), and `cc92a2f`
@@ -61,25 +162,399 @@ packaging, root causes, and remaining work. **Read this first.**
   APEX extraction); `vendor/surface` config matches patches 0001/0002.
 - AOSP tree: `<workspace>/aosp`
 - Live/current boot image: `<workspace>/kernel_backups/boot_54_live_android.img`
-  (rebuilt from clean `2f72bb9ce`; sha256
-  `5ee04c04a28011f180c172b18c141a21754a1ec282f2b4e17b9baf825b06f56b`;
-  flashed persistently to `boot_a` via fastbootd. Previous clean boot saved as
-  `boot_54_live_android.ec465d8a4.img` sha256 `2121a419...`; older backups
+  (rebuilt from clean `4a60ad557`; sha256
+  `8029bf6fd53e5b7376e581ca501561342122e6e8ba634c68e9f4b1f68cf1674c`; previous boot saved as
+  `boot_54_live_android.prev_vp9crop.img` sha256 `c618051f5a331add4350f60badeea633f1ca39d66347bbbc96b688cac91ff78e`; prior pre-touchfix boot saved as
+  `boot_54_live_android.pre_touchfix.img` sha256 `4dca3e3827dfb4942ba19329be10f7310934d88fe060332ec7d57bde3767c62c`;
+  previous Duo-DE clean boot saved as
+  `boot_54_duode_live_android.img` sha256 `5ee04c04...`. Previous clean boot
+  saved as `boot_54_live_android.ec465d8a4.img` sha256 `2121a419...`; older
+  backups
   `.pre_vencctrl.img` (`85b81e06...`), `.pre_fgspam.img` (`1775131f...`),
   `.pre_brightness.img` (`850a11f8...`), `.pre_batt.img`, `.pre_selinux.img`,
   `.pre_mic.img`, etc.)
 - `/tmp/live_54_rd.cpio.gz` ramdisk still present on host for repacks.
-- Current system image: `<workspace>/duo-de/builds/aosp-arm64-ab-gapps-17.0-20261215.img`
-  sha256 `c6066d10efd992498a135eb414b4880a6f56b77e60f86a324f900b6ab1e91056`
-  (rebuilt 2026-12-15 21:16 with the PaneManager folded-left camera fix,
-  `verify-image.sh` `IMAGE_OK`; embeds the 5.4 boot image at
-  `/system/etc/duo/boot.img`; `.img.xz` sha256
-  `9ed25c9fd235721039fd24e818b5f7cec0a1ada1a83247b44206ceb027d4e08f`, uploaded to release `v2026.12.15`; dirty-flashed to `system_a` via
-  fastbootd with `/data` preserved). The earlier auto-install test (`6641e7e1...`
-  + temporary stock boot -> 5.4, `/data` preserved) also passed. Previous
-  system backups:
+- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-noapphandle.img`
+  sha256 `57e2f2b61c2d3fd04e9ef6d279e090f67aebe2f55a621ffca80019841ed5ed30`
+  (built 2026-12-18 18:11 PST; `IMAGE_OK`; embeds boot `8029bf6f...`;
+  includes `platform_frameworks_base/0029`–`0037`, Launcher3 `0013`–`0015`,
+  PostureProcessor `0002`–`0004`, treble_app `0005`, `device_phh_treble/0043`,
+  and `vendor_gapps/0006`; dirty-flashed to `system_a` via fastbootd with
+  `/data` preserved and booted cleanly on `_a`; folded single-panel fullscreen
+  app-handle removal visually verified; unfolded dual-panel verification
+  pending). Previous image:
+  `aosp-arm64-ab-gapps-17.0-20261218-kuu-autosplit.img` sha256 `44abbb23...`;
+  earlier `deeplink.img` (`7b732c0a...`, built with deep-link auto-split only
+  and superseded before flashing); previous
+  `aosp-arm64-ab-gapps-17.0-20261218-kuu-spanlaunch.img` sha256 `ea68ab46...`;
+  previous `hingespan.img` sha256 `29fc1a6b...`; previous `nopeek-hallfix.img`
+  sha256 `12d21d40...`; previous `hinge300.img` sha256 `518836e5...`;
+  previous `panels2.img` `88e0797f...`; previous `panels.img` `43e57c2b...`;
+  previous `halfpanel6.img` `a4020f2b...`; released image
+  `aosp-arm64-ab-gapps-17.0-20261215.img` sha256 `c6066d10...` (uploaded as
+  `.img.xz` sha256 `9ed25c9f...` in release `v2026.12.15`); latest dogfood
+  image: `aosp-arm64-ab-gapps-17.0-20261217-kuu-dogfood.img` sha256
+  `c4bbffdd...`. Previous system backups:
   `system_54_pre_flashlight.img` (`7bdc7eae...`),
   `system_54_pre_selinux.img` (`c46cfe2d...`).
+- Kuu rebrand system image (merged into `dev-17`): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261215-kuu.img`
+  sha256 `8b393f0c67b89eb382963387071b5bf958690dc897ca270fc1886c1b1ae69217`
+  (built 2026-12-16 00:46 PST; `verify-image.sh` `IMAGE_OK`; embeds
+  `5.4.302-kuu-5.4+` boot image `4dca3e38...`, matching WLAN module
+  `2c2c4624...` under `/system/etc/modules/5.4.302-kuu-5.4+/`, V07 Pocket Kuu
+  bootanimation `936f1d33...`, TrebleApp `Kuu Treble Settings` + V07-inspired
+  icon, Settings `Kuu, based on Android 17`, and the default 400/320 density
+  override).
+- Kuu multi-split system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-multisplit7.img`
+  sha256 `9f6eefe17e9c5c4bd993cac158fbbae9a8d02829d30f9de2decaf78e50b17364`
+  (`IMAGE_OK`; embeds boot image `c618051f...`; flashed via fastbootd to
+  `system_a` with `/data` preserved; previous `multisplit5.img` was
+  `0718d2ad...`, `multisplit4.img` `09541b78...`, `multisplit.img`
+  `f432afb2...`). Patches `platform_frameworks_base/0023` + `0024` + `0025`
+  + `0026` and `platform_packages_apps_Launcher3/0011`:
+  `0023` implements Duo nested multi-split (up to 4 panes: 3 panes = one full
+  panel + the other split perpendicular, 4 panes = 2x2) gated by
+  `persist.sys.phh.duo.multisplit` (default off; device currently set to `1`);
+  triggers: drag onto a pane or app-handle split button -> split-select nests
+  the chosen app into that pane; debug command
+  `wm shell splitscreen moveToDuoPane <taskId> <basePosition> [extraFirst]`.
+  `0024` fixes nested split counterpart resolution and hit-testing, positions
+  Duo app handles/status-bar input layers/menus from task global bounds, fixes
+  null `RemoteTransition` fullscreen exit, pins the panel divider to the hinge
+  when spanned (non-interactive, hidden grabber), and adds per-panel nested
+  divider handles in the pane gap (vertical drag in landscape, horizontal in
+  portrait, independent ratios). `0025` adds the 25/50/75% snap positions and
+  shrinks the nested divider handle to 40dp (vs 80dp app handles). `0026`
+  refines the divider to rest at any ratio with 25/50/75% as magnetic snap
+  points, 250ms stock kinetic fling animation, and drag-to-edge 100% pane
+  dismissal (removes the disappearing pane's task, promotes the survivor);
+  shows half-panel nested drop highlights at the actual split ratio;
+  dragging an app into an already-nested panel replaces only the targeted
+  half's task (base or extra) while evicting the old task to background; and
+  publishes all visible nested task ids in the recents split pair.
+  `platform_packages_apps_Launcher3/0011` isolates each split target in
+  recents animation and maps nested panes to their fractional screen bounds,
+  fixing taskbar/overview transparency flashing and stale pane sizing.
+  Hardware-verified: 3/4-pane shell creation, portrait/landscape 2x2 bounds
+  and rotation, app-handle split-select nested launch, closing an extra pane
+  collapses to 3 panes, exiting split evicts extra tasks, all four app handles
+  open the correct menu and drag without crash, fullscreen from base/extra
+  nested panes exits split with the chosen task fullscreen, outer hinge
+  divider pinned, nested divider handles drag independently and reflow on
+  rotation; free ratio rest verified (35% -> top 0-597 / bottom 665-1800 on
+  1800px panel), magnetic snap (25% -> 416/484; fling from 25% -> 50% ->
+  866/934), nested 40dp handle vs 80dp app handle, half-panel drop highlight
+  and pane-specific replacement verified for both top/base and bottom/extra
+  halves (old task evicted, survivor preserved), 100% dismiss verified for
+  extra pane (removed, base fills panel) and base pane (removed, surviving
+  extra reparented full panel, split stays active), 3/4-pane taskbar/recents
+  swipe recordings stable with no transparency flashing or stale pane size,
+  overlays removed on split exit. Device restored to home,
+  `accelerometer_rotation=1`, `user_rotation=0`.
+  Pending: physical fold/unfold after the 0024/0025/0026 divider changes.
+- Kuu dogfood system image (2026-12-17): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-dogfood.img`
+  sha256 `c4bbffdd76311eed5cf366b3c29cf92e126254f2b7a46b872cc25de3227bfddf`
+  (`IMAGE_OK`; built on `dev-17` `f08d4e5` with embedded boot `8029bf6f...`;
+  adds `platform_frameworks_base/0027` (SplashScreenView centers the splash
+  icon in the right Duo panel using `DuoPanelGeometry` when unfolded
+  spanned/gapless; unchanged folded/non-Duo), `0028` (SystemUI screen recorder:
+  scans MediaCodecList for a decoder with real capabilities instead of legacy
+  `OMX.qcom.video.decoder.avc`'s bogus 256x256 XML caps, guards
+  `getSupportedFrameRatesFor`, checks an AVC encoder accepts the size, picks a
+  valid AVC level, cleans up projection/recorder/temp files on start failure,
+  and only records the RecordingContext on success so no empty video is saved),
+  and `platform_packages_apps_Launcher3/0012` (gesture-nav overview enter uses
+  `EMPHASIZED_DECELERATE`/`FAST_OUT_SLOW_IN`/`LINEAR` instead of
+  `OVERSHOOT_1_2`; `OVERVIEW_SLIDE_IN_DURATION` 380 -> 480 ms; overview settle
+  velocity 0.8 -> 0.4 dp/ms). Flashed via fastbootd to `system_a` (`/data`
+  preserved) and hardware-verified on device: cold-start Settings splash icon
+  centroid at x=2108/2784 (right-panel center = 2109; no longer on the hinge),
+  QS Screen record at 2784x1800@30 produced a valid H.264 MP4 (31.4 s, 98
+  frames, 3.1 MB) with no error notifications and `dumpsys media_projection`
+  null after stop, and Launcher overview transition logged
+  `onStateTransitionStart/End: Overview` 08:59:54.602 -> 55.148 (~546 ms,
+  380 ms before). Pending human feel-check of the real swipe-up-and-hold
+  gesture and folded-device splash check.
+- Duo nested-split taskbar/recents backdrop fix (2026-12-17, committed, built,
+  flashed, hardware-verified): kuu commit `2fbfc34` (pushed to
+  `origin/dev-17`), AOSP `frameworks/base` commit `9620bc1fb`, exported patch
+  `kuu/patches/duo/platform_frameworks_base/0029-Duo-keep-nested-split-backdrop-black-during-taskbar-.patch`.
+  Root cause: the nested divider window (`DuoNestedDividerView` in
+  `StageCoordinator.java`) drew only the white handle on a transparent
+  `TYPE_NAVIGATION_BAR_PANEL` window and the split panes had no persistent
+  black surface behind them; when the transient-taskbar swipe started the
+  recents gesture, the stage dim layers were hidden/transformed and the pane
+  leashes were rounded, so wallpaper showed through the pane gap around the
+  nested handle and around the display corners until the gesture cancelled on
+  finger lift. Change: add an opaque black color layer (`"Duo nested backdrop"`,
+  layer `-1`) parented to the task display area leash
+  (`mRootTDAOrganizer.getDisplayAreaLeash(mDisplayId)`) below all tasks while
+  any Duo pane is nested; `updateDuoNestedDividers()` now also calls
+  `updateDuoNestedBackdrop()`, gated on
+  `isDuoMultiSplitEnabled() && mSplitLayout != null && mSplitRootTaskInfo != null
+  && isSplitActive() && isSplitScreenVisible() && !mKeyguardActive &&
+  isDuoNestedActive()` (deliberately not `mSplitRootTaskInfo.isVisible`, so it
+  stays up through taskbar/recents gestures); `removeDuoNestedDividers()`
+  releases it via `releaseDuoNestedBackdrop()`. Also give
+  `DuoNestedDividerView` `setBackgroundResource(R.color.split_divider_background)`
+  so the handle strip is black independently of the backdrop. Built
+  `systemimage` at 14:52 (239 steps, 28m35s) into
+  `aosp/out/target/product/tdgsi_arm64_ab/system.img` and flashed to the device
+  (build date 22:24 UTC 2026-12-17; live `dumpsys SurfaceFlinger` shows
+  `Duo nested backdrop#175` as the first child of `DefaultTaskDisplayArea#9`);
+  before/mid/after taskbar-gesture screenshots on a 3-pane split (left full
+  pane + right Kestrel/YouTube) show the nested strip/backdrop staying dark
+  with no wallpaper peeking around the handle or display corners. That
+  intermediate image was superseded by `halfpanel5.img` below, which includes
+  `0029` + `0030` and is recorded in `kuu/builds/`.
+- Kuu nested-split drop fixes system image (2026-12-17): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel5.img`
+  sha256 `fa4b70fea687396f5e8959eca9fffe2a722485535a0389919acb80c3065184c6`
+  (`IMAGE_OK`; build date 03:06:54 UTC 2026-12-18; embeds boot `8029bf6f...`;
+  includes `platform_frameworks_base/0029` and `0030`). Patch `0030`
+  (`kuu/patches/duo/platform_frameworks_base/0030-Duo-whole-panel-nested-replacement-and-existing-task.patch`,
+  kuu commit `d774871`, AOSP `frameworks/base` commit `61a1cf408`) adds a
+  20% center-band whole-panel replacement target for nested Duo panels with
+  matching full-panel highlight, accessibility label, controller wrappers,
+  and delayed old-task eviction so replacing both panes no longer dismisses
+  the split; makes nested divider windows `FLAG_NOT_TOUCHABLE` during drags
+  so center drops reach `DragLayout`; and handles drops of apps already open
+  in split stages (same-panel half swap, cross-panel task swap/move, source
+  panel collapse when moving an extra-pane task, and `allowExistingTask`
+  relocation), suppressing collapse during pending pane swaps. Dirty-flashed
+  via fastbootd to `system_a` (`/data` preserved); post-flash boot verified
+  `sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash-log
+  entries. Manual UI retest of whole-panel center drops and drops of apps
+  already open in split panes is still pending.
+- Kuu nested-split divider layering fix image (2026-12-17): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-halfpanel6.img`
+  sha256 `a4020f2be713b9585e1e740ea5d5693ce27e9e2b8f20328ca0451a8ba723978a`
+  (`IMAGE_OK`; built 23:06 PST; includes `0029` + `0030` + `0031`). Patch
+  `0031` (`patches/duo/platform_frameworks_base/0031-Duo-keep-nested-split-dividers-below-system-UI.patch`,
+  kuu commit `af95aab`, AOSP `frameworks/base` commit `15bdb24c9`) creates the
+  nested divider window as `TYPE_APPLICATION_OVERLAY` (layer 11) instead of
+  `TYPE_NAVIGATION_BAR_PANEL` (layer 25), keeping the divider above app panes
+  but below the status bar, notification shade/QS, IME, and other system
+  overlays; adds an optional `windowType` override to
+  `AdditionalSystemViewContainer`; and tracks overview visibility through
+  `ShellController`'s `OverviewVisibilityChangeListener` in
+  `SplitScreenController` to hide the nested dividers/backdrop while Launcher
+  overview is visible. Dirty-flashed via fastbootd to `system_a` (`/data`
+  preserved) and booted cleanly. Hardware-verified: `dumpsys window` shows the
+  divider at `mBaseLayer=111000` below `StatusBar` (151000) and
+  `NotificationShade` (171000); QS expanded screenshot has no divider strip;
+  pressing recents removes the `Duo nested divider` window and recents has no
+  leftover black strip/white handles; divider drag still works
+  (`[0,866][1358,934]` -> `[0,1213][1358,1281]` and back); pressing back hides
+  overview and restores the divider window. Manual UI retest of the `0030`
+  whole-panel/split-app drop paths is still pending.
+- Kuu per-panel launch system image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261217-kuu-panels.img`
+  sha256 `43e57c2b6c8567360c0460642f375c13a6672d2d304d184d6e69524ecf2c1e41`
+  (`IMAGE_OK`; includes `0029`–`0032` and Launcher3 `0013`). Patches:
+  `platform_frameworks_base/0032-Duo-enable-and-harden-per-panel-DisplayArea-launch-r.patch`
+  (AOSP `frameworks/base` `8d74d5145`, kuu commit `fe155f3`) and
+  `platform_packages_apps_Launcher3/0013-Duo-use-per-panel-DisplayArea-launches-instead-of-fo.patch`
+  (AOSP Launcher3 `39f80bc`). `DuoDisplayAreaPolicyProvider.panelsEnabled()`
+  now defaults on for Duo with `persist.debug.phh.duo.disable_panels` kill-switch
+  (and `persist.sys.phh.duo.panels` opt-out); `panelForLaunch` rejects
+  non-standard/no-display/pinned/non-default-display launches, removes the
+  CATEGORY_LAUNCHER requirement so deep shortcuts with source bounds route,
+  allows undefined activity type for new records, and accepts tokenless
+  taskbar launches from the home package when no split/spanned task is visible.
+  `LaunchParamsUtil` runs panel routing before the launchDisplayId fallback so
+  Launcher's `launchDisplayId=0` cannot bypass panels. Launcher3
+  `ActivityOptionsWrapper` skips the legacy freeform/display-wide bounds
+  override on unfolded Duo while still calling `goToState(NORMAL)` to close
+  AllApps/overview; Taskbar sets
+  source bounds from the tapped icon and leaves fullscreen launches as
+  `WINDOWING_MODE_UNDEFINED` for panel routing. Dirty-flashed via fastbootd to
+  `system_a` (`/data` preserved) and booted cleanly. Hardware-verified: policy
+  active (`Panel0Tasks` `[0,0][1350,1800]`, `Panel1Tasks`
+  `[1434,0][2784,1800]`); tapping Wikipedia on left opened it in `Panel0Tasks`
+  while Launcher stayed interactive on the right; tapping right Taskbar YouTube
+  opened it in `Panel1Tasks` while Wikipedia stayed left; Home minimized only
+  the focused panel; portrait rotation snapped Panel1 top `[0,0][1800,1350]`
+  and Panel0 bottom `[0,1434][1800,2784]` with the open app resized; Recents
+  overview displayed above both panels; kill-switch restored legacy spanned
+  fullscreen. Still pending manual verification: folder/AllApps/deep shortcut
+  entry points, non-resizable/PIP/lockscreen, physical folded single-screen,
+  and nested multi-split regression.
+- Kuu panels recents-focus fix image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-panels2.img`
+  sha256 `88e0797ffef58279ba363a817df22ae7ee207e5a10cd813e3e66c11f93cc11e0`
+  (`IMAGE_OK`; built 00:25 PST; includes `0029`–`0033` + Launcher3 `0013`).
+  Patch `0033`
+  (`patches/duo/platform_frameworks_base/0033-Duo-keep-recents-focus-on-launcher-during-panel-gest.patch`,
+  kuu commit `00eb830`, AOSP `frameworks/base` `a2b47603f`) fixes the
+  dismiss-to-desktop/recents gesture glitch: `ActivityTaskManagerService.
+  focusTopTask()` now asks `DuoDisplayAreaPolicyProvider.getFocusTopTask()` to
+  prefer the top visible/focusable leaf task in `DefaultTaskDisplayArea`
+  (Launcher/Recents) instead of the global top-to-bottom search picking a
+  visible panel app and yanking focus back mid-gesture; falls back to the
+  original display-wide search if none exists. Hardware-verified: swipe-up from
+  focused right YouTube minimized only Panel1 while Wikipedia stayed left;
+  swipe-up from focused left Wikipedia minimized Panel0 and focused Launcher
+  home; Recents overview still opens above both panels; no bounce/stuck glitch.
+  Dirty-flashed via fastbootd to `system_a` (`/data` preserved) and booted
+  cleanly.
+- Kuu hinge300 posture system image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hinge300.img`
+  sha256 `518836e59338513c533522bcdd0b1160c351d6e965c17d402bc54484034f0e2a`
+  (`IMAGE_OK`; built 00:41 PST; includes `0029`–`0033`, Launcher3 `0013`, and
+  PostureProcessor `0002`). Patch
+  `packages_thain_services_PostureProcessor/0002-Duo-power-second-panel-on-at-300-degrees-while-unfol.patch`
+  (kuu commit `8bf242d`, AOSP PostureProcessor `6a90823`) adds an angle-based
+  dual-screen override on Duo 1 in Automatic mode: promote Brochure/Flip
+  single-screen postures when hinge opens to <=300° (`persist.sys.phh.duo.dual_on_angle`,
+  default 300), ignore single-screen posture updates while promoted below
+  330° (`persist.sys.phh.duo.dual_off_angle`, default 330), demote at >=330°,
+  and clear promotion on firmware Book/Flat, hall close, or leaving Automatic.
+  Tent/Ramp stay single-screen, peek (<50°) untouched, and both hinge sensor
+  registrations use `SENSOR_DELAY_UI`. Dirty-flashed via fastbootd to
+  `system_a` (`/data` preserved) and booted cleanly; user confirmed the hinge
+  behavior looks great on the flashed 300° build.
+- Kuu no-app-handle + deep-link auto-split system image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-noapphandle.img`
+  sha256 `57e2f2b61c2d3fd04e9ef6d279e090f67aebe2f55a621ffca80019841ed5ed30`
+  (`IMAGE_OK`; built 18:11 PST; includes `0029`–`0037`, Launcher3
+  `0013`–`0015`, PostureProcessor `0002`–`0004`, treble_app `0005`, device
+  `0043`, vendor_gapps `0006`). `platform_frameworks_base/0036` (AOSP
+  `frameworks/base` `4aeb64c05`) adds Shell external-launch/deep-link
+  auto-split in `StageCoordinator.handleRequest()`: when split is inactive and
+  a standard fullscreen app launches over a focused fullscreen standard app
+  spanning both unfolded Duo panels, it selects the previous top task by
+  focus/lastActiveTime across all tasks (excluding the trigger, so Home/Recents
+  launches do not split with stale background tasks), requires different
+  packages/tasks, moves the trigger task to the side stage at
+  `SPLIT_POSITION_BOTTOM_OR_RIGHT`/`SNAP_TO_2_50_50` and the previous top task
+  to main via `prepareEnterSplitScreen`, and sets
+  `TRANSIT_SPLIT_SCREEN_PAIR_OPEN` on the enter transition. This covers deep
+  links even when the browser task already exists (Android keeps its original
+  `MAIN` baseIntent when a VIEW intent reuses the task); launching from Home
+  stays fullscreen. `platform_frameworks_base/0037` (AOSP `frameworks/base`
+  `530a03156`) hides the stock top-centre app handle on all Duo tasks
+  (fullscreen and split) by making
+  `SplitScreenUtils.shouldHideAppHandleInSplitPortrait()` return true on
+  Surface Duo, and suppresses the drag force-show bypass plus stale
+  handle/manage-windows menus in `DefaultWindowDecoration`,
+  `DesktopModeWindowDecoration`, and `AppHandleController`; nested divider
+  handles remain unchanged. Dirty-flashed via fastbootd to `system_a`
+  (`/data` preserved), booted cleanly on slot `_a` (`5.4.302-kuu-5.4+`, no
+  crash logs). Hardware-verified in folded single-panel mode: fullscreen apps
+  have no top-center app handle. Pending unfolded dual-panel check: split
+  panels have no app handles and reused-Firefox deep-link launch from Kestrel
+  enters hinge-pinned split (previous pre-fix build verified fresh-Firefox
+  Kestrel link tap -> main left `[0,0][1358,1800]`, side right
+  `[1426,0][2784,1800]`, divider `[1358,0-1426,1800]`; old reused-task build
+  missed split, fixed in `4aeb64c05`).
+- Kuu auto-split on second app system image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-autosplit.img`
+  sha256 `44abbb2389b9ae835d21bf9b0f9b9d4296c8e6d8b0424af83cd8a0a78d6a4bee`
+  (`IMAGE_OK`; built 16:26 PST; includes `0029`–`0035`, Launcher3
+  `0013`–`0015`, PostureProcessor `0002`–`0004`, treble_app `0005`, device
+  `0043`, vendor_gapps `0006`). Launcher3 `0015` (AOSP `07a8bdd`) adds auto
+  Duo split in `TaskbarActivityContext`: when the top task is a fullscreen
+  standard app spanning both panels (geometry-gated, default display, not
+  home/recents, not overview or split-select, non-promise, current user), a
+  Taskbar tap on another app launches into split instead of replacing it.
+  Paths cover new app intents (`SystemUiProxy.startIntentAndTask`), deep
+  shortcuts (`startShortcutAndTask`, `LauncherApps.getShortcutIntent`
+  fallback), and running single tasks (`startTasks`), always with the current
+  task in main, the summoned app in the side stage at
+  `SPLIT_POSITION_BOTTOM_OR_RIGHT` and `SNAP_TO_2_50_50`; existing
+  `SplitLayout.isDuoHingePinned` pins/locks the divider at the hinge. Same
+  package, other profiles, promise icons, home/recents, overview, and
+  non-spanned/fullscreen top tasks keep existing launch behavior.
+  Hardware-verified: Wikipedia fullscreen spanned `[0,0][2784,1800]`;
+  tapping KittyTune in the in-app Taskbar split the display with Wikipedia
+  main left `[0,0][1358,1800]`, KittyTune side right `[1426,0][2784,1800]`,
+  divider `Rect(1358,0-1426,1800)` at the hinge with no visible handle
+  (`StageCoordinatorSplitDivider focused=false`); repeated test with Firefox
+  spanned and KittyTune summoned also entered split via
+  `startIntentAndTask`. Pending: deep-shortcut hardware test and running-task
+  `startTasks` hardware path (logic covered).
+- Kuu default spanning-launch system image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-spanlaunch.img`
+  sha256 `ea68ab46ede239e05b9ddcde980245e6628569c66dcf241a29c364887cfd57af`
+  (`IMAGE_OK`; built 15:59 PST; includes `0029`–`0035`, Launcher3
+  `0013`–`0014`, PostureProcessor `0002`–`0004`, treble_app `0005`, device
+  `0043`, vendor_gapps `0006`). `platform_frameworks_base/0035` (AOSP
+  `351e380bf`) reverts the per-panel launch default: `panelsEnabled()` is
+  opt-in only (`persist.sys.phh.duo.panels`/`persist.debug.phh.duo.panels`,
+  default false), `panelForLaunch` and its helpers are removed from
+  `DuoDisplayAreaPolicyProvider`, and `LaunchParamsUtil` no longer calls it, so
+  normal launches resolve to `DefaultTaskDisplayArea` spanning the display.
+  Launcher3 `0014` (`f2d8827`) changes `ActivityOptionsWrapper` and
+  `TaskbarActivityContext` to use geometry-based unfolded-Duo detection and
+  leave single-app launches at default fullscreen (no legacy freeform
+  one-panel bounds), removing the panel-routing property checks. The hinge
+  span drop feature from `0034` remains active for split/nested states.
+  Hardware-verified: boot shows only `DefaultTaskDisplayArea`
+  (`Panel0Tasks`/`Panel1Tasks` absent); tapping home workspace Wikipedia and
+  hotseat Kestrel opens fullscreen `[0,0][2784,1800]`; taskbar drag to left
+  creates split, and hinge drag then exits split and opens Beeper fullscreen
+  `[0,0][2784,1800]`. Device restored to Home, no crash logs.
+- Kuu drag-to-hinge span system image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hingespan.img`
+  sha256 `29fc1a6be05800f6c995d8e1a9a261a2ae52d4e971f4b664c4a7a218e1ed5853`
+  (`IMAGE_OK`; built 14:37 PST; includes `0029`–`0034`, Launcher3 `0013`,
+  PostureProcessor `0002`–`0004`, treble_app `0005`, device_phh_treble `0043`,
+  vendor_gapps `0006`). `platform_frameworks_base/0034` (AOSP `e46f4d044`)
+  adds a highest-priority 20% center/hinge band `TYPE_DUO_SPAN` target in
+  `SplitDragPolicy` on unfolded two-panel Duo displays, with both-panel
+  highlight and accessibility announcement in `DragLayout`. Dropping a task,
+  shortcut or pending intent (or a fullscreen drop on unfolded Duo) exits and
+  clears any Shell split/nested sub-panels, then launches fullscreen into
+  `DefaultTaskDisplayArea` with `launchTaskDisplayArea` token, fullscreen
+  windowing and `reparentLeafTaskToTda`; `SplitScreenController` exposes
+  `isDuoSpannedDisplay` and `startDuoSpannedTask/Intent/Shortcut`. Nested
+  panel center replacement and half-panel targets remain outside the hinge
+  band. Hardware-verified: dragging from the taskbar to the hinge from
+  fullscreen launched the app spanning `[0,0][2784,1800]`; from a 2-pane
+  Shell split with an existing task exited split (`SplitRoot` invisible) and
+  brought that task full-display; from a 3-pane nested split (`duo_side_extra`
+  active) reparented/evicted the extra pane, removed the `Duo nested divider`
+  overlay, and launched the new app full-display. Unit tests cover hinge hit
+  geometry, task/shortcut/intent dispatch, nested-panel coexistence, and
+  unfolded-Duo fullscreen drops. Not yet hardware-tested: shortcut drag path
+  (unit-tested) and 4-pane nested replacement (shares the 3-pane removal path).
+- Kuu no-Peek + Hall-spam fix system image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img`
+  sha256 `12d21d40226b897184ea12566316c1714625b30e6cd4e48d758f48a90641e333`
+  (`IMAGE_OK`; built 08:03 PST; includes `0029`–`0033`, Launcher3 `0013`,
+  PostureProcessor `0002`–`0004`, treble_app `0005`, device_phh_treble `0043`,
+  vendor_gapps `0006`). Peek removal:
+  `packages_thain_services_PostureProcessor/0003` deletes PeekController,
+  RotatedLayout, PeekNotificationListenerService, ListenerNotificationSource,
+  BatteryBoxView, peek layouts/drawables/attrs, manifest listener entry,
+  constraintlayout/coroutines static libs, and all service peek hooks while
+  preserving Closed/Peek enum mappings, composition=2, screen on/off receiver,
+  posture lock, hall wake/sleep, and hinge forwarding;
+  `treble_app/0005` removes the Peek settings UI/property hook (rebuilt signed
+  TrebleApp.apk copied to vendor/hardware_overlay); `device_phh_treble/0043`
+  and `vendor_gapps/0006` drop `com.thain.duo` from default notification
+  listener access. Hall dedup:
+  `packages_thain_services_PostureProcessor/0004` uses nullable previous Hall
+  state (first-event-safe for boot-open/boot-closed), ignores duplicate
+  identical Hall events, de-duplicates `MSG_TURN_OFF_SENSORS`, lowers Hall
+  registration to `SENSOR_DELAY_NORMAL`, deterministically picks the non-wakeup
+  `microsoft.sensor.hall_effect` sensor, and cleans up hinge registration/handler
+  in `onDestroy()`. Hardware-verified: closed 36s produced exactly one
+  `hall value: 1 -> 0` and one `0 -> 1` on reopen with zero repeated close
+  spam; cracked <50° produced no Peek overlay; no Peek service in package;
+  TrebleApp/overlay configurations exclude Peek/com.thain.duo. Dirty-flashed
+  the final image via fastbootd to `system_a` (`/data` preserved) and booted
+  cleanly. Note: existing `/data/system/notification_policy.xml` still contains
+  the old approved listener component and NotificationManagerService reflects
+  it back into secure `enabled_notification_listeners`; the removed service
+  only causes a one-time "service not found" warning per boot/rebind, and a
+  fresh `/data` will not have it.
+- Kuu VP9 drain-fix system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu-batteryfix.img`
+  sha256 `3f5306c3c46901f69a08d64e1a083dc4683e9aa3c0f99cd3595b0c94c4657158`
+  (`IMAGE_OK`; built on `dev-17` `2da3b75`, so it includes the multi-split
+  patches `0023`-`0026` + Launcher3 `0011`; embeds the VP9 crop-fix boot image
+  `8029bf6f...` from kernel `4a60ad557`). Flashed via fastbootd to `system_a`
+  with `/data` preserved; `rw-system.sh` auto-installed `8029bf6f...` to
+  `boot_a` (one reboot) and a subsequent normal reboot comes up on
+  `5.4.302-kuu-5.4+ #140`. Post-flash YouTube 1080p verification: IL logs
+  `Read FBD crop from output extra data` (216), 0 reserved-field crops, 0
+  `Wrong cropped rect` / ACodec errors, 1 initial `PORT_RECONFIG` crop event,
+  `persist.sys.phh.duo.multisplit` still 1.
+- Kuu dogfood system image (2026-12-16): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261216-kuu.img`
+  sha256 `ad9360ab365142be2655a2fbf6a75164a533e7792780fc08ec44ca2e4b4eea08` (built 2026-12-16 05:00 PST; `verify-image.sh`
+  `IMAGE_OK`; embeds boot image `c618051f...`, rotation-pause overlay,
+  Settings updater target, and kernel `a05ac72f1`; flash pending USB).
 - Ramdisk for repack: `/tmp/live_54_rd.cpio.gz`
 - Device DTB built from source: `kernel_sm8150_54/out/arch/arm64/boot/dts/qcom/sm8150-v2.dtb`
 - Stock dtbo dump (decompiled): `/tmp/dtbo4_dv_b.dts` (binary `/tmp/dtbo4.dtb`)
@@ -88,10 +563,11 @@ packaging, root causes, and remaining work. **Read this first.**
   flashed with 5.4; it was used for non-destructive test boots and captures to
   `/tmp/duo_captures/<boot_id>_{early,wait,final,touch}/`, log
   `/tmp/duo_listener.log`)
-- Staged Wi-Fi module dir: `<workspace>/kernel_backups/modules_5.4.302-duo-de-5.4+/`
-  (`qca_cld3_wlan.ko` / `wlan.ko`, rebuilt at `acd671814`, sha256 `8e9de1bf...`;
-  unchanged hash/symbols after `2ca981b22` pinctrl-only change and verified
-  loaded on final boot)
+- Staged Wi-Fi module dir: `<workspace>/kernel_backups/modules_5.4.302-kuu-5.4+/`
+  and tracked `kuu/prebuilts/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko`
+  (rebuilt at `6ec367ee5` with vermagic `5.4.302-kuu-5.4+`, sha256
+  `2c2c4624b81ac80b4b07974093d49def564ef0e536e1b5a5d8e3bf1e4531e225`;
+  previous module hash was `8e9de1bf...`)
 
 ### Build kernel Image
 ```bash
@@ -123,7 +599,7 @@ direct `fastboot flash boot_a` (`Error flashing partition : Device Error`),
 but **fastbootd** allows it. Flash both persistent partitions from Android:
 `adb -s <serial> reboot fastboot`, wait for `is-userspace: yes`,
 `fastboot -s <serial> flash boot_a kernel_backups/boot_54_live_android.img`
-and `fastboot -s <serial> flash system duo-de/builds/<img>`, then
+and `fastboot -s <serial> flash system kuu/builds/<img>`, then
 `fastboot -s <serial> reboot`. Verified: device now boots straight to 5.4
 on cold/normal reboot (no `fastboot boot` / listener needed). Non-destructive
 test boot still works with `adb reboot bootloader` + `fastboot boot`; note
@@ -152,14 +628,14 @@ nice -n 10 make -j4 O=out ARCH=arm64 CC=clang LLVM_IAS=1 \
 ```
 Takes ~4–6 minutes. Output:
 `out/drivers/staging/qcacld-3.0/wlan.ko` (12 MB). Vermagic for current config:
-`5.4.302-duo-de-5.4+ SMP preempt mod_unload modversions aarch64`.
+`5.4.302-kuu-5.4+ SMP preempt mod_unload modversions aarch64`.
 The `+` comes from `scripts/setlocalversion --short` because HEAD is not at an
 exact annotated tag (it is not caused by a dirty tree), so a clean tree keeps
 the same uname/module vermagic. Rebuilt at final HEAD `acd671814`; output sha256
 `8e9de1bf3b2fc2fda5f117198ab59e0ed6f22bcd3b38955e2f78bbe00500800b` is identical
 to the staged copies:
-- `<workspace>/kernel_backups/modules_5.4.302-duo-de-5.4+/qca_cld3_wlan.ko` (and `wlan.ko`)
-- `<workspace>/aosp/vendor/surface/prebuilts/modules/5.4.302-duo-de-5.4+/qca_cld3_wlan.ko`
+- `<workspace>/kernel_backups/modules_5.4.302-kuu-5.4+/qca_cld3_wlan.ko` (and `wlan.ko`)
+- `<workspace>/aosp/vendor/surface/prebuilts/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko`
 
 ---
 
@@ -176,11 +652,11 @@ flashing `system.img` alone cannot directly replace `boot_a`. The ROM therefore
 embeds the matched boot image in `/system` and writes it to `boot_a` on first
 boot.
 
-**Packaging/build flow (duo-de `405103d`):**
-- Tracked boot image: `duo-de/prebuilts/boot/5.4/boot.img` (sha256
-  `5ee04c04a28011f180c172b18c141a21754a1ec282f2b4e17b9baf825b06f56b`), same
+**Packaging/build flow (Kuu `405103d`):**
+- Tracked boot image: `kuu/prebuilts/boot/5.4/boot.img` (sha256
+  `8029bf6fd53e5b7376e581ca501561342122e6e8ba634c68e9f4b1f68cf1674c`), same
   bytes as `kernel_backups/boot_54_live_android.img`.
-- `duo-de/prebuilts/boot/5.4/README.md` + `skills/duo-de-system-image-build/scripts/stage-boot-image.sh`
+- `kuu/prebuilts/boot/5.4/README.md` + `skills/duo-de-system-image-build/scripts/stage-boot-image.sh`
   stage it to `aosp/vendor/surface/prebuilts/boot/5.4/boot.img` and generate
   `boot.img.sha256` (also called by `build.sh` `stageBootImage()`).
 - `patches/duo/vendor_surface/0003-Duo-package-5.4-boot-image-in-system-image.patch`
@@ -189,9 +665,9 @@ boot.
 - `patches/duo/device_phh_treble/0038-Duo-install-5.4-boot-image-from-system-image-on-first.patch`
   extends `rw-system.sh` (runs `on post-fs` as root in `phhsu_daemon`).
 - `verify-image.sh` fails unless `/system/etc/duo/boot.img` matches
-  `EXPECTED_BOOT=5ee04c04…` and `boot.sha256` matches.
+  `EXPECTED_BOOT=8029bf6f…` and `boot.sha256` matches.
 - When updating the kernel: rebuild boot image, update
-  `duo-de/prebuilts/boot/5.4/boot.img`, update `EXPECTED_SHA` in
+  `kuu/prebuilts/boot/5.4/boot.img`, update `EXPECTED_SHA` in
   `stage-boot-image.sh`, `EXPECTED_BOOT` in `verify-image.sh`, and the release
   notes/boot hash in docs, then rebuild/re-verify the system image.
 
@@ -225,6 +701,14 @@ boot.
 ---
 
 ## 2. Current Verified State (final live boot: clean `2f72bb9ce` + system `c6066d10`, 5.4 auto-install + folded-left camera fix verified)
+
+- **Kuu rebrand build ready (merged into `dev-17`, 2026-12-16 00:46 PST):**
+  `aosp-arm64-ab-gapps-17.0-20261215-kuu.img`
+  (sha256 `8b393f0c67b89eb382963387071b5bf958690dc897ca270fc1886c1b1ae69217`)
+  built and verified `IMAGE_OK`; kernel/boot `5.4.302-kuu-5.4+`
+  (`4dca3e38...`), module path `5.4.302-kuu-5.4+` (`2c2c4624...`), V07 Pocket
+  Kuu boot animation (`936f1d33...`), rebranded TrebleApp/Settings strings and
+  icon. Not flashed yet; waiting for user test before merge/release.
 
 - **Volume Up button fixed (verified live)**: `spmi-gpio` `volume_up` IRQ
   (`spmi-gpio` hwirq 5, apid 262/ppid 0xc5) now fires reliably. Root cause:
@@ -262,7 +746,7 @@ boot.
   battery health `Good`, status `Charging`, thermal/backlight state healthy.
 - **Custom 320dpi default removed (rebuilt and verified)**: removed patches
   `device_phh_treble/0011` and `0034`, reverted the `aosp.mk` product density
-  lines (AOSP commit `8051056`, duo-de `96a59c5`), rebuilt system image
+  lines (AOSP commit `8051056`, Kuu `96a59c5`), rebuilt system image
   `ef7a1ba1...` and flashed it. Live ROM default: `ro.sf.lcd_density=400`, `display_density_forced`
   empty at flash time, full 2784x1800 (no size override at final check);
   **user confirmed the new DPI looks great** and later set a runtime
@@ -272,7 +756,7 @@ boot.
   because it required `/sys/class/devfreq/soc:qcom,gpubw/min_freq` (does not
   exist on 5.4 KGSL ICC; optional now), and it used `getevent -q`, which on
   this build suppresses all event lines (removed). Fixed in AOSP commit
-  `e94d78d` / duo-de patch `0037` (`f33dc7c`), rebuilt+flashed. Live:
+  `e94d78d` / Kuu patch `0037` (`f33dc7c`), rebuilt+flashed. Live:
   `init.svc.duo_touch_boost=running`; touching/swiping raises GPU min/cur from
   257 MHz to 585 MHz (`devfreq/min_freq` 585000000, `cur_freq` 585000000),
   releases after 2 s hold back to 257 MHz (`trans_stat` 10 transitions,
@@ -321,7 +805,7 @@ boot.
   `stock_boot_a.img` (no data wipe) and verified automatic 4.14 -> 5.4 boot;
   final device state is `boot_a` 5.4 + `system_a` `6641e7e1...`.
   Normal boot goes straight to 5.4 with no host listener/fastboot boot;
-  post-flash live verification: `#132` `5.4.302-duo-de-5.4+`,
+  post-flash live verification: `#132` `5.4.302-kuu-5.4+`,
   `sys.boot_completed=1`, `Permissive`, density 400, GMS privileged product
   app, Wi-Fi connected (`<wifi-ssid>`, `wlan` loaded), storage mounted, battery
   charging normally (`-216mA` steady), MSE init + `/sys/kernel/battery` and
@@ -344,8 +828,8 @@ boot.
   4 portrait), 3 Settings scrolls and 2 720p runs with 0 failures and 0
   `HFI_EVENT_SYS_ERROR`; camera HEVC video and H.264 playback sanity passed.
   See `PORT_HISTORY.md` §13.
-- **5.4 kernel auto-install from system image (verified on hardware):** the ROM now embeds the 5.4 boot image at `/system/etc/duo/boot.img` (+ `.sha256`) via `vendor_surface` patch 0003 and `rw-system.sh` (device_phh patch 0038). On first boot after flashing the system image, `rw-system.sh` checks `/metadata/duo_boot_sha256` vs the embedded boot image; if `boot<slot>` differs, it writes the boot image (SHA-verified), records the marker, and triggers one reboot (`setprop sys.powerctl reboot`). Flashing only the system image therefore installs the 5.4 kernel by default; once the marker matches, a manually flashed stock 4.14/custom boot is preserved. Prebuilt at `duo-de/prebuilts/boot/5.4/boot.img` (sha256 `5ee04c04...`) staged by `stage-boot-image.sh` and `build.sh`.
-  **Hardware test passed (2026-12-15 ~20:34 PST, data preserved):** dirty-flashed new `system.img` + temporary `stock_boot_a.img` via fastbootd (no wipe) and rebooted; stock 4.14 ran `rw-system.sh`, wrote the embedded 5.4 boot to `boot_a`, created root-owned 65-byte `/metadata/duo_boot_sha256`, rebooted automatically, and ADB came up on `5.4.302-duo-de-5.4+ #132` in ~74s (`sys.boot_completed=1`, build date `Wed Dec 16 03:49:48 UTC 2026`, new boot_id). `/data` intact before/after: identical `/sdcard` layout, `34` third-party packages + same package-list sha256, same `android_id`, `142M`/5 files in `DCIM/Camera`, same GMS codePath. Current device state: `boot_a` 5.4 final + `system_a` `c6066d10...` (folded-left camera PaneManager fix).
+- **5.4 kernel auto-install from system image (verified on hardware):** the ROM now embeds the 5.4 boot image at `/system/etc/duo/boot.img` (+ `.sha256`) via `vendor_surface` patch 0003 and `rw-system.sh` (device_phh patch 0038). On first boot after flashing the system image, `rw-system.sh` checks `/metadata/duo_boot_sha256` vs the embedded boot image; if `boot<slot>` differs, it writes the boot image (SHA-verified), records the marker, and triggers one reboot (`setprop sys.powerctl reboot`). Flashing only the system image therefore installs the 5.4 kernel by default; once the marker matches, a manually flashed stock 4.14/custom boot is preserved. Prebuilt at `kuu/prebuilts/boot/5.4/boot.img` (sha256 `c618051f...`) staged by `stage-boot-image.sh` and `build.sh`.
+  **Hardware test passed (2026-12-15 ~20:34 PST, data preserved):** dirty-flashed new `system.img` + temporary `stock_boot_a.img` via fastbootd (no wipe) and rebooted; stock 4.14 ran `rw-system.sh`, wrote the embedded 5.4 boot to `boot_a`, created root-owned 65-byte `/metadata/duo_boot_sha256`, rebooted automatically, and ADB came up on `5.4.302-kuu-5.4+ #132` in ~74s (`sys.boot_completed=1`, build date `Wed Dec 16 03:49:48 UTC 2026`, new boot_id). `/data` intact before/after: identical `/sdcard` layout, `34` third-party packages + same package-list sha256, same `android_id`, `142M`/5 files in `DCIM/Camera`, same GMS codePath. Current device state: `boot_a` 5.4 final + `system_a` `c6066d10...` (folded-left camera PaneManager fix).
 - **Folded-left Surface Camera viewfinder fixed (verified live):** the clean-room
   `PaneManager` previously tested `max(widthPixels, heightPixels) <= panel`;
   folded displays are forced to `1350x1800`, so max `1800 > 1350` made it
@@ -365,13 +849,13 @@ boot.
   the image. User then physically verified all camera postures (folded-left,
   folded-right, unfolded) show correct orientation in both the viewfinder and
   the saved preview/image output.
-- **Final live boot verified**: `uname -r=5.4.302-duo-de-5.4+`,
+- **Final live boot verified**: `uname -r=5.4.302-kuu-5.4+`,
   `sys.boot_completed=1`, `getenforce=Permissive`, `ro.sf.lcd_density=400`,
   `wm density` physical 400/no override, `wm size` 2784x1800 physical with
   persisted override 1350x1800, `emulated;0 mounted`, WiFi connected to
   `<wifi-ssid>`, SLPI `ONLINE`/`RELATED`, battery `dumpsys` values valid,
   `duo_touch_boost` running, volume-up IRQ working.
-- `uname -r` = **`5.4.302-duo-de-5.4+`** (the `+` is from the untagged git
+- `uname -r` = **`5.4.302-kuu-5.4+`** (the `+` is from the untagged git
   HEAD short-version logic, not a dirty tree). Kernel source tree is clean.
 - **SELinux permissive via ROM init patch**: `getenforce` = `Permissive`,
   `/sys/fs/selinux/enforce` = `0`, with boot cmdline
@@ -385,7 +869,7 @@ boot.
   populated. Legacy media directory permission fix verified by camera
   photo/video save.
 - Wi-Fi: module present at
-  `/system/etc/modules/5.4.302-duo-de-5.4+/qca_cld3_wlan.ko` (binary matches
+  `/system/etc/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko` (binary matches
   final-HEAD rebuild), `lsmod` shows `wlan 8220672`, `wlan0` has IP
   `<device-ip>`, `cmd wifi status` connected to `<wifi-ssid>` (5 GHz 11ac,
   RSSI ~-42), ping to `1.1.1.1` succeeds (~4 ms).
@@ -599,7 +1083,7 @@ Newest first:
   - Disabled `CONFIG_LOCALVERSION_AUTO` (in `.config` and
     `arch/arm64/configs/vendor/surfaceduo.config`) via
     `# CONFIG_LOCALVERSION_AUTO is not set` so uname is
-    `5.4.302-duo-de-5.4` (`+` while dirty) instead of embedding git hash.
+    `5.4.302-kuu-5.4` (`+` while dirty) instead of embedding git hash.
   - Needed so the ROM can install `qca_cld3_wlan.ko` at a stable
     `/system/lib/modules/<uname>/` path.
 
@@ -719,7 +1203,7 @@ Newest first:
   even when `ALLOW_PERMISSIVE_SELINUX=0`; default behavior without the flag is
   still enforcing. The boot image already passes `androidboot.selinux=permissive`.
 - `git status` on `kernel_sm8150_54` is clean. Note: kernel release still ends
-  in `+` (`5.4.302-duo-de-5.4+`) because `scripts/setlocalversion --short`
+  in `+` (`5.4.302-kuu-5.4+`) because `scripts/setlocalversion --short`
   appends `+` whenever HEAD is not at an exact (annotated) tag — not because
   the tree was dirty. `CONFIG_LOCALVERSION_AUTO` remains off for stable uname.
 - Earlier hack `fs/sysfs/file.c` was removed after the real DP AUX fix
@@ -728,10 +1212,107 @@ Newest first:
 
 ---
 
-## 5. ROM (`duo-de`) Commits (branch `dev-17`, merged from `dev-17-kernel` and pushed to `origin`; `dev-17-kernel` deleted)
+## 5. ROM (`kuu` / formerly `duo-de`) Commits (branch `dev-17`, merged from `dev-17-kernel` and pushed to `origin`; `dev-17-kernel` deleted)
 
-All current commits are pushed to `origin` (`draumaz/duo-de`); never push to `upstream`.
+All current commits are pushed to `origin` (`draumaz/kuu`); never push to `upstream`.
 Newest first:
+- **`c1afb69` Duo: remove redundant app handles**
+  - Adds `platform_frameworks_base/0037-Duo-remove-redundant-app-handles.patch`
+    (AOSP `frameworks/base` `530a03156`): hides the Duo top-centre app handle
+    on fullscreen and split tasks, keeps it hidden while dragging, and closes
+    stale handle menus; see `noapphandle.img` under "Key paths".
+- **`27cd60f` Duo: auto-split deep links over a spanned app**
+  - Adds `platform_frameworks_base/0036-Duo-auto-split-deep-links-over-a-spanned-app.patch`
+    (AOSP `frameworks/base` `4aeb64c05`): generic Shell `handleRequest`
+    external-launch auto-split for a second app/deep link over a spanned app,
+    including reused browser tasks, selecting the real previous top task so
+    Home/Recents launches stay fullscreen; see `noapphandle.img` under "Key
+    paths".
+- **`6a9fc60` Duo: auto-split when summoning a second app over a spanned app**
+  - Adds `platform_packages_apps_Launcher3/0015-Duo-auto-split-when-summoning-a-second-app-over-a-sp.patch`
+    (AOSP Launcher3 `07a8bdd`): Taskbar taps on a second app while the top
+    task is a fullscreen standard app spanning the Duo enter hinge-pinned
+    split with the current app main and new app side; see `autosplit.img`
+    under "Key paths".
+- **`86a234e` Duo: restore default spanning app launches**
+  - Adds `platform_frameworks_base/0035-Duo-restore-default-spanning-app-launches.patch`
+    (AOSP `frameworks/base` `351e380bf`) and
+    `platform_packages_apps_Launcher3/0014-Duo-launch-single-apps-fullscreen-spanning-both-pane.patch`
+    (AOSP Launcher3 `f2d8827`): removes per-panel launch routing/default panel
+    policy and restores default fullscreen spanning app launches; see
+    `spanlaunch.img` under "Key paths".
+- **`6fc937a` Duo: span app across both panels on hinge drop**
+  - Adds `platform_frameworks_base/0034-Duo-span-app-across-both-panels-on-hinge-drop.patch`
+    (AOSP `frameworks/base` `e46f4d044`): center/hinge `TYPE_DUO_SPAN` drag
+    target that clears split/nested sub-panels and launches the dropped
+    task/intent/shortcut fullscreen spanning both panels in
+    `DefaultTaskDisplayArea`; see `hingespan.img` under "Key paths".
+- **`e7c544a` Duo: remove Peek mode and deduplicate closed-lid hall events**
+  - Adds PostureProcessor `0003` (remove Peek implementation; AOSP `e29decd`)
+    and `0004` (deduplicate Hall events while closed; AOSP `c0f0261`),
+    treble_app `0005` (remove Peek settings; `7354ad7`), device_phh_treble
+    `0043` (`6780d82`), vendor_gapps `0006` (`f58fdc5`); see
+    `nopeek-hallfix.img` under "Key paths".
+- **`8bf242d` Duo: power second panel on at 300 degrees while unfolding**
+  - Adds `packages_thain_services_PostureProcessor/0002-...patch` (AOSP
+    PostureProcessor `6a90823`): angle-based promote <=300° / demote >=330°
+    override for Brochure/Flip on Duo 1 Automatic mode; see `hinge300.img`
+    under "Key paths".
+- **`00eb830` Duo: keep recents focus on launcher during panel gestures**
+  - Adds `patches/duo/platform_frameworks_base/0033-...patch` (AOSP
+    `frameworks/base` `a2b47603f`): `focusTopTask()` prefers
+    `DefaultTaskDisplayArea` Launcher/Recents task when Duo panels active, so
+    swipe-up dismiss doesn't bounce focus back to a visible panel app; see
+    `panels2.img` under "Key paths".
+- **`fe155f3` Duo: open launched apps on the tapped panel**
+  - Adds `patches/duo/platform_frameworks_base/0032-...patch` (AOSP
+    `frameworks/base` `8d74d5145`) and
+    `patches/duo/platform_packages_apps_Launcher3/0013-...patch` (AOSP
+    Launcher3 `39f80bc`): default-enable per-panel DisplayArea policy,
+    harden source-bounds routing and Taskbar/Launcher launch options; see
+    `panels.img` under "Key paths".
+- **`af95aab` Duo: keep nested split dividers below system UI**
+  - Adds `patches/duo/platform_frameworks_base/0031-...patch` (AOSP
+    `frameworks/base` `15bdb24c9`): nested divider window created as
+    `TYPE_APPLICATION_OVERLAY` (below status bar/QS) and hidden while overview
+    is shown; see `halfpanel6.img` under "Key paths".
+- **`d774871` Duo: whole-panel nested replacement and existing-task drops**
+  - Adds `patches/duo/platform_frameworks_base/0030-...patch` (AOSP
+    `frameworks/base` `61a1cf408`): 20% center-band whole-panel nested
+    replacement with full-panel highlight, delayed old-task eviction, divider
+    drag passthrough, and swaps/moves for apps already open in split stages.
+    See the `halfpanel5.img` bullet under "Key paths".
+- **`9773aff` docs: rewrite README for Kuu**
+  - Concise Kuu README for Surface Duo 1 (current features, installation,
+    documentation links, licensing); removed legacy README images except the
+    Kuu logo.
+- **`2fbfc34` Duo: keep nested split backdrop black during taskbar gestures**
+  - Adds `patches/duo/platform_frameworks_base/0029-...patch` (AOSP
+    `frameworks/base` `9620bc1fb`): TDA-level opaque black backdrop behind
+    nested multi-split panes while nested + opaque `split_divider_background`
+    on `DuoNestedDividerView`. See the 2026-12-17 bullet under "Key paths" for
+    root cause, build/flash and on-device verification.
+- **`f422b79` Duo: splash icon right panel, screen recorder fix, smoother overview (2026-12-17 dogfood)**
+  - Adds `0027` (SplashScreenView right-panel centering),
+    `0028` (SystemUI screen recorder decoder/level/cleanup fix) and
+    Launcher3 `0012` (gesture overview enter smoothing); records the flashed,
+    hardware-verified 20261217 dogfood image `c4bbffdd...` in HANDOFF.
+- **`2da3b75` Duo: free nested split placement, pane replacement, and recents fix**
+  - Adds `0025` (quarter snap ratios, 40dp nested handle), `0026` (free
+    placement, pane replacement, 100% dismiss) and Launcher3 `0011`
+    (nested-pane recents isolation/fractional bounds).
+- **`88d0e34` Duo: fix nested multi-split handling and add pane resize**
+  - Adds `0024`: nested counterpart resolution/hit-testing, Duo app-handle and
+    menu positions from task bounds, hinge-pinned panel divider, per-panel
+    nested divider handles, null-RemoteTransition fullscreen exit.
+- **`1be6c47` Duo: add nested multi-split for three and four panes**
+  - Adds `0023`: nested multi-split behind `persist.sys.phh.duo.multisplit`,
+    split-select nesting and `wm shell splitscreen moveToDuoPane`.
+- **`d88bbdd` Duo: VP9 crop fix boot image + rebuild system image (batteryfix)**
+  - Updated embedded 5.4 boot image to `8029bf6f...` (kernel `4a60ad557`),
+    CE batteryfix system image `3f5306c3...`.
+- **`f08d4e5` chore: drop legacy TrebleDroid A16 syncbot workflow and sync script**
+  - Removed the scheduled syncbot workflow/script (cleanup).
 - **`f33dc7c` Duo: add patch fixing GPU touch boost for 5.4 kernel**
   - Adds `patches/duo/device_phh_treble/0037-...patch` (matching AOSP
     `device/phh/treble` commit `e94d78d`): `duo-touch-boost.sh` now treats the
@@ -784,7 +1365,7 @@ Newest first:
   calls `openCamera` (patch 0031).
 - **`b42d5c5`** install matched 5.4 `qca_cld3_wlan.ko` (vendor patch 0001;
   binary staged untracked at
-  `aosp/vendor/surface/prebuilts/modules/5.4.302-duo-de-5.4+/qca_cld3_wlan.ko`).
+  `aosp/vendor/surface/prebuilts/modules/5.4.302-kuu-5.4+/qca_cld3_wlan.ko`).
 - **`34c5b95`** initial display density 320 (patch 0011); **`ba29d72`**
   earlier `/system/lib/modules` bind-mount (superseded by 0033).
 - Newest ROM patch files: `patches/duo/platform_system_core/0001-...`,
@@ -852,9 +1433,10 @@ drop bogus `wsa-codec.1..4` entries, and set
    current is ~-200 mA.
 4. **Cleanup state:** kernel fixes pushed to `duo duo-5.4` (HEAD `2f72bb9ce`),
    ROM `dev-17`/`main-17` pushed to `origin` (HEAD `405103d` + tracked
-   `docs/` + camera fix commits; tag `v2026.12.15`), clean kernel tree,
-   release `v2026.12.15` re-rolled with
-   `aosp-arm64-ab-gapps-17.0-20261215.img.xz` (sha256 `__XZ_SHA...`) and
+   `docs/` + camera fix commits; tag `v2026.12.15`), clean kernel tree;
+   rebrand merged into `dev-17` (pushed to `origin`) and kernel `duo-5.4`
+   at `6ec367ee5` (pushed to `duo`), rebrand branches deleted; release `v2026.12.15` re-rolled with
+   `aosp-arm64-ab-gapps-17.0-20261215.img.xz` (sha256 `9ed25c9f...`) and
    `.img.xz.sha256`; final system image `c6066d10...` (embeds 5.4 boot image
    and auto-installs it on first boot via `rw-system.sh`; PaneManager
    folded-left fix `0039`/`cc92a2f`) and boot image `5ee04c04...` flashed
@@ -864,7 +1446,7 @@ drop bogus `wsa-codec.1..4` entries, and set
    verified pane `10001`, `isSwitchFront=false`, `openCamera cameraId:0`;
    wlan module hash `8e9de1bf...` unchanged and verified loaded.
    Temporary extra 16G swapfile `/mnt/external/swapfile-duo2` may remain
-   active on host. Tracked docs live in `duo-de/docs/` (sanitized handoff,
+   active on host. Tracked docs live in `kuu/docs/` (sanitized handoff,
    port history, release notes).
 
 ## 8. Important Technical Findings & Corrections
@@ -951,9 +1533,9 @@ drop bogus `wsa-codec.1..4` entries, and set
   1350x1800 @400dpi = 540dp -> `NOSENSOR` (portrait). Density 320 = 675dp ->
   rotates. The taskbar-all-icons LSPosed module's notes also assume density
   320 (2x).
-- **Kernel version/uname:** `CONFIG_LOCALVERSION="-duo-de-5.4"`;
+- **Kernel version/uname:** `CONFIG_LOCALVERSION="-kuu-5.4"`;
   `LOCALVERSION_AUTO` disabled; kernel tree is clean (no uncommitted hacks).
-  The `+` in `5.4.302-duo-de-5.4+` comes from `scripts/setlocalversion --short`
+  The `+` in `5.4.302-kuu-5.4+` comes from `scripts/setlocalversion --short`
   because HEAD is not at an exact annotated tag — not from a dirty tree — so
   a clean build keeps the same uname/module vermagic. Rebuild `wlan.ko` after
   kernel commits to keep the staged module synced.
@@ -1011,7 +1593,7 @@ drop bogus `wsa-codec.1..4` entries, and set
   `/tmp/sc_dexdump.txt` (`dexdump -d` of classes.dex).
 - Wi-Fi (after ROM flash):
   ```bash
-  adb -s <serial> shell 'ls -l /vendor/lib/modules /system/lib/modules /system/etc/modules/5.4.302-duo-de-5.4+; lsmod | grep wlan; ip link show wlan0'
+  adb -s <serial> shell 'ls -l /vendor/lib/modules /system/lib/modules /system/etc/modules/5.4.302-kuu-5.4+; lsmod | grep wlan; ip link show wlan0'
   adb -s <serial> shell 'dmesg | grep -iE "wlan|qcacld|icnss|cnss|wlan_fw" | tail -60'
   ```
 - Audio:
@@ -1064,20 +1646,53 @@ drop bogus `wsa-codec.1..4` entries, and set
 - Battery: `drivers/power/supply/qcom/smb5-lib.c`,
   `drivers/power/supply/bq27xxx_battery*.c`.
 - Haptics: `drivers/input/misc/da7280.c/.h`.
-- ROM patches: `duo-de/patches/duo/device_phh_treble/` (0011 density,
+- ROM patches: `kuu/patches/duo/device_phh_treble/` (0011 density,
   0030 module bind-mount, 0033 read modules from system/etc/modules,
   0034 density product prop, 0035 media dir perms, 0036 SLPI SSR related),
-  `duo-de/patches/duo/platform_frameworks_native/0002` (H2B fix),
-  `duo-de/patches/duo/platform_frameworks_base/0022` (SystemUI binary
+  `kuu/patches/duo/platform_frameworks_native/0002` (H2B fix),
+  `kuu/patches/duo/platform_frameworks_base/0022` (SystemUI binary
   flashlight tile click fix),
-  `duo-de/patches/duo/vendor_surface/` (0001/0002 module install),
-  `duo-de/patches/duo/platform_system_core/0001` (init permissive honor).
+  `kuu/patches/duo/vendor_surface/` (0001/0002 module install),
+  `kuu/patches/duo/platform_system_core/0001` (init permissive honor).
 - Storage/FUSE: no longer a blocker/code change needed (Codec2 fix resolved
   mounting; existing ROM FUSE settings work).
 - Camera app analysis: `/tmp/SurfaceCamera.apk`, `/tmp/sc_dexdump.txt`.
 - Older detailed logs: `PORT_HISTORY.md` Sections 8–11.
 
 ## 11. Suggested Next Action After Compaction
+
+**Current (2026-12-18):** device is on
+`kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-noapphandle.img`
+sha256 `57e2f2b61c2d3fd04e9ef6d279e090f67aebe2f55a621ffca80019841ed5ed30`
+(`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0037`, Launcher3
+`0013`–`0015`, PostureProcessor `0002`–`0004`, treble_app `0005`,
+device_phh_treble `0043`, vendor_gapps `0006` — kuu `c1afb69`/`27cd60f`,
+AOSP `frameworks/base` `530a03156`/`4aeb64c05`/`351e380bf`/`e46f4d044`,
+Launcher3 `07a8bdd`/`f2d8827`, PostureProcessor `c0f0261`/`e29decd`,
+treble_app `7354ad7`, device `6780d82`, gapps `f58fdc5`; see the 2026-12-18
+bullets under "Key paths"). Dirty-flashed via fastbootd to `system_a`
+(`/data` preserved); boot verified `sys.boot_completed=1`, slot `_a`, kernel
+`5.4.302-kuu-5.4+`, no crash logs. Hardware-verified on this image (folded
+single-panel): fullscreen apps have no top-center app handle. Pending:
+unfolded dual-panel verification that split panels have no app handles and
+that Kestrel's link tap enters hinge-pinned split when Firefox already has a
+normal-launched task; plus previous pending items (deep-shortcut hardware path,
+running-task `startTasks` hardware path, shortcut drag hardware check, 4-pane
+nested replacement, Treble Settings UI visual check, broader prior
+entry-point/nested split regression checklist, battery health check).
+Previous image:
+`aosp-arm64-ab-gapps-17.0-20261218-kuu-autosplit.img` (sha `44abbb23...`,
+Taskbar auto-split hardware-verified); earlier `deeplink.img` (`7b732c0a...`,
+superseded before flashing); previous
+`spanlaunch.img` (sha `ea68ab46...`, default spanning verified); previous
+`hingespan.img` (sha `29fc1a6b...`, hinge spanning verified); previous
+`nopeek-hallfix.img` (sha `12d21d40...`,
+Peek removal + Hall dedup hardware-verified; stale approved listener note in
+dirty `/data/system/notification_policy.xml` unchanged); previous
+`hinge300.img` (sha `518836e5...`); previous `panels2.img` (sha `88e0797f...`);
+previous `panels.img` (sha `43e57c2b...`); previous `halfpanel6.img` (sha
+`a4020f2b...`); released image `aosp-arm64-ab-gapps-17.0-20261215.img`;
+previous dogfood image (sha `c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
 
 1. Release `v2026.12.15` is published on clean kernel `2f72bb9ce` + system
    image `6641e7e1...` (`.img.xz` `65540205...`; pushed kernel `duo-5.4`;
@@ -1095,7 +1710,7 @@ drop bogus `wsa-codec.1..4` entries, and set
 3. If rebuilding the ROM image: stage assets with `stage-wifi-module.sh` and
    `stage-boot-image.sh`, add temporary swap for soong (>30 GB peak on this
    host), keep `androidboot.selinux=permissive` cmdline, preserve the
-   `5.4.302-duo-de-5.4+` module path, and remember the new SystemUI patch 0022
+   `5.4.302-kuu-5.4+` module path, and remember the new SystemUI patch 0022
    is required for Quick Settings flashlight tile clicks on binary-torch
    hardware. When changing the kernel, update `prebuilts/boot/5.4/boot.img`,
    `EXPECTED_SHA` in `stage-boot-image.sh`, and `EXPECTED_BOOT` in
