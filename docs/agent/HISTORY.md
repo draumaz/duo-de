@@ -1,4 +1,8 @@
-# Surface Duo 1 (`surfaceduo` / SM8150) Kernel Upgrade Handoff
+# Kuu Project History
+
+> Chronological project and kernel-port history for Kuu (formerly Duo-DE) on
+> the Surface Duo 1. Early sections cover the original Linux 5.4.302 kernel
+> bring-up and retain their historical headings and paths.
 
 > **Kuu rebrand note (merged into `dev-17` / `duo-5.4`, rebrand branches deleted):** this rebrand renames the project branding Duo-DE -> **Kuu**. Kernel release is `5.4.302-kuu-5.4+` on `duo-5.4` (`6ec367ee5`), with matching module/boot prebuilts; boot animation is V07 Pocket Kuu; TrebleApp/Settings strings and icon are rebranded. Repository directory paths and historical commits below retain legacy `duo-de` names; the GitHub repository is `draumaz/kuu`.
 

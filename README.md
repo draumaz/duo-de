@@ -44,8 +44,8 @@ For full flash, recovery, kernel, and troubleshooting instructions, see the [doc
 
 - [Documentation index](docs/README.md)
 - [Release notes](docs/releases/)
-- [Surface Duo 1 Linux 5.4 kernel port handoff](docs/kernel-port/HANDOFF.md)
-- [Kernel port history](docs/kernel-port/PORT_HISTORY.md)
+- [Kuu development handoff](docs/agent/HANDOFF.md)
+- [Kuu project history](docs/agent/HISTORY.md)
 - [Build workflow](skills/duo-de-system-image-build/SKILL.md)
 
 ## Contributing and issues

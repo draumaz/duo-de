@@ -1,13 +1,14 @@
-# Surface Duo 1 (surfaceduo, DV_B) Linux 5.4.302 Port — Distilled Handoff
+# Kuu Development Handoff
 
 _Last updated: 2026-12-18 ~22:10 PST_
 
-This file is the quick-reference distillation of the whole port session. Deeper
-history is in `PORT_HISTORY.md` (chronological porting log); this file is the
-canonical current reference for verified state, build/flash recipes, kernel
-packaging, root causes, and remaining work. **Read this first**, but only load
+This file is the quick-reference distillation of the whole Kuu project.
+Deeper history is in `HISTORY.md` (chronological project log, including the
+original Linux 5.4.302 kernel-port bring-up); this file is the canonical
+current reference for verified state, build/flash recipes, kernel packaging,
+root causes, and remaining work. **Read this first**, but only load
 the current snapshot, §0, §1/§1.1, the newest image bullet, §5 newest entries,
-and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
+and §11 as needed — do not read this file or `HISTORY.md` end-to-end.
 
 ## Current snapshot (2026-12-18 ~22:10 PST)
 
@@ -856,7 +857,7 @@ boot.
   instead of non-realtime/no-GOP. Verified 28 full-res attempts (24 landscape +
   4 portrait), 3 Settings scrolls and 2 720p runs with 0 failures and 0
   `HFI_EVENT_SYS_ERROR`; camera HEVC video and H.264 playback sanity passed.
-  See `PORT_HISTORY.md` §13.
+  See `HISTORY.md` §13.
 - **5.4 kernel auto-install from system image (verified on hardware):** the ROM now embeds the 5.4 boot image at `/system/etc/duo/boot.img` (+ `.sha256`) via `vendor_surface` patch 0003 and `rw-system.sh` (device_phh patch 0038). On first boot after flashing the system image, `rw-system.sh` checks `/metadata/duo_boot_sha256` vs the embedded boot image; if `boot<slot>` differs, it writes the boot image (SHA-verified), records the marker, and triggers one reboot (`setprop sys.powerctl reboot`). Flashing only the system image therefore installs the 5.4 kernel by default; once the marker matches, a manually flashed stock 4.14/custom boot is preserved. Prebuilt at `kuu/prebuilts/boot/5.4/boot.img` (sha256 `c618051f...`) staged by `stage-boot-image.sh` and `build.sh`.
   **Hardware test passed (2026-12-15 ~20:34 PST, data preserved):** dirty-flashed new `system.img` + temporary `stock_boot_a.img` via fastbootd (no wipe) and rebooted; stock 4.14 ran `rw-system.sh`, wrote the embedded 5.4 boot to `boot_a`, created root-owned 65-byte `/metadata/duo_boot_sha256`, rebooted automatically, and ADB came up on `5.4.302-kuu-5.4+ #132` in ~74s (`sys.boot_completed=1`, build date `Wed Dec 16 03:49:48 UTC 2026`, new boot_id). `/data` intact before/after: identical `/sdcard` layout, `34` third-party packages + same package-list sha256, same `android_id`, `142M`/5 files in `DCIM/Camera`, same GMS codePath. Current device state: `boot_a` 5.4 final + `system_a` `c6066d10...` (folded-left camera PaneManager fix).
 - **Folded-left Surface Camera viewfinder fixed (verified live):** the clean-room
@@ -1706,7 +1707,7 @@ drop bogus `wsa-codec.1..4` entries, and set
 - Storage/FUSE: no longer a blocker/code change needed (Codec2 fix resolved
   mounting; existing ROM FUSE settings work).
 - Camera app analysis: `/tmp/SurfaceCamera.apk`, `/tmp/sc_dexdump.txt`.
-- Older detailed logs: `PORT_HISTORY.md` Sections 8–11.
+- Older detailed logs: `HISTORY.md` Sections 8–11.
 
 ## 11. Suggested Next Action After Compaction
 

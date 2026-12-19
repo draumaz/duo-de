@@ -7,9 +7,9 @@ repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
 
 ## 1. Read these first (targeted, in order)
 
-1. **This file (`docs/kernel-port/PROMPT.md`)** — rules and environment
+1. **This file (`docs/agent/PROMPT.md`)** — rules and environment
    constraints; read it before anything else.
-2. **`docs/kernel-port/HANDOFF.md`** — canonical current state, but **do not
+2. **`docs/agent/HANDOFF.md`** — canonical current state, but **do not
    read it end-to-end**. Load only:
    - the **Current snapshot** at the top and **§0 Hard Rules / Safety**,
    - **§1 / §1.1** workspace paths, build recipes, 5.4 kernel packaging and
@@ -21,7 +21,7 @@ repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
 3. **`skills/duo-de-system-image-build/SKILL.md`** — authoritative build,
    verify, flash, patch-export and publish workflow (use its helper scripts,
    not `kuu/build.sh` end-to-end).
-4. **`docs/kernel-port/PORT_HISTORY.md`** — **reference-only**; never load it
+4. **`docs/agent/HISTORY.md`** — **reference-only**; never load it
    end-to-end. Search/read the latest section only when you need deeper
    history or rationale for a specific subsystem.
 5. **`docs/README.md`** and `docs/releases/` — only when touching docs or
@@ -30,12 +30,12 @@ repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
 ## 2. How to read the docs effectively
 
 - The docs are continuously appended and both `HANDOFF.md` and
-  `PORT_HISTORY.md` are large. **Do not load them end-to-end**; use
+  `HISTORY.md` are large. **Do not load them end-to-end**; use
   `grep -n`, section reads, or `tail` on the latest section to keep the
   context window focused on the code task.
 - **Recency wins**: the `HANDOFF.md` "Current snapshot", the top of its "Key
   paths" image list, the newest entries in §5, and the last section of
-  `PORT_HISTORY.md` describe current state; older sections (e.g. §2 "final
+  `HISTORY.md` describe current state; older sections (e.g. §2 "final
   state 2026-12-15", old release image bullets) are historical.
 - Always cross-check the real tree and device before trusting a note:
   ```bash
@@ -142,7 +142,7 @@ repo at `kuu/`, the AOSP tree at `aosp/`, and the kernel tree at
      the patch file + docs live in `kuu`).
 5. **Record it in the docs**: add/update the image/commit bullet in
    `HANDOFF.md` "Key paths" (plus §5 for the `kuu` commit), append a section to
-   `PORT_HISTORY.md` for milestones, update `_Last updated_`, and state
+   `HISTORY.md` for milestones, update `_Last updated_`, and state
    pending verification honestly. If you built an image, copy it to
    `kuu/builds/` with a `.sha256` and record the hash.
 6. **Push `dev-17` to `origin`** (never `upstream`); leave the device in a
