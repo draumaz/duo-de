@@ -6,7 +6,10 @@ Kuu (formerly Duo-DE) is the rebranded Surface Duo Android 17 ROM, merged into t
 - `releases/RELEASE_v2026.12.07.md` — initial AOSP 17 release notes.
 - `releases/RELEASE_v2026.12.09.md` — release notes.
 - `releases/RELEASE_v2026.12.13.md` — release notes.
-- `releases/RELEASE_v2026.12.15.md` — current release notes, including the
+- `releases/RELEASE_v2026.12.18.md` — current release notes, including the
+  Kuu rebrand, nested multi-split, hinge/posture updates, auto-split, app-handle
+  removal, and updated 5.4 kernel boot image.
+- `releases/RELEASE_v2026.12.15.md` — previous release notes, including the
   5.4 kernel packaging / first-boot auto-install flow and artifact hashes.
 
 ## Kernel port
