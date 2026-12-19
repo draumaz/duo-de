@@ -822,3 +822,38 @@ Detailed current state lives in `HANDOFF.md` (see "Key paths" image bullets and
   launched the new app full-display (`Task 699` bounds `[0,0][2784,1800]`).
   Pending: shortcut drop hardware check, 4-pane nested replacement (shared
   path), and previous entry-point/nested-split regression checklist.
+
+---
+
+## 22. Update 2026-12-18 (latest): remove per-panel app launches; default apps span both panels
+
+- AOSP commits: `frameworks/base` `351e380bf` (restore default spanning
+  launches), Launcher3 `f2d8827` (spanning single-app launches); kuu patch
+  commit `86a234e`:
+  - `patches/duo/platform_frameworks_base/0035-Duo-restore-default-spanning-app-launches.patch`
+  - `patches/duo/platform_packages_apps_Launcher3/0014-Duo-launch-single-apps-fullscreen-spanning-both-pane.patch`
+- `DuoDisplayAreaPolicyProvider.panelsEnabled()` is opt-in only again
+  (`persist.sys.phh.duo.panels=1` or `persist.debug.phh.duo.panels=1`,
+  default false). `panelForLaunch`, `isHomePackage`,
+  `isSplitOrSpannedTaskVisible`, and `distance` are removed, and
+  `LaunchParamsUtil.getPreferredDisplayAreaInner()` no longer checks source
+  bounds for panel routing. Normal launches resolve to
+  `DefaultTaskDisplayArea` fullscreen spanning the whole display.
+- Launcher3 `ActivityOptionsWrapper` and `TaskbarActivityContext` now detect
+  unfolded dual-panel Duo geometry only (no panel-routing properties) and
+  leave single-app launches at default fullscreen/undefined windowing mode so
+  they span both panels instead of opening freeform on one panel. Taskbar
+  source-bounds extras remain harmless but no WM code routes from them.
+- Hinge-span feature from section 21 remains active for exiting
+  split/nested sub-panels. Image
+  `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-spanlaunch.img` sha256
+  `ea68ab46ede239e05b9ddcde980245e6628569c66dcf241a29c364887cfd57af`
+  (`IMAGE_OK`; incremental build 15m31s; includes `0029`–`0035`, Launcher3
+  `0013`–`0014`, PostureProcessor `0002`–`0004`, treble_app `0005`, device
+  `0043`, vendor_gapps `0006`). Dirty-flashed via fastbootd to `system_a`
+  (`/data` preserved) and booted cleanly on slot `_a` (`5.4.302-kuu-5.4+`, no
+  crash logs). Hardware-verified: only `DefaultTaskDisplayArea` is present
+  (`Panel0Tasks`/`Panel1Tasks` gone); tapping home workspace Wikipedia and
+  hotseat Kestrel opens fullscreen `[0,0][2784,1800]`; taskbar drag to left
+  creates split and hinge drag exits split with Beeper fullscreen
+  `[0,0][2784,1800]`.

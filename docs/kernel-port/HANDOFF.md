@@ -1,6 +1,6 @@
 # Surface Duo 1 (surfaceduo, DV_B) Linux 5.4.302 Port — Distilled Handoff
 
-_Last updated: 2026-12-18 ~15:10 PST_
+_Last updated: 2026-12-18 ~16:15 PST_
 
 This file is the quick-reference distillation of the whole port session. Deeper
 history is in `PORT_HISTORY.md` (chronological porting log); this file is the
@@ -9,37 +9,42 @@ packaging, root causes, and remaining work. **Read this first**, but only load
 the current snapshot, §0, §1/§1.1, the newest image bullet, §5 newest entries,
 and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
 
-## Current snapshot (2026-12-18 ~15:10 PST)
+## Current snapshot (2026-12-18 ~16:15 PST)
 
-- **Device:** current image for the drag-to-hinge spanning feature is
-  `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hingespan.img`
-  sha256 `29fc1a6be05800f6c995d8e1a9a261a2ae52d4e971f4b664c4a7a218e1ed5853`
-  (`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0034`, Launcher3
-  `0013`, PostureProcessor `0002`–`0004`, treble_app `0005`,
+- **Device:** current image restores default spanning single-app launches on
+  top of the hinge-span feature:
+  `kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-spanlaunch.img`
+  sha256 `ea68ab46ede239e05b9ddcde980245e6628569c66dcf241a29c364887cfd57af`
+  (`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0035`, Launcher3
+  `0013`–`0014`, PostureProcessor `0002`–`0004`, treble_app `0005`,
   `device_phh_treble/0043`, `vendor_gapps/0006`). Dirty-flashed via fastbootd
   to `system_a` (`/data` preserved), booted cleanly, and hardware-verified:
-  dragging from the taskbar to the middle hinge band exits any split/nested
-  sub-panels and launches the dragged task/intent as one window spanning
-  `[0,0][2784,1800]`; tested from fullscreen, 2-pane Shell split, and 3-pane
-  nested split (extra `duo_side_extra` pane evicted, nested divider overlay
-  removed, new app full-display). Previous image `nopeek-hallfix.img`
-  (`12d21d40...`) remains hardware-verified for Peek removal + Hall dedup; the
-  stale approved Peek listener note for existing dirty
-  `/data/system/notification_policy.xml` is unchanged. PostureProcessor
-  `0002` 300°/330° hinge override and panel-launch/recents fixes remain
-  verified.
-- **Repos:** `kuu` patch commit `6fc937a` adds
-  `platform_frameworks_base/0034-Duo-span-app-across-both-panels-on-hinge-drop.patch`
-  (AOSP `frameworks/base` `e46f4d044`) and is pushed to `origin/dev-17` with
-  the docs follow-up. Previous `kuu` patch commit `e7c544a` has
-  `packages_thain_services_PostureProcessor/0003` and `0004`,
-  `treble_app/0005`, `device_phh_treble/0043`, `vendor_gapps/0006`; AOSP
-  commits PostureProcessor `e29decd` + `c0f0261`, treble_app `7354ad7`,
-  `device/phh/treble` `6780d82`, `vendor/gapps` `f58fdc5`. Prior patches:
-  `platform_frameworks_base/0033` (`a2b47603f`), `0032` (`8d74d5145`),
-  Launcher3 `0013` (`39f80bc`), PostureProcessor `0002` (`6a90823`). AOSP
-  changes are committed locally; remotes are `android.googlesource.com`/
-  TrebleDroid, so patches are distributed via `kuu`.
+  only `DefaultTaskDisplayArea` exists (no `Panel0Tasks`/`Panel1Tasks`);
+  launching apps from home workspace/hotseat and Taskbar opens fullscreen
+  spanning both panels (`[0,0][2784,1800]`); hinge drag from a 2-pane Shell
+  split still exits split and opens the dragged app full-display. The prior
+  per-panel launch behavior from patches `0032`/Launcher3 `0013` is removed:
+  `DuoDisplayAreaPolicyProvider` is opt-in off by default and
+  `panelForLaunch`/its `LaunchParamsUtil` call are deleted; Launcher's
+  single-app launch paths now always leave unfolded Duo launches to default
+  fullscreen spanning. The drag-to-hinge span feature (`0034`) remains.
+  Previous image `hingespan.img` (`29fc1a6b...`) verified hinge span from
+  fullscreen, 2-pane split, and 3-pane nested split; previous `nopeek-hallfix.img`
+  (`12d21d40...`) remains hardware-verified for Peek removal + Hall dedup.
+- **Repos:** `kuu` patch commit `86a234e` adds
+  `platform_frameworks_base/0035-Duo-restore-default-spanning-app-launches.patch`
+  (AOSP `frameworks/base` `351e380bf`) and
+  `platform_packages_apps_Launcher3/0014-Duo-launch-single-apps-fullscreen-spanning-both-pane.patch`
+  (AOSP Launcher3 `f2d8827`) and is pushed to `origin/dev-17` with this docs
+  follow-up. Prior `kuu` commit `6fc937a` adds hinge-span patch `0034` (AOSP
+  `e46f4d044`); `e7c544a` has PostureProcessor `0003`/`0004`, treble_app
+  `0005`, device `0043`, vendor_gapps `0006` (AOSP PostureProcessor
+  `e29decd`/`c0f0261`, treble_app `7354ad7`, device `6780d82`, gapps
+  `f58fdc5`). Earlier patches: `0032` (`8d74d5145`) and Launcher3 `0013`
+  (`39f80bc`) per-panel routing (superseded by `0035`/`0014` now),
+  `0033` (`a2b47603f`), PostureProcessor `0002` (`6a90823`). AOSP changes are
+  committed locally; remotes are `android.googlesource.com`/TrebleDroid, so
+  patches are distributed via `kuu`.
 - **Build host:** Docker builder `duo-de-a17-builder` + incremental
   `siso ninja` with JDK 25 and `--local_jobs 4`; 16G `/swapfile-duo` is active
   (8G zram + 16G file swap) because Soong OOMs without it.
@@ -163,16 +168,17 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   `.pre_brightness.img` (`850a11f8...`), `.pre_batt.img`, `.pre_selinux.img`,
   `.pre_mic.img`, etc.)
 - `/tmp/live_54_rd.cpio.gz` ramdisk still present on host for repacks.
-- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hingespan.img`
-  sha256 `29fc1a6be05800f6c995d8e1a9a261a2ae52d4e971f4b664c4a7a218e1ed5853`
-  (built 2026-12-18 14:37 PST; `IMAGE_OK`; embeds boot `8029bf6f...`;
-  includes `platform_frameworks_base/0029`–`0034`, Launcher3 `0013`,
+- Current system image: `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-spanlaunch.img`
+  sha256 `ea68ab46ede239e05b9ddcde980245e6628569c66dcf241a29c364887cfd57af`
+  (built 2026-12-18 15:59 PST; `IMAGE_OK`; embeds boot `8029bf6f...`;
+  includes `platform_frameworks_base/0029`–`0035`, Launcher3 `0013`–`0014`,
   PostureProcessor `0002`–`0004`, treble_app `0005`, `device_phh_treble/0043`,
   and `vendor_gapps/0006`; dirty-flashed to `system_a` via fastbootd with
-  `/data` preserved and boot-verified; drag-to-hinge spanning hardware-verified
-  from fullscreen, 2-pane split, and 3-pane nested split). Previous image:
-  `aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img` sha256
-  `12d21d40...`; previous `hinge300.img` sha256 `518836e5...`;
+  `/data` preserved and boot-verified; default single-app launch spanning and
+  hinge drag hardware-verified). Previous image:
+  `aosp-arm64-ab-gapps-17.0-20261218-kuu-hingespan.img` sha256 `29fc1a6b...`;
+  previous `nopeek-hallfix.img` sha256 `12d21d40...`; previous
+  `hinge300.img` sha256 `518836e5...`;
   previous `panels2.img` `88e0797f...`; previous `panels.img` `43e57c2b...`;
   previous `halfpanel6.img` `a4020f2b...`; released image
   `aosp-arm64-ab-gapps-17.0-20261215.img` sha256 `c6066d10...` (uploaded as
@@ -393,6 +399,26 @@ and §11 as needed — do not read this file or `PORT_HISTORY.md` end-to-end.
   registrations use `SENSOR_DELAY_UI`. Dirty-flashed via fastbootd to
   `system_a` (`/data` preserved) and booted cleanly; user confirmed the hinge
   behavior looks great on the flashed 300° build.
+- Kuu default spanning-launch system image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-spanlaunch.img`
+  sha256 `ea68ab46ede239e05b9ddcde980245e6628569c66dcf241a29c364887cfd57af`
+  (`IMAGE_OK`; built 15:59 PST; includes `0029`–`0035`, Launcher3
+  `0013`–`0014`, PostureProcessor `0002`–`0004`, treble_app `0005`, device
+  `0043`, vendor_gapps `0006`). `platform_frameworks_base/0035` (AOSP
+  `351e380bf`) reverts the per-panel launch default: `panelsEnabled()` is
+  opt-in only (`persist.sys.phh.duo.panels`/`persist.debug.phh.duo.panels`,
+  default false), `panelForLaunch` and its helpers are removed from
+  `DuoDisplayAreaPolicyProvider`, and `LaunchParamsUtil` no longer calls it, so
+  normal launches resolve to `DefaultTaskDisplayArea` spanning the display.
+  Launcher3 `0014` (`f2d8827`) changes `ActivityOptionsWrapper` and
+  `TaskbarActivityContext` to use geometry-based unfolded-Duo detection and
+  leave single-app launches at default fullscreen (no legacy freeform
+  one-panel bounds), removing the panel-routing property checks. The hinge
+  span drop feature from `0034` remains active for split/nested states.
+  Hardware-verified: boot shows only `DefaultTaskDisplayArea`
+  (`Panel0Tasks`/`Panel1Tasks` absent); tapping home workspace Wikipedia and
+  hotseat Kestrel opens fullscreen `[0,0][2784,1800]`; taskbar drag to left
+  creates split, and hinge drag then exits split and opens Beeper fullscreen
+  `[0,0][2784,1800]`. Device restored to Home, no crash logs.
 - Kuu drag-to-hinge span system image (2026-12-18): `<workspace>/kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hingespan.img`
   sha256 `29fc1a6be05800f6c995d8e1a9a261a2ae52d4e971f4b664c4a7a218e1ed5853`
   (`IMAGE_OK`; built 14:37 PST; includes `0029`–`0034`, Launcher3 `0013`,
@@ -1122,6 +1148,13 @@ Newest first:
 
 All current commits are pushed to `origin` (`draumaz/kuu`); never push to `upstream`.
 Newest first:
+- **`86a234e` Duo: restore default spanning app launches**
+  - Adds `platform_frameworks_base/0035-Duo-restore-default-spanning-app-launches.patch`
+    (AOSP `frameworks/base` `351e380bf`) and
+    `platform_packages_apps_Launcher3/0014-Duo-launch-single-apps-fullscreen-spanning-both-pane.patch`
+    (AOSP Launcher3 `f2d8827`): removes per-panel launch routing/default panel
+    policy and restores default fullscreen spanning app launches; see
+    `spanlaunch.img` under "Key paths".
 - **`6fc937a` Duo: span app across both panels on hinge drop**
   - Adds `platform_frameworks_base/0034-Duo-span-app-across-both-panels-on-hinge-drop.patch`
     (AOSP `frameworks/base` `e46f4d044`): center/hinge `TYPE_DUO_SPAN` drag
@@ -1543,31 +1576,32 @@ drop bogus `wsa-codec.1..4` entries, and set
 ## 11. Suggested Next Action After Compaction
 
 **Current (2026-12-18):** device is on
-`kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-hingespan.img`
-sha256 `29fc1a6be05800f6c995d8e1a9a261a2ae52d4e971f4b664c4a7a218e1ed5853`
-(`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0034`, Launcher3
-`0013`, PostureProcessor `0002`–`0004`, treble_app `0005`, device_phh_treble
-`0043`, vendor_gapps `0006` — kuu `6fc937a`, AOSP `frameworks/base`
+`kuu/builds/aosp-arm64-ab-gapps-17.0-20261218-kuu-spanlaunch.img`
+sha256 `ea68ab46ede239e05b9ddcde980245e6628569c66dcf241a29c364887cfd57af`
+(`IMAGE_OK`; includes `platform_frameworks_base/0029`–`0035`, Launcher3
+`0013`–`0014`, PostureProcessor `0002`–`0004`, treble_app `0005`,
+device_phh_treble `0043`, vendor_gapps `0006` — kuu `86a234e`, AOSP
+`frameworks/base` `351e380bf`, Launcher3 `f2d8827`, `frameworks/base`
 `e46f4d044`, PostureProcessor `c0f0261`/`e29decd`, treble_app `7354ad7`,
 device `6780d82`, gapps `f58fdc5`; see the 2026-12-18 bullets under "Key
 paths"). Dirty-flashed via fastbootd to `system_a` (`/data` preserved); boot
 verified `sys.boot_completed=1`, slot `_a`, kernel `5.4.302-kuu-5.4+`, no crash
-logs. Hardware-verified drag-to-hinge spanning from fullscreen, 2-pane Shell
-split, and 3-pane nested split: dropped app ends up as a single full-display
-window `[0,0][2784,1800]`, split/nested extras are evicted to
-`DefaultTaskDisplayArea`, and the nested divider overlay is removed. Pending:
-shortcut drag hardware check (unit-tested), 4-pane nested replacement (same
-path), Treble Settings UI visual check, broader prior entry-point/nested split
-regression checklist, and device battery behavior (previous session saw ~100 mA
-AC charge while dropping under screen use; USB reconnect later worked and
-charge was 80%). Previous image: `aosp-arm64-ab-gapps-17.0-20261218-kuu-nopeek-hallfix.img`
-(sha `12d21d40...`, Peek removal + Hall dedup hardware-verified; stale
-approved listener note in dirty `/data/system/notification_policy.xml`
-unchanged); previous `hinge300.img` (sha `518836e5...`); previous `panels2.img`
-(sha `88e0797f...`); previous `panels.img` (sha `43e57c2b...`); previous
-`halfpanel6.img` (sha `a4020f2b...`); released image
-`aosp-arm64-ab-gapps-17.0-20261215.img`; previous dogfood image (sha
-`c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
+logs. Hardware-verified: per-panel launch policy removed (only
+`DefaultTaskDisplayArea`, no `Panel0Tasks`/`Panel1Tasks`); tapping home
+workspace Wikipedia and hotseat Kestrel opens one fullscreen task spanning
+`[0,0][2784,1800]`; taskbar drag to left still enters Shell split and hinge
+drag exits split with Beeper full-display spanning. Pending: shortcut drag
+hardware check (unit-tested), 4-pane nested replacement (same path), Treble
+Settings UI visual check, broader prior entry-point/nested split regression
+checklist, and battery health check. Previous image:
+`aosp-arm64-ab-gapps-17.0-20261218-kuu-hingespan.img` (sha `29fc1a6b...`,
+hinge spanning verified); previous `nopeek-hallfix.img` (sha `12d21d40...`,
+Peek removal + Hall dedup hardware-verified; stale approved listener note in
+dirty `/data/system/notification_policy.xml` unchanged); previous
+`hinge300.img` (sha `518836e5...`); previous `panels2.img` (sha `88e0797f...`);
+previous `panels.img` (sha `43e57c2b...`); previous `halfpanel6.img` (sha
+`a4020f2b...`); released image `aosp-arm64-ab-gapps-17.0-20261215.img`;
+previous dogfood image (sha `c4bbffdd...`, kernel `5.4.302-kuu-5.4+ #140`).
 
 1. Release `v2026.12.15` is published on clean kernel `2f72bb9ce` + system
    image `6641e7e1...` (`.img.xz` `65540205...`; pushed kernel `duo-5.4`;
